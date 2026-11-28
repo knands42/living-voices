@@ -15,9 +15,17 @@ characters and a world, then talk with them — with a Narrator that steers even
 
 ## Preview
 
-#### Incomplete version of the terminal version...
+### Desktop version
 
-![Preview](./docs/chat-preview.png)
+#### Main Hub
+![Preview Desktop Version](docs/preview/desktop-main-hub-preview.png)
+
+#### Chat
+![Preview Desktop Version](docs/preview/desktop-chat-preview.png)
+
+### Terminal incomplete version
+
+![Preview Terminal Version](docs/preview/terminal-chat-preview.png)
 
 > **NOTE:** The desktop UI is being rebuilt on iced; preview soon
 

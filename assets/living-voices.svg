@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#26211b"/>
+      <stop offset="1" stop-color="#12100e"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f2d491"/>
+      <stop offset="0.55" stop-color="#e3b562"/>
+      <stop offset="1" stop-color="#a5754a"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.45" r="0.5">
+      <stop offset="0" stop-color="#e3b562" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#e3b562" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect x="8" y="8" width="240" height="240" rx="54" fill="url(#bg)"/>
+  <rect x="8" y="8" width="240" height="240" rx="54" fill="url(#glow)"/>
+  <rect x="9.5" y="9.5" width="237" height="237" rx="52.5" fill="none"
+        stroke="#a5754a" stroke-opacity="0.65" stroke-width="3"/>
+
+  <path d="M74 58h108a26 26 0 0 1 26 26v64a26 26 0 0 1-26 26h-58l-32 26v-26H74a26 26 0 0 1-26-26V84a26 26 0 0 1 26-26z"
+        fill="#1c1815" stroke="#a5754a" stroke-width="5" stroke-linejoin="round"/>
+
+  <g fill="url(#wave)">
+    <rect x="86"  y="103" width="12" height="32" rx="6"/>
+    <rect x="105" y="88"  width="12" height="62" rx="6"/>
+    <rect x="124" y="76"  width="12" height="86" rx="6"/>
+    <rect x="143" y="94"  width="12" height="50" rx="6"/>
+    <rect x="162" y="107" width="12" height="24" rx="6"/>
+  </g>
+
+  <circle cx="170" cy="70" r="5" fill="#d89c4a"/>
+</svg>
