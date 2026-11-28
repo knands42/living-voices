@@ -1,38 +1,68 @@
-# Living Voices
+<p align="center">
+  <img src="assets/living-voices.png" alt="Living Voices icon" width="140" height="140">
+</p>
 
-A local-first roleplay chat app built in **Rust**, with a terminal UI (ratatui) and a desktop UI (iced). Create
-characters and a world, then talk with them — with a Narrator that steers events in the background.
+<h1 align="center">Living Voices</h1>
+
+<p align="center">
+  <strong>Local-first roleplay chat.</strong><br>
+  Characters with a voice and a memory, a Narrator that moves the world, all running on your machine.
+</p>
+
+<p align="center">
+  Rust · ratatui (TUI) · iced (desktop) · SQLite · llama.cpp / Ollama · ComfyUI
+</p>
+
+---
 
 ## What it does
 
-- **Roleplay chat** — solo or group conversations with AI characters, each with a persistent persona (voice, goals, what
-  they'll reveal) and memory.
-- **Narrator** — a third actor that watches the conversation and interrupts with events when the story needs a push ("a
-  guard rounds the corner…").
-- **Scene images** — a local image model occasionally renders the current situation, giving a visual heartbeat to the
-  story.
-- **Time & world** — a story clock and location changes.
+- **Roleplay chat** — solo or group conversations with AI characters, each with a persistent persona
+  (voice, goals, what they will reveal) and memory.
+- **Narrator** — a third actor that watches the conversation and interrupts with events when the
+  story needs a push ("a guard rounds the corner…").
+- **Scene images (under development)** — a local image model renders character portraits and the
+  current situation, giving the story a visual heartbeat.
+- **Time and world** — a story clock, locations, facts and scene state that survive between turns.
+- **Offline by design** — no cloud providers. Models run locally; the database is a single SQLite
+  file.
+
+## Status
+
+> **Early stage.** Image generation is still under development: the ComfyUI pipeline, prompt
+> composition and shot workflows are changing, so expect rough edges around portraits and scenes.
+
+| Area                       | State                        |
+| -------------------------- | ---------------------------- |
+| Chat, narrator, memory     | Working                      |
+| Desktop UI (iced)          | Active front-end             |
+| Terminal UI (ratatui)      | Incomplete, usable           |
+| Image generation (ComfyUI) | **Under development**        |
+| Packaging (`just release`) | AppImage plus engine payload |
+
+The codebase is documented in [`docs/`](docs/): [`Flow.md`](docs/Flow.md) maps the wiring,
+[`design-guide.md`](docs/design-guide.md) holds the UI and terminology rules, and
+[`Roadmap.md`](docs/Roadmap.md) tracks what comes next.
 
 ## Preview
 
-### Desktop version
+<p align="center">
+  <img src="docs/preview/desktop-main-hub-preview.png" alt="Main hub" height="320">
+  <img src="docs/preview/desktop-chat-preview.png" alt="Chat" height="320">
+</p>
 
-#### Main Hub
-![Preview Desktop Version](docs/preview/desktop-main-hub-preview.png)
+<p align="center"><em>Desktop (iced): the hub and a chat in progress</em></p>
 
-#### Chat
-![Preview Desktop Version](docs/preview/desktop-chat-preview.png)
+<p align="center">
+  <img src="docs/preview/terminal-chat-preview.png" alt="Terminal chat" height="320">
+</p>
 
-### Terminal incomplete version
-
-![Preview Terminal Version](docs/preview/terminal-chat-preview.png)
-
-> **NOTE:** The desktop UI is being rebuilt on iced; preview soon
+<p align="center"><em>Terminal front-end (ratatui) — incomplete</em></p>
 
 ## Architecture
 
-Everything runs locally. The app is a Rust binary with two front-ends over a
-shared core, and SQLite for persistence.
+Everything runs locally. The app is a Rust binary with two front-ends over a shared core, plus
+SQLite for persistence.
 
 ```
 ┌───────────────────────────────┐
@@ -50,10 +80,10 @@ shared core, and SQLite for persistence.
        │                 │
 ┌──────┴──────┐   ┌──────┴──────┐
 │  SQLite     │   │ Local LLMs  │
-│ (sqlx)      │   │ (Ollama) +  │
-│ adventures, │   │ image model │
-│ characters, │   └─────────────┘
-│ messages,   │
+│ (sqlx)      │   │ llama.cpp / │
+│ adventures, │   │ Ollama +    │
+│ characters, │   │ image model │
+│ messages,   │   └─────────────┘
 │ memory      │
 └─────────────┘
 ```
@@ -65,99 +95,95 @@ Each model has one job:
 | **Chat**     | main LLM          | Generates character responses from a character's persona/memory plus the recent conversation.                                   |
 | **Narrator** | main LLM          | Watches the flow and decides *when* to interrupt with an event.                                                                 |
 | **Memory**   | small LLM         | Extracts facts into an append-only memory store and compresses older context so the chat LLM only sees clean, prepared context. |
-| **Image**    | local image model | Generates character portraits / scene snapshots.                                                                                |
+| **Image**    | local image model | Generates character portraits and scene snapshots.                                                                              |
 
 ## Getting started
 
 ### Prerequisites
 
-- Rust (stable)
-- `just` command line for running tasks
-- `python 3.12` to setup comfy for image/audio/video generation (newer versions might break some audio models)
+- Rust (stable) and `just`
+- `git` and network access for the first provisioning run
+- About 10 GB free for the engines and text models; more if you generate images or video
+- Linux with a GPU is recommended but not required: images want roughly 8 GB of VRAM, and chat
+  works on the CPU
+- No system Python needed: ComfyUI ships its own CPython
 
-### Install test coverage dependencies
-
-```bash
-just dev-requirements
-```
-
-### Provision the text engine (llama.cpp)
+### Build and test
 
 ```bash
-just provision       # build the engine into ./llama/llama-server and download the GGUF into ./llama/models
+just build
+just test
 ```
 
-### Provision ComfyUI (image / video / audio engine)
+### Provision the engines
 
 ```bash
-provision-comfy   # pinned ComfyUI v0.44.1 + its own CPython + locked deps into a tarball, release ready
+just provision              # llama-server + the ComfyUI bundle
+just provision-llama-model  # roleplay and memory GGUFs
+just provision-status       # what is present and what is still missing
 ```
 
-### Execute the App
+Image, video and audio models download when the app's setup page runs for the first time.
+`just provision-clean` removes `./provision`, `./llama` and `./comfyui` if you want a clean slate.
 
-First it will prompt a setup page on the iced desktop app for the initial setup, choose to enable media-engine
-(`comfyui`)
-only if more then 8GB of VRAM.
+### Run
 
 ```bash
 just run-debug
 ```
 
-1. Create a character (name and short description → persona), or load one from a world.
-2. Start a conversation — solo, or a group scene.
-3. Talk using standard TTRPG message formatting:
+First launch opens the setup page. Leave the media engine off unless you have the VRAM for it; the
+story works without generated art.
 
-| Write                       | Means                                | Who sees it         |
-|-----------------------------|--------------------------------------|---------------------|
-| `"spoken words"`            | speech                               | everyone present    |
-| `*physical action*`         | action (third person, present tense) | everyone present    |
-| `((private thought))`       | thought                              | no one              |
-| `(whisper to <name>) "..."` | whisper                              | only that character |
+1. Create a character, or start from a seeded world.
+2. Open a conversation — solo or a group scene.
+3. Write a turn using the syntax below.
 
-## Advanced Steps
+| Write                       | Means                                | Who sees it      |
+|-----------------------------|--------------------------------------|------------------|
+| `"spoken words"`            | speech                               | everyone present |
+| `*physical action*`         | action (third person, present tense) | everyone present |
+| `((private thought))`       | thought                              | no one           |
+| `(whisper to <name>) "..."` | whisper                              | only that char   |
 
-### Load Comfy UI - standalone
+## Packaging
 
-```shell
-just comfy-up
-# or
-COMFY_EXTRA=--lowvram just comfy-up
+```bash
+just release        # AppImage + engine payload under dist/
+just release-clean  # delete dist/
 ```
 
-### Load image models
+`just release` builds the release binary, stages the AppImage, `llama/llama-server` and the ComfyUI
+bundle, then writes a versioned tarball with an install script. At runtime everything writable lives
+under `~/.living-voices` (override with `LIVING_VOICES_HOME`): models, database, config and outputs.
+The AppImage itself stays read-only.
 
-```shell
-just image-models-all
+## Advanced
+
+```bash
+just comfy-start    # run ComfyUI standalone
+just comfy-wait     # wait until it answers
+just comfy-down     # stop it
+just chat-test      # one chat round-trip against the running text engine
+just db             # sqlite3 shell
+just db-tables
+just db-reset
 ```
 
-### Load video models
-
-```shell
-just video-model-all
-```
-
-### Load Audio models
-
-```shell
-just audio-model-all
-```
+Model-backed tests are kept out of the default suite: `just test-models` pulls the Ollama models,
+`just test-ignored` runs the ignored tests single-threaded.
 
 ## Non-goals
 
-No long-form novel editing, no RPG rules engine, no cloud dependency. The chat is the final goal, and it runs on your
-machine only.
-Maybe later, mobile support, but no plans.
+No long-form novel editing, no RPG rules engine, no cloud dependency. The chat is the goal, and it
+runs on your machine only. Mobile might come later, but there are no plans.
 
 ## AI usage in this project
 
-No vibecoding, any bug this project has, it's entirely my fault. AI is used deliberately for:
+No vibecoding: any bug this project has is my fault. AI is used deliberately for:
 
 - Getting unstuck on specific implementations (still learning Rust)
-- Troubleshooting (tons of UI wiring and state management on both GUIs)
-- Writing/Improving tests
-- UI layouts (I like iced and Ratatui, but damn I fell like a trainee once again when coding on them)
-- Boilerplate (specially AI integrations)
-
-## Status
-
-Early stage with some [`docs`](docs/) available.
+- Troubleshooting the UI wiring and state management on both front-ends
+- Writing and improving tests
+- UI layouts (iced and ratatui are fun, but make me feel like a trainee again)
+- Boilerplate, especially the AI integrations
