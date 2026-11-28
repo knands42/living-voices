@@ -31,6 +31,8 @@ ComfyUI smoke tests).
 | `cargo xtask comfy install` | the same thing in `xtask/`: checkout at the pinned commit, unpack the interpreter, build `venv/` from the lock |
 | `cargo xtask comfy bundle` | `install` first, then the packing; both `just provision-comfy*` recipes are one-line delegates |
 | `just provision` / `provision-clean` | all of the above / delete `./provision`, `./llama`, `./comfyui` |
+| `just release` | `cargo xtask appimage build`: release build, payload staging, AppDir, AppImage and the tarball |
+| `just release-clean` | delete `dist/` |
 
 - `.githooks/pre-commit` runs `cargo fmt`, `git add -u`, then `cargo test` — staged formatting
   changes land in the commit.

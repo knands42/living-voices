@@ -173,6 +173,7 @@ impl Config {
 
         #[cfg(not(debug_assertions))]
         {
+            use std::fs::File;
             let path = base_dir().join("living-voices.log");
             if let Some(parent) = path.parent() {
                 let _ = std::fs::create_dir_all(parent);
@@ -211,6 +212,10 @@ pub fn base_dir() -> &'static Path {
 
 #[cfg(not(debug_assertions))]
 pub fn base_dir() -> PathBuf {
+    if let Ok(home) = std::env::var("LIVING_VOICES_HOME") {
+        return PathBuf::from(home);
+    }
+
     let home = std::env::var("HOME").expect("Fail to get home directory");
     PathBuf::from(home).join(".living-voices")
 }

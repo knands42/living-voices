@@ -6,6 +6,8 @@ provision/
 comfyui/
 !src/provision/comfy
 /target
+/dist
+
 
 # IDEs & Tools
 .idea/

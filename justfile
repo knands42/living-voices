@@ -1,7 +1,3 @@
-import 'comfy-image.just'
-import 'comfy-video.just'
-import 'comfy-audio.just'
-
 build:
     cargo build
 
@@ -166,6 +162,15 @@ comfy-start:
 provision: provision-llama provision-comfy
     @echo "provisioning complete under {{ provision_dir }} and {{ comfy_runtime }}"
 
+# -------------------- release -------------------- #
+# AppImage + engine payload; the steps live in `cargo xtask appimage build`.
+release:
+    cargo xtask appimage build
+
+release-clean:
+    rm -rf dist
+
+# -------------------- testing -------------------- #
 chat-test:
     time curl -s http://localhost:11435/v1/chat/completions \
         -H 'Content-Type: application/json' \

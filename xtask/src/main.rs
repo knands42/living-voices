@@ -1,5 +1,6 @@
 use std::process::ExitCode;
 
+mod appimage;
 mod cmd;
 mod comfy;
 mod llama;
@@ -16,6 +17,8 @@ tasks:
 
   comfy install    fetch ComfyUI at the pinned commit, unpack python, build the venv
   comfy bundle     install first, then pack comfyui/ into provision/comfyui-<version>.tar.zst (default)
+
+  appimage build   build the appimage
 ";
 
 #[tokio::main]
@@ -37,6 +40,7 @@ async fn run() -> Result<(), String> {
     match task.as_str() {
         "llama" => llama_step(step.as_deref().unwrap_or("install")).await,
         "comfy" => comfy_step(step.as_deref().unwrap_or("bundle")).await,
+        "appimage" => appimage_step(step.as_deref().unwrap_or("build")).await,
         "help" | "-h" | "--help" | "" => {
             print!("{USAGE}");
             Ok(())
@@ -65,6 +69,13 @@ async fn comfy_step(step: &str) -> Result<(), String> {
         "install" => comfy::install().await,
         "bundle" => comfy::bundle().await,
         _ => Err(format!("unknown comfy step `{step}`\n\n{USAGE}")),
+    }
+}
+
+async fn appimage_step(step: &str) -> Result<(), String> {
+    match step {
+        "build" => appimage::build().await,
+        _ => Err(format!("unknown appimage step `{step}`\n\n{USAGE}")),
     }
 }
 
