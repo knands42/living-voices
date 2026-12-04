@@ -67,12 +67,10 @@ coverage-html:
 coverage-all:
     cargo llvm-cov --ignore-filename-regex '{{ cov_ignore }}' -- --include-ignored
 
-# -------------------- provisioning layout -------------------- #
+# -------------------- provisioning -------------------- #
 # Everything the app installs lives under ./provision, relative to this project
 provision_dir := "provision"
 
-# What the app itself expects on disk at runtime: {base_dir}/llama, which in a
-# debug build is this project root.
 llama_runtime := "llama"
 llama_runtime_bin := llama_runtime / "llama-server"
 model_dir := llama_runtime / "models"
@@ -87,15 +85,16 @@ comfy_python_minor := env("COMFY_PYTHON_MINOR", "3.12")
 comfy_runtime := "comfyui"
 comfy_main := comfy_runtime / "main.py"
 comfy_ws := comfy_runtime
-comfy_python := comfy_runtime / "python" / "bin" / "python3"
+comfy_python := if os() == "windows" { comfy_runtime / "python" / "python.exe" } else { comfy_runtime / "python" / "bin" / "python3" }
 comfy_venv := comfy_runtime / "venv"
-comfy_bin := comfy_venv / "bin" / "comfy"
-# absolute, because comfy-start runs from inside the engine dir
-comfy_venv_python := justfile_directory() / comfy_venv / "bin" / "python"
-# hashed lock: every pin carries the sha256 of the wheel it may install
-comfy_lock := "comfy-requirements.lock"
+comfy_venv_bin := if os() == "windows" { comfy_venv / "Scripts" } else { comfy_venv / "bin" }
+comfy_venv_pip := if os() == "windows" { comfy_venv_bin / "pip.exe" } else { comfy_venv_bin / "pip" }
+comfy_venv_uv := if os() == "windows" { comfy_venv_bin / "uv.exe" } else { comfy_venv_bin / "uv" }
+comfy_bin := if os() == "windows" { comfy_venv_bin / "comfy.exe" } else { comfy_venv_bin / "comfy" }
+comfy_venv_python := justfile_directory() / comfy_venv_bin / if os() == "windows" { "python.exe" } else { "python" }
+comfy_lock := if os() == "windows" { "comfy-requirements-windows.lock" } else { "comfy-requirements-linux.lock" }
 comfy_lock_pins := provision_dir / "comfy-pins.txt"
-comfy_runtime_lock := comfy_runtime / comfy_lock
+comfy_runtime_lock := comfy_runtime / "comfy-requirements.lock"
 comfy_log_file := "comfy_ui.log"
 comfy_log := comfy_runtime / comfy_log_file
 comfy_host := "127.0.0.1"
@@ -140,8 +139,8 @@ provision-comfy: provision-comfy-install
 
 provision-comfy-lock:
     mkdir -p {{ provision_dir }}
-    {{ comfy_venv }}/bin/pip freeze --exclude-editable > {{ comfy_lock_pins }}
-    {{ comfy_venv }}/bin/uv pip compile \
+    {{ comfy_venv_pip }} freeze --exclude-editable > {{ comfy_lock_pins }}
+    {{ comfy_venv_uv }} pip compile \
         --generate-hashes \
         --no-header \
         --no-build \

@@ -5,8 +5,8 @@ use std::process::Command;
 
 use living_voices::config::base_dir;
 use living_voices::provision::comfy::layout::{
-    COMFY_COMMIT, COMFY_LOCK_FILE, COMFY_REPO, COMFY_VERSION, comfy_bundle, comfy_custom_nodes_dir,
-    comfy_dir, comfy_lock, comfy_main, comfy_python, comfy_venv_python,
+    COMFY_COMMIT, COMFY_REPO, COMFY_VERSION, comfy_bundle, comfy_custom_nodes_dir, comfy_dir,
+    comfy_lock, comfy_main, comfy_python, comfy_venv_python,
 };
 use living_voices::provision::fetch;
 use living_voices::provision::human_bytes;
@@ -34,17 +34,6 @@ const COMPRESSION_LEVEL: i32 = 3;
 const EXCLUDED_DIRS: &[&str] = &[".git", "input", "models", "output", "user", "venv"];
 const EXCLUDED_ANY_LEVEL: &[&str] = &["__pycache__"];
 const EXCLUDED_FILES: &[&str] = &["comfy_ui.log"];
-
-// torch's Linux wheel pulls these in; its Windows wheel does not, and none of
-// them publishes a win_amd64 build, so `--require-hashes` can never satisfy a
-// lock generated on Linux.
-#[cfg(windows)]
-const LINUX_ONLY_PINS: &[&str] = &[
-    "triton",
-    "nvidia-cufile",
-    "nvidia-nccl-cu13",
-    "nvidia-nvshmem-cu13",
-];
 
 pub async fn install() -> Result<(), String> {
     fetch_source()?;
@@ -175,7 +164,7 @@ async fn fetch_python() -> Result<(), String> {
 }
 
 fn create_venv() -> Result<(), String> {
-    let source_lock = base_dir().join(COMFY_LOCK_FILE);
+    let source_lock = comfy_lock();
     if !source_lock.is_file() {
         return Err(format!(
             "no {} -> generate it with `just provision-comfy-lock`",
@@ -195,7 +184,13 @@ fn create_venv() -> Result<(), String> {
     }
 
     let runtime_lock = comfy_lock();
-    write_runtime_lock(&source_lock, &runtime_lock)?;
+    fs::copy(&source_lock, &runtime_lock).map_err(|err| {
+        format!(
+            "could not copy {} into {}: {err}",
+            source_lock.display(),
+            runtime_lock.display()
+        )
+    })?;
 
     let python = comfy_venv_python();
     let wanted = crate::env_or("COMFY_PIP_VERSION", PIP_VERSION);
@@ -231,50 +226,6 @@ fn installed_pip(python: &Path) -> Result<String, String> {
         .nth(1)
         .map(str::to_string)
         .ok_or_else(|| format!("could not read the pip version from {version:?}"))
-}
-
-fn write_runtime_lock(source: &Path, dest: &Path) -> Result<(), String> {
-    #[cfg(windows)]
-    return fs::write(dest, windows_lock(source)?)
-        .map_err(|err| format!("could not write {}: {err}", dest.display()));
-
-    #[cfg(not(windows))]
-    fs::copy(source, dest).map(|_| ()).map_err(|err| {
-        format!(
-            "could not copy {} into {}: {err}",
-            source.display(),
-            dest.display()
-        )
-    })
-}
-
-#[cfg(windows)]
-fn windows_lock(source: &Path) -> Result<String, String> {
-    let lock = fs::read_to_string(source)
-        .map_err(|err| format!("could not read {}: {err}", source.display()))?;
-
-    Ok(without_linux_only_pins(&lock))
-}
-
-#[cfg(windows)]
-fn without_linux_only_pins(lock: &str) -> String {
-    let mut kept = String::with_capacity(lock.len());
-    let mut skipping = false;
-
-    for line in lock.lines() {
-        if !line.starts_with(' ') && !line.starts_with('#') {
-            skipping = LINUX_ONLY_PINS
-                .iter()
-                .any(|name| line.starts_with(name) && line.contains("=="));
-        }
-
-        if !skipping {
-            kept.push_str(line);
-            kept.push('\n');
-        }
-    }
-
-    kept
 }
 
 fn assert_installed() -> Result<(), String> {
@@ -366,7 +317,7 @@ fn create_dir_all(dir: &Path) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|err| format!("could not create {}: {err}", dir.display()))
 }
 
-/// An unpack that died halfway leaves a tree that the next one would merge into.
+/// Remove leftovers, before packing it
 fn remove_dir_all(dir: &Path) -> Result<(), String> {
     match fs::remove_dir_all(dir) {
         Ok(()) => Ok(()),

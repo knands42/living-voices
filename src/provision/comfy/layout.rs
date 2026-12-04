@@ -4,7 +4,6 @@ use std::path::PathBuf;
 pub const COMFY_VERSION: &str = "v0.44.1";
 pub const COMFY_REPO: &str = "https://github.com/comfyanonymous/ComfyUI";
 pub const COMFY_COMMIT: &str = "49b61c3cd044fb65acd97a960467a00414694146";
-pub const COMFY_LOCK_FILE: &str = "comfy-requirements.lock";
 pub const COMFY_HOST: &str = "127.0.0.1";
 pub const COMFY_PORT: u16 = 8188;
 
@@ -45,7 +44,11 @@ pub fn comfy_venv_python() -> PathBuf {
 
 /// The hashed lock travels inside the bundle, so installs read it post-extract.
 pub fn comfy_lock() -> PathBuf {
-    comfy_dir().join(COMFY_LOCK_FILE)
+    #[cfg(windows)]
+    return base_dir().join("comfy-requirements-windows.lock");
+
+    #[cfg(not(windows))]
+    base_dir().join("comfy-requirements-linux.lock")
 }
 
 /// `comfyui/models`: where every image model asset lands, under the subdir the
