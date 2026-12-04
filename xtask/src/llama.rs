@@ -224,5 +224,7 @@ fn built_server() -> PathBuf {
         .map(|name| name.to_os_string())
         .unwrap_or_default();
 
-    build_dir().join("bin").join(name)
+    let bin = build_dir().join("bin");
+    let [nested, flat] = [bin.join("Release").join(&name), bin.join(&name)];
+    if nested.is_file() { nested } else { flat }
 }

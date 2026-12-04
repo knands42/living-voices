@@ -1,6 +1,5 @@
 use std::process::ExitCode;
 
-mod appimage;
 mod cmd;
 mod comfy;
 mod llama;
@@ -72,11 +71,18 @@ async fn comfy_step(step: &str) -> Result<(), String> {
     }
 }
 
+#[cfg(unix)]
 async fn appimage_step(step: &str) -> Result<(), String> {
+    mod appimage;
     match step {
         "build" => appimage::build().await,
         _ => Err(format!("unknown appimage step `{step}`\n\n{USAGE}")),
     }
+}
+
+#[cfg(not(unix))]
+async fn appimage_step(_step: &str) -> Result<(), String> {
+    Err("appimage builds need a Unix host".to_string())
 }
 
 pub(crate) fn env_or(name: &str, default: &str) -> String {

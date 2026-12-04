@@ -1,3 +1,16 @@
+# -------------------- requirements -------------------- #
+export VULKAN_SDK := if os() == "windows" { env_var_or_default("SCOOP", home_directory() / "scoop") / "apps/vulkan/current" } else { env_var_or_default("VULKAN_SDK", "") }
+requirements_windows := "scoop install vulkan cmake"
+requirements_linux := "sudo pacman -S --needed vulkan-headers spirv-headers shaderc cmake"
+
+install-requirements:
+    {{ if os() == "windows" { requirements_windows } else { requirements_linux } }}
+
+setup: install-requirements
+    rustup component add llvm-tools-preview
+    cargo install cargo-llvm-cov
+    cp config.toml config-local.toml
+
 build:
     cargo build
 
@@ -44,12 +57,6 @@ db-reset:
 
 # -------------------- coverage -------------------- #
 cov_ignore := '(src/ui/|src/cli/|app\.rs)'
-
-dev-requirements:
-    rustup component add llvm-tools-preview
-    cargo install cargo-llvm-cov
-    cp config.toml config-local.toml
-    sudo pacman -S vulkan-headers spirv-headers
 
 coverage:
     cargo llvm-cov --summary-only --ignore-filename-regex '{{ cov_ignore }}'

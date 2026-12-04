@@ -59,6 +59,10 @@ The codebase is documented in [`docs/`](docs/): [`Flow.md`](docs/Flow.md) maps t
 
 <p align="center"><em>Terminal front-end (ratatui) — incomplete</em></p>
 
+## Download the app
+
+Go to the [releases page]: https://github.com/knands42/living-voices/releases and get the latest version of the app.
+
 ## Architecture
 
 Everything runs locally. The app is a Rust binary with two front-ends over a shared core, plus
@@ -97,16 +101,22 @@ Each model has one job:
 | **Memory**   | small LLM         | Extracts facts into an append-only memory store and compresses older context so the chat LLM only sees clean, prepared context. |
 | **Image**    | local image model | Generates character portraits and scene snapshots.                                                                              |
 
-## Getting started
+
+## Getting started (development guide)
 
 ### Prerequisites
 
-- Rust (stable) and `just`
-- `git` and network access for the first provisioning run
-- About 10 GB free for the engines and text models; more if you generate images or video
-- Linux with a GPU is recommended but not required: images want roughly 8 GB of VRAM, and chat
-  works on the CPU
-- No system Python needed: ComfyUI ships its own CPython
+Manually install the binaries below:
+- Rust (stable)
+  - on linux: `sudo pacman -S rustup && rustup default stable`
+  - on windows: `rustup default stable-x86_64-pc-windows-msvc`
+- `just` cli
+- `scoop` (windows only)
+
+Then install the rest with:
+```bash
+just setup
+```
 
 ### Build and test
 
@@ -125,6 +135,9 @@ just provision-status       # what is present and what is still missing
 
 Image, video and audio models download when the app's setup page runs for the first time.
 `just provision-clean` removes `./provision`, `./llama` and `./comfyui` if you want a clean slate.
+
+On Windows only `just provision-llama` is supported: ComfyUI provisioning unpacks a POSIX CPython
+(`comfyui/python/bin/python3`), so run ComfyUI yourself and point `config.toml` at it.
 
 ### Run
 
