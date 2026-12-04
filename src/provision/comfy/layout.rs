@@ -27,11 +27,19 @@ pub fn comfy_main() -> PathBuf {
 
 /// The interpreter the bundle ships, every venv is built from this one.
 pub fn comfy_python() -> PathBuf {
+    #[cfg(windows)]
+    return comfy_dir().join("python").join("python.exe");
+
+    #[cfg(not(windows))]
     comfy_dir().join("python").join("bin").join("python3")
 }
 
 /// The venv python the engine actually runs under, absent until first install.
 pub fn comfy_venv_python() -> PathBuf {
+    #[cfg(windows)]
+    return comfy_dir().join("venv").join("Scripts").join("python.exe");
+
+    #[cfg(not(windows))]
     comfy_dir().join("venv").join("bin").join("python")
 }
 

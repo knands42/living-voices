@@ -2,6 +2,8 @@
 
 ## In flight
 
+- [ ] Build an alpha version for linux
+- [ ] Build an alpha version for windows
 - [ ] Distribute an adventure — see [Adventure catalog](#adventure-catalog-sharing)
 
 ## Later

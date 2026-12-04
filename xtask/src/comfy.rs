@@ -19,13 +19,32 @@ const TORCH_INDEX: &str = "https://download.pytorch.org/whl/cu130";
 const PIP_VERSION: &str = "26.3";
 const PYTHON_VERSION: &str = "3.12.16";
 const PYTHON_RELEASE: &str = "20261026";
+
+#[cfg(windows)]
+const PYTHON_ARCH: &str = "x86_64-pc-windows-msvc";
+#[cfg(not(windows))]
 const PYTHON_ARCH: &str = "x86_64-unknown-linux-gnu";
+
+#[cfg(windows)]
+const PYTHON_SHA256: &str = "1f2ab53880fc67ea323398c6388e05af28addc99a8e389209f08a51fdff4b149";
+#[cfg(not(windows))]
 const PYTHON_SHA256: &str = "ce4f6d0a6cfdb3bed6e44c2f9affd85943c76a42e25ad3a259002f31d6fb8a20";
 
 const COMPRESSION_LEVEL: i32 = 3;
 const EXCLUDED_DIRS: &[&str] = &[".git", "input", "models", "output", "user", "venv"];
 const EXCLUDED_ANY_LEVEL: &[&str] = &["__pycache__"];
 const EXCLUDED_FILES: &[&str] = &["comfy_ui.log"];
+
+// torch's Linux wheel pulls these in; its Windows wheel does not, and none of
+// them publishes a win_amd64 build, so `--require-hashes` can never satisfy a
+// lock generated on Linux.
+#[cfg(windows)]
+const LINUX_ONLY_PINS: &[&str] = &[
+    "triton",
+    "nvidia-cufile",
+    "nvidia-nccl-cu13",
+    "nvidia-nvshmem-cu13",
+];
 
 pub async fn install() -> Result<(), String> {
     fetch_source()?;
@@ -140,6 +159,7 @@ async fn fetch_python() -> Result<(), String> {
         ));
     }
 
+    remove_dir_all(&comfy_dir().join("python"))?;
     extract_tar_gz(&tarball, &comfy_dir())?;
 
     if !python.is_file() {
@@ -175,13 +195,7 @@ fn create_venv() -> Result<(), String> {
     }
 
     let runtime_lock = comfy_lock();
-    fs::copy(&source_lock, &runtime_lock).map_err(|err| {
-        format!(
-            "could not copy {} into {}: {err}",
-            source_lock.display(),
-            runtime_lock.display()
-        )
-    })?;
+    write_runtime_lock(&source_lock, &runtime_lock)?;
 
     let python = comfy_venv_python();
     let wanted = crate::env_or("COMFY_PIP_VERSION", PIP_VERSION);
@@ -217,6 +231,50 @@ fn installed_pip(python: &Path) -> Result<String, String> {
         .nth(1)
         .map(str::to_string)
         .ok_or_else(|| format!("could not read the pip version from {version:?}"))
+}
+
+fn write_runtime_lock(source: &Path, dest: &Path) -> Result<(), String> {
+    #[cfg(windows)]
+    return fs::write(dest, windows_lock(source)?)
+        .map_err(|err| format!("could not write {}: {err}", dest.display()));
+
+    #[cfg(not(windows))]
+    fs::copy(source, dest).map(|_| ()).map_err(|err| {
+        format!(
+            "could not copy {} into {}: {err}",
+            source.display(),
+            dest.display()
+        )
+    })
+}
+
+#[cfg(windows)]
+fn windows_lock(source: &Path) -> Result<String, String> {
+    let lock = fs::read_to_string(source)
+        .map_err(|err| format!("could not read {}: {err}", source.display()))?;
+
+    Ok(without_linux_only_pins(&lock))
+}
+
+#[cfg(windows)]
+fn without_linux_only_pins(lock: &str) -> String {
+    let mut kept = String::with_capacity(lock.len());
+    let mut skipping = false;
+
+    for line in lock.lines() {
+        if !line.starts_with(' ') && !line.starts_with('#') {
+            skipping = LINUX_ONLY_PINS
+                .iter()
+                .any(|name| line.starts_with(name) && line.contains("=="));
+        }
+
+        if !skipping {
+            kept.push_str(line);
+            kept.push('\n');
+        }
+    }
+
+    kept
 }
 
 fn assert_installed() -> Result<(), String> {
@@ -306,6 +364,15 @@ fn extract_tar_gz(archive: &Path, destination: &Path) -> Result<(), String> {
 
 fn create_dir_all(dir: &Path) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|err| format!("could not create {}: {err}", dir.display()))
+}
+
+/// An unpack that died halfway leaves a tree that the next one would merge into.
+fn remove_dir_all(dir: &Path) -> Result<(), String> {
+    match fs::remove_dir_all(dir) {
+        Ok(()) => Ok(()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(format!("could not remove {}: {err}", dir.display())),
+    }
 }
 
 fn write_stamp(source: &Path) -> Result<(), String> {
