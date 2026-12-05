@@ -169,9 +169,9 @@ provision: provision-llama provision-comfy
     @echo "provisioning complete under {{ provision_dir }} and {{ comfy_runtime }}"
 
 # -------------------- release -------------------- #
-# AppImage + engine payload; the steps live in `cargo xtask appimage build`.
+# the native package for this host; the steps live in `cargo xtask release`
 release:
-    cargo xtask appimage build
+    cargo xtask release
 
 release-clean:
     rm -rf dist

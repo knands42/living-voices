@@ -8,8 +8,6 @@ use crate::llama_task::{
 };
 use std::process::ExitCode;
 
-#[cfg(unix)]
-mod appimage;
 mod chain;
 mod cmd;
 mod comfy_task;
@@ -28,7 +26,7 @@ tasks:
   comfy install    fetch ComfyUI at the pinned commit, unpack python, build the venv
   comfy bundle     install first, then pack comfyui/ into provision/comfyui-<version>.tar.zst (default)
 
-  appimage build   build the appimage
+  release          build the native package (AppImage on Linux; not yet on Windows)
 ";
 
 #[tokio::main]
@@ -50,7 +48,7 @@ async fn run() -> Result<(), String> {
     match task.as_str() {
         "llama" => llama_step(step.as_deref().unwrap_or("install")).await,
         "comfy" => comfy_step(step.as_deref().unwrap_or("bundle")).await,
-        "appimage" => appimage_step(step.as_deref().unwrap_or("build")).await,
+        "release" | "appimage" => release_step(step.as_deref().unwrap_or("build")).await,
         "help" | "-h" | "--help" | "" => {
             print!("{USAGE}");
             Ok(())
@@ -101,16 +99,17 @@ async fn comfy_step(step: &str) -> Result<(), String> {
 }
 
 #[cfg(unix)]
-async fn appimage_step(step: &str) -> Result<(), String> {
+async fn release_step(step: &str) -> Result<(), String> {
+    mod release;
     match step {
-        "build" => appimage::build().await,
-        _ => Err(format!("unknown appimage step `{step}`\n\n{USAGE}")),
+        "build" => release::appimage::build().await,
+        _ => Err(format!("unknown release step `{step}`\n\n{USAGE}")),
     }
 }
 
 #[cfg(not(unix))]
-async fn appimage_step(_step: &str) -> Result<(), String> {
-    Err("appimage builds need a Unix host".to_string())
+async fn release_step(_step: &str) -> Result<(), String> {
+    Err("no release packer for this host yet; the Windows one is not written".to_string())
 }
 
 pub(crate) fn env_or(name: &str, default: &str) -> String {
