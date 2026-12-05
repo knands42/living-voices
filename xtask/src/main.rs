@@ -1,11 +1,12 @@
 use std::process::ExitCode;
+use crate::llama_task::run_chain;
+use crate::llama_task::{Link, build::BuildStep, extract::ExtractStep, fetch::FetchStep, install::InstallStep};
 
 #[cfg(unix)]
 mod appimage;
 mod cmd;
 mod comfy;
-mod llama;
-mod llama_workflow;
+mod llama_task;
 mod progress;
 
 const USAGE: &str = "\
@@ -51,19 +52,33 @@ async fn run() -> Result<(), String> {
     }
 }
 
+type Factory = fn(Option<Link>) -> Link;
+
+const FETCH: Factory = |next| Box::new(FetchStep::new(next));
+const EXTRACT: Factory = |next| Box::new(ExtractStep::new(next));
+const BUILD: Factory = |next| Box::new(BuildStep::new(next));
+const INSTALL: Factory = |next| Box::new(InstallStep::new(next));
+
+// each step takes the tail of the chain, so fold from the back
+fn chain(factories: &[Factory]) -> Link {
+    factories
+        .iter()
+        .rev()
+        .fold(None, |next, make| Some(make(next)))
+        .expect("a workflow has at least one step")
+}
+
 async fn llama_step(step: &str) -> Result<(), String> {
-    match step {
-        "fetch" => llama::fetch().await,
-        "extract" => llama::extract(),
-        "build" => llama::build(),
-        "install" => {
-            llama::fetch().await?;
-            llama::extract()?;
-            llama::build()?;
-            llama::install()
-        }
-        _ => Err(format!("unknown llama step `{step}`\n\n{USAGE}")),
-    }
+    let factories: &[Factory] = match step {
+        "fetch" => &[FETCH],
+        "extract" => &[FETCH, EXTRACT],
+        "build" => &[FETCH, EXTRACT, BUILD],
+        "install" => &[FETCH, EXTRACT, BUILD, INSTALL],
+        _ => return Err(format!("unknown llama step `{step}`\n\n{USAGE}")),
+    };
+
+    let mut head = chain(factories);
+    run_chain(head.as_mut()).await
 }
 
 async fn comfy_step(step: &str) -> Result<(), String> {

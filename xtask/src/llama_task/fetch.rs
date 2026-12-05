@@ -1,12 +1,11 @@
-use std::path::PathBuf;
 use living_voices::provision::fetch;
-use crate::llama_workflow::{Base, Link, Step, StepFuture};
-use crate::llama_workflow::helper::provision_dir;
+use crate::llama_task::{Base, Link, Step, StepFuture};
+use crate::llama_task::helper::tarball_path;
 use crate::progress::Progress;
 
 const LLAMA_URL: &str = "https://github.com/ggml-org/llama.cpp/archive/refs/tags/v0.9.0.tar.gz";
 
-struct FetchStep {
+pub struct FetchStep {
     base: Base
 }
 
@@ -22,13 +21,13 @@ impl Step for FetchStep {
     fn name(&self) -> &'static str { "fetch" }
 
     fn exec(&mut self) -> StepFuture<'_> {
-        Box::pin(async move { FetchStep::fetch().await })
+        Box::pin(async move { self.fetch().await })
     }
 }
 
 impl FetchStep {
-    async fn fetch() -> Result<(), String> {
-        let tarball = tarball();
+    async fn fetch(&mut self) -> Result<(), String> {
+        let tarball = tarball_path();
         if tarball.is_file() {
             println!("archive: {} (cached)", tarball.display());
             return Ok(());
@@ -47,11 +46,4 @@ impl FetchStep {
         println!("archive: {}", tarball.display());
         Ok(())
     }
-}
-
-fn tarball() -> PathBuf {
-    provision_dir()
-        .join("archive")
-        .join("llama_archive")
-        .join("llama.tar.gz")
 }

@@ -1,11 +1,12 @@
 use std::pin::Pin;
 use std::sync::Arc;
 
-mod fetch;
-mod extract;
-mod build;
-mod install;
+pub mod fetch;
+pub mod extract;
+pub mod build;
+pub mod install;
 mod helper;
+
 
 pub enum Event {
     Started(&'static str),
