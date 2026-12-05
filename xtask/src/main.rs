@@ -1,11 +1,18 @@
+use crate::chain::{Factory, chain, run_chain};
+use crate::comfy_task::{
+    assert_installed::AssertInstalledStep, create_venv::CreateVenvStep,
+    fetch_python::FetchPythonStep, fetch_source::FetchSourceStep, pack::PackStep,
+};
+use crate::llama_task::{
+    build::BuildStep, extract::ExtractStep, fetch::FetchStep, install::InstallStep,
+};
 use std::process::ExitCode;
-use crate::llama_task::run_chain;
-use crate::llama_task::{Link, build::BuildStep, extract::ExtractStep, fetch::FetchStep, install::InstallStep};
 
 #[cfg(unix)]
 mod appimage;
+mod chain;
 mod cmd;
-mod comfy;
+mod comfy_task;
 mod llama_task;
 mod progress;
 
@@ -52,21 +59,16 @@ async fn run() -> Result<(), String> {
     }
 }
 
-type Factory = fn(Option<Link>) -> Link;
-
 const FETCH: Factory = |next| Box::new(FetchStep::new(next));
 const EXTRACT: Factory = |next| Box::new(ExtractStep::new(next));
 const BUILD: Factory = |next| Box::new(BuildStep::new(next));
 const INSTALL: Factory = |next| Box::new(InstallStep::new(next));
 
-// each step takes the tail of the chain, so fold from the back
-fn chain(factories: &[Factory]) -> Link {
-    factories
-        .iter()
-        .rev()
-        .fold(None, |next, make| Some(make(next)))
-        .expect("a workflow has at least one step")
-}
+const COMFY_SOURCE: Factory = |next| Box::new(FetchSourceStep::new(next));
+const COMFY_PYTHON: Factory = |next| Box::new(FetchPythonStep::new(next));
+const COMFY_VENV: Factory = |next| Box::new(CreateVenvStep::new(next));
+const COMFY_ASSERT: Factory = |next| Box::new(AssertInstalledStep::new(next));
+const COMFY_PACK: Factory = |next| Box::new(PackStep::new(next));
 
 async fn llama_step(step: &str) -> Result<(), String> {
     let factories: &[Factory] = match step {
@@ -82,11 +84,20 @@ async fn llama_step(step: &str) -> Result<(), String> {
 }
 
 async fn comfy_step(step: &str) -> Result<(), String> {
-    match step {
-        "install" => comfy::install().await,
-        "bundle" => comfy::bundle().await,
-        _ => Err(format!("unknown comfy step `{step}`\n\n{USAGE}")),
-    }
+    let factories: &[Factory] = match step {
+        "install" => &[COMFY_SOURCE, COMFY_PYTHON, COMFY_VENV, COMFY_ASSERT],
+        "bundle" => &[
+            COMFY_SOURCE,
+            COMFY_PYTHON,
+            COMFY_VENV,
+            COMFY_ASSERT,
+            COMFY_PACK,
+        ],
+        _ => return Err(format!("unknown comfy step `{step}`\n\n{USAGE}")),
+    };
+
+    let mut head = chain(factories);
+    run_chain(head.as_mut()).await
 }
 
 #[cfg(unix)]

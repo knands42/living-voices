@@ -1,27 +1,35 @@
+use crate::chain::{Base, Link, Step, StepFuture};
+use crate::llama_task::helper::{
+    create_dir_all, provision_dir, remove_dir_all, source_dir, tarball_path,
+};
 use std::fs;
 use std::path::{Path, PathBuf};
-use crate::llama_task::{Base, Link, Step, StepFuture};
-use crate::llama_task::helper::{create_dir_all, provision_dir, remove_dir_all, source_dir, tarball_path};
 
 pub struct ExtractStep {
-    base: Base
+    base: Base,
 }
 
 impl ExtractStep {
     pub fn new(next: Option<Link>) -> Self {
-        Self { base: Base::new(next) }
+        Self {
+            base: Base::new(next),
+        }
     }
 }
 
 impl Step for ExtractStep {
-    fn base(&self) -> &Base { &self.base }
-    fn base_mut(&mut self) -> &mut Base { &mut self.base }
-    fn name(&self) -> &'static str { "build" }
+    fn base(&self) -> &Base {
+        &self.base
+    }
+    fn base_mut(&mut self) -> &mut Base {
+        &mut self.base
+    }
+    fn name(&self) -> &'static str {
+        "build"
+    }
 
     fn exec(&mut self) -> StepFuture<'_> {
-        Box::pin(async move {
-            self.extract()
-        })
+        Box::pin(async move { self.extract() })
     }
 }
 

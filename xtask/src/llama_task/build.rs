@@ -1,9 +1,9 @@
+use crate::chain::{Base, Link, Step, StepFuture};
+use crate::cmd;
+use crate::llama_task::helper::{build_dir, built_server, remove_dir_all, source_dir};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
-use crate::cmd;
-use crate::llama_task::{Base, Link, Step, StepFuture};
-use crate::llama_task::helper::{build_dir, built_server, remove_dir_all, source_dir};
 
 const CMAKE_FLAGS: &[&str] = &[
     "-DBUILD_SHARED_LIBS=OFF",
@@ -16,24 +16,30 @@ const CMAKE_FLAGS: &[&str] = &[
 ];
 
 pub struct BuildStep {
-    base: Base
+    base: Base,
 }
 
 impl BuildStep {
     pub fn new(next: Option<Link>) -> Self {
-        Self { base: Base::new(next) }
+        Self {
+            base: Base::new(next),
+        }
     }
 }
 
 impl Step for BuildStep {
-    fn base(&self) -> &Base { &self.base }
-    fn base_mut(&mut self) -> &mut Base { &mut self.base }
-    fn name(&self) -> &'static str { "build" }
+    fn base(&self) -> &Base {
+        &self.base
+    }
+    fn base_mut(&mut self) -> &mut Base {
+        &mut self.base
+    }
+    fn name(&self) -> &'static str {
+        "build"
+    }
 
     fn exec(&mut self) -> StepFuture<'_> {
-        Box::pin(async move {
-            self.build()
-        })
+        Box::pin(async move { self.build() })
     }
 }
 
@@ -96,7 +102,6 @@ fn cmake_flags() -> Vec<String> {
         Err(_) => CMAKE_FLAGS.iter().map(|flag| flag.to_string()).collect(),
     }
 }
-
 
 fn clear_ui_cache() -> Result<(), String> {
     let ui = build_dir().join("tools").join("ui");

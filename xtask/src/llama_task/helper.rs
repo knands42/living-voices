@@ -1,7 +1,7 @@
-use std::fs;
-use std::path::{Path, PathBuf};
 use living_voices::config::base_dir;
 use living_voices::provision::llama::layout::llama_server_binary;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 pub fn provision_dir() -> PathBuf {
     base_dir().join("provision")
