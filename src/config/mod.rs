@@ -11,7 +11,10 @@ pub use settings::{
     SetupSettings, TextModel,
 };
 
+#[cfg(not(debug_assertions))]
 const CONFIG_FILE: &str = "config.toml";
+#[cfg(debug_assertions)]
+const CONFIG_FILE: &str = "config-local.toml";
 const LOCAL_CONFIG_FILE: &str = "config-local.toml";
 const DB_FILE: &str = "living_voices.db";
 
@@ -216,6 +219,8 @@ pub fn base_dir() -> PathBuf {
         return PathBuf::from(home);
     }
 
-    let home = std::env::var("HOME").expect("Fail to get home directory");
-    PathBuf::from(home).join(".living-voices")
+    // `home_dir` reads USERPROFILE on Windows and HOME everywhere else; HOME is a
+    // shell variable there, so a shipped exe launched from Explorer has none
+    let home = std::env::home_dir().expect("could not find the user home directory");
+    home.join(".living-voices")
 }

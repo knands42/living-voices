@@ -11,6 +11,8 @@ use crate::cmd;
 
 #[cfg(unix)]
 pub mod appimage;
+#[cfg(windows)]
+pub mod windows;
 
 pub const PACKAGE_DIR: &str = "living-voices";
 

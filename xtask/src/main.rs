@@ -13,6 +13,7 @@ mod cmd;
 mod comfy_task;
 mod llama_task;
 mod progress;
+mod release;
 
 const USAGE: &str = "\
 usage: cargo xtask <task> [step]
@@ -26,7 +27,7 @@ tasks:
   comfy install    fetch ComfyUI at the pinned commit, unpack python, build the venv
   comfy bundle     install first, then pack comfyui/ into provision/comfyui-<version>.tar.zst (default)
 
-  release          build the native package (AppImage on Linux; not yet on Windows)
+  release          build the native package (AppImage on Linux, zip + installer on Windows)
 ";
 
 #[tokio::main]
@@ -100,16 +101,18 @@ async fn comfy_step(step: &str) -> Result<(), String> {
 
 #[cfg(unix)]
 async fn release_step(step: &str) -> Result<(), String> {
-    mod release;
     match step {
         "build" => release::appimage::build().await,
         _ => Err(format!("unknown release step `{step}`\n\n{USAGE}")),
     }
 }
 
-#[cfg(not(unix))]
-async fn release_step(_step: &str) -> Result<(), String> {
-    Err("no release packer for this host yet; the Windows one is not written".to_string())
+#[cfg(windows)]
+async fn release_step(step: &str) -> Result<(), String> {
+    match step {
+        "build" => release::windows::build().await,
+        _ => Err(format!("unknown release step `{step}`\n\n{USAGE}")),
+    }
 }
 
 pub(crate) fn env_or(name: &str, default: &str) -> String {
