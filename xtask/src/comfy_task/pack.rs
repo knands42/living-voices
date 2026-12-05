@@ -167,9 +167,10 @@ fn write_sha256(bundle: &Path, label: &str) -> Result<(), String> {
 }
 
 fn label(bundle: &Path) -> String {
-    std::env::current_dir()
+    let shown = std::env::current_dir()
         .ok()
         .and_then(|cwd| bundle.strip_prefix(&cwd).ok().map(Path::to_path_buf))
-        .map(|relative| relative.display().to_string())
-        .unwrap_or_else(|| bundle.display().to_string())
+        .unwrap_or_else(|| bundle.to_path_buf());
+
+    shown.to_string_lossy().replace('\\', "/")
 }
