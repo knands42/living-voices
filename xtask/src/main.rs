@@ -1,8 +1,11 @@
 use std::process::ExitCode;
 
+#[cfg(unix)]
+mod appimage;
 mod cmd;
 mod comfy;
 mod llama;
+mod llama_workflow;
 mod progress;
 
 const USAGE: &str = "\
@@ -73,7 +76,6 @@ async fn comfy_step(step: &str) -> Result<(), String> {
 
 #[cfg(unix)]
 async fn appimage_step(step: &str) -> Result<(), String> {
-    mod appimage;
     match step {
         "build" => appimage::build().await,
         _ => Err(format!("unknown appimage step `{step}`\n\n{USAGE}")),
