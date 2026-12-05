@@ -4,10 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use living_voices::config::base_dir;
-use living_voices::provision::comfy::layout::{
-    COMFY_COMMIT, COMFY_REPO, COMFY_VERSION, comfy_bundle, comfy_custom_nodes_dir, comfy_dir,
-    comfy_lock, comfy_main, comfy_python, comfy_venv_python,
-};
+use living_voices::provision::comfy::layout::{comfy_bundle, comfy_custom_nodes_dir, comfy_dir, comfy_lock, comfy_main, comfy_python, comfy_venv_python, COMFY_COMMIT, COMFY_LOCK_FILE, COMFY_REPO, COMFY_VERSION};
 use living_voices::provision::fetch;
 use living_voices::provision::human_bytes;
 use sha2::{Digest, Sha256};
@@ -164,13 +161,7 @@ async fn fetch_python() -> Result<(), String> {
 }
 
 fn create_venv() -> Result<(), String> {
-    let source_lock = comfy_lock();
-    if !source_lock.is_file() {
-        return Err(format!(
-            "no {} -> generate it with `just provision-comfy-lock`",
-            source_lock.display()
-        ));
-    }
+    let source_lock = base_dir().join(COMFY_LOCK_FILE);
 
     let venv = comfy_dir().join("venv");
     if !comfy_venv_python().is_file() {

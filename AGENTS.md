@@ -25,7 +25,7 @@ ComfyUI smoke tests).
 | `just provision-llama` | fetch → extract → cmake build → install `llama/llama-server` |
 | `cargo xtask llama [fetch\|extract\|build\|install]` | those steps themselves, in `xtask/`; `just provision-llama` is a one-line delegate |
 | `just provision-llama-model` | download the GGUF into `llama/models` (same bytes fetched on first run) |
-| `just provision-comfy` | pinned ComfyUI + `comfyui/python` + venv from `comfy-requirements.lock` inside `comfyui/`; models stay in `*-model-all` |
+| `just provision-comfy` | pinned ComfyUI + `comfyui/python` + venv from `comfy-requirements-<linux\|windows>.lock` inside `comfyui/`; models stay in `*-model-all` |
 | `just provision-comfy-lock` | re-freeze the lock and attach a wheel sha256 per pin (`uv pip compile --generate-hashes`); installs use `--require-hashes`, so bump it when a version/commit/index moves |
 | `just provision-comfy-bundle` | release artifact `provision/comfyui-<version>.tar.zst` + `.sha256` (no `.git`, no venv, no models) |
 | `cargo xtask comfy install` | the same thing in `xtask/`: checkout at the pinned commit, unpack the interpreter, build `venv/` from the lock |

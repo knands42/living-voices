@@ -7,6 +7,11 @@ pub const COMFY_COMMIT: &str = "49b61c3cd044fb65acd97a960467a00414694146";
 pub const COMFY_HOST: &str = "127.0.0.1";
 pub const COMFY_PORT: u16 = 8188;
 
+#[cfg(windows)]
+pub const COMFY_LOCK_FILE: &str = "comfy-requirements-windows.lock";
+#[cfg(not(windows))]
+pub const COMFY_LOCK_FILE: &str = "comfy-requirements-linux.lock";
+
 /// `{base_dir}/comfyui`: the extracted engine tree, holding `main.py`, the
 /// bundled `python/` interpreter, the `venv/` built on first run, and the lock.
 pub fn comfy_dir() -> PathBuf {
@@ -44,11 +49,7 @@ pub fn comfy_venv_python() -> PathBuf {
 
 /// The hashed lock travels inside the bundle, so installs read it post-extract.
 pub fn comfy_lock() -> PathBuf {
-    #[cfg(windows)]
-    return base_dir().join("comfy-requirements-windows.lock");
-
-    #[cfg(not(windows))]
-    base_dir().join("comfy-requirements-linux.lock")
+    comfy_dir().join(COMFY_LOCK_FILE)
 }
 
 /// `comfyui/models`: where every image model asset lands, under the subdir the

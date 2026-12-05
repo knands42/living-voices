@@ -94,7 +94,7 @@ comfy_bin := if os() == "windows" { comfy_venv_bin / "comfy.exe" } else { comfy_
 comfy_venv_python := justfile_directory() / comfy_venv_bin / if os() == "windows" { "python.exe" } else { "python" }
 comfy_lock := if os() == "windows" { "comfy-requirements-windows.lock" } else { "comfy-requirements-linux.lock" }
 comfy_lock_pins := provision_dir / "comfy-pins.txt"
-comfy_runtime_lock := comfy_runtime / "comfy-requirements.lock"
+comfy_runtime_lock := comfy_runtime / comfy_lock
 comfy_log_file := "comfy_ui.log"
 comfy_log := comfy_runtime / comfy_log_file
 comfy_host := "127.0.0.1"
@@ -109,8 +109,8 @@ provision-status:
     @test -f {{ model_dir }}/{{ model_memory_name }} && echo "  memory model: ok" || echo "  memory model: missing -> just provision-llama-model"
     @test -f {{ comfy_main }} && echo "  ComfyUI:      ok" || echo "  ComfyUI:      missing -> just provision-comfy"
     @test -x {{ comfy_python }} && echo "  comfy python: ok ($({{ comfy_python }} --version))" || echo "  comfy python: missing -> just provision-comfy"
-    @test -x {{ comfy_venv }}/bin/python && echo "  comfy venv:   ok" || echo "  comfy venv:   missing -> just provision-comfy"
-    @if [ -x {{ comfy_venv }}/bin/python ] && ! grep -q '{{ comfy_python }}' {{ comfy_venv }}/pyvenv.cfg 2>/dev/null; then echo "  comfy venv:   built from the host python -> just provision-clean && just provision-comfy"; fi
+    @test -x "{{ comfy_venv_python }}" && echo "  comfy venv:   ok" || echo "  comfy venv:   missing -> just provision-comfy"
+    @if [ -x "{{ comfy_venv_python }}" ] && ! grep -qE 'comfyui[\\/]python' {{ comfy_venv }}/pyvenv.cfg 2>/dev/null; then echo "  comfy venv:   built from the host python -> just provision-clean && just provision-comfy"; fi
     @test -f {{ comfy_runtime_lock }} && echo "  comfy lock:   ok ($(grep -c 'hash=' {{ comfy_runtime_lock }}) hashes)" || echo "  comfy lock:   missing -> just provision-comfy"
     @test -n "$(ls -A {{ comfy_ws }}/models/unet 2>/dev/null | grep -v '^put_')" && echo "  comfy models: ok" || echo "  comfy models: missing -> just image-models-all (or video-/audio-)"
 
@@ -161,8 +161,8 @@ comfy-down:
     @echo "ComfyUI stopped"
 
 comfy-start:
-    test -f {{ comfy_main }} && test -x {{ comfy_venv }}/bin/python || (echo "engine not provisioned -> just provision-comfy" && exit 1)
-    cd {{ comfy_runtime }} && setsid {{ comfy_venv_python }} main.py --listen {{ comfy_host }} --port {{ comfy_port }} --disable-auto-launch {{ env_var_or_default("COMFY_EXTRA", "") }} > {{ comfy_log_file }} 2>&1 < /dev/null &
+    test -f {{ comfy_main }} && test -x "{{ comfy_venv_python }}" || (echo "engine not provisioned -> just provision-comfy" && exit 1)
+    cd {{ comfy_runtime }} && setsid "{{ comfy_venv_python }}" main.py --listen {{ comfy_host }} --port {{ comfy_port }} --disable-auto-launch {{ env_var_or_default("COMFY_EXTRA", "") }} > {{ comfy_log_file }} 2>&1 < /dev/null &
     @echo "ComfyUI starting on {{ comfy_url }} (log: {{ comfy_log }})"
 
 provision: provision-llama provision-comfy
