@@ -179,6 +179,16 @@ release:
 release-clean:
     rm -rf dist
 
+release-engines-to-github tag="engines-latest": provision
+    rm -rf dist/engine-assets
+    mkdir -p dist/engine-assets
+    cp provision/comfyui-v0.44.1.tar.zst provision/comfyui-v0.44.1.tar.zst.sha256 dist/engine-assets/
+    {{ if os() == "windows" { "cp llama/llama-server.exe dist/engine-assets/llama-server-windows-x86_64.exe" } else { "cp llama/llama-server dist/engine-assets/llama-server-linux-x86_64" } }}
+    @ls -lh dist/engine-assets
+    @test -f dist/engine-assets/llama-server-linux-x86_64 || echo "warning: missing Linux llama-server; build it on Linux before tagging"
+    @test -f dist/engine-assets/llama-server-windows-x86_64.exe || echo "warning: missing Windows llama-server; build it on Windows before tagging"
+    gh release upload {{ tag }} dist/engine-assets/* --clobber
+
 # -------------------- testing -------------------- #
 chat-test:
     time curl -s http://localhost:11435/v1/chat/completions \

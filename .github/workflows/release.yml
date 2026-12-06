@@ -19,7 +19,7 @@ jobs:
       - name: Download engines
         env:
           GH_TOKEN: ${{ github.token }}
-          ENGINE_RELEASE_TAG: ${{ vars.ENGINE_RELEASE_TAG || 'engines-v1' }}
+          ENGINE_RELEASE_TAG: ${{ vars.ENGINE_RELEASE_TAG || 'engines-latest' }}
         run: |
           mkdir -p engine-payload/llama engine-payload/provision
           gh release download "$ENGINE_RELEASE_TAG" \
