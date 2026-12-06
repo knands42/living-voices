@@ -1,18 +1,17 @@
 use crate::chain::{Factory, chain, run_chain};
-use crate::comfy_task::{
+use crate::provision::comfy::{
     assert_installed::AssertInstalledStep, create_venv::CreateVenvStep,
     fetch_python::FetchPythonStep, fetch_source::FetchSourceStep, pack::PackStep,
 };
-use crate::llama_task::{
+use crate::provision::llama::{
     build::BuildStep, extract::ExtractStep, fetch::FetchStep, install::InstallStep,
 };
 use std::process::ExitCode;
 
 mod chain;
 mod cmd;
-mod comfy_task;
-mod llama_task;
 mod progress;
+mod provision;
 mod release;
 
 const USAGE: &str = "\

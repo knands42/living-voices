@@ -58,8 +58,13 @@ src/ai/integrations/            adapters: text/{chat,memory,narrator,open_api_cl
 src/ui/                         iced GUI: main.rs (iced entry), app.rs (shell + router), pages/ (one per page)
 src/ui/slint_bkp/                the parked Slint GUI, not compiled — reference for the port only
 src/cli/                        ratatui TUI: draw/ + events/
+src/config/                     one file per TOML section: models, memory, director, setup,
+                                plus settings.rs (the document) and handle.rs (live + shared)
 tests/                          mirrors src/, single binary entry tests/mod.rs
-xtask/                          `cargo xtask llama install`: fetch, extract, cmake, install
+xtask/src/chain.rs              Step/Base/run_chain: the provisioning chain both engines share
+xtask/src/provision/llama/      fetch → extract → build → install, one file per step
+xtask/src/provision/comfy/      fetch source → python → venv → assert → pack
+xtask/src/release/              stage() the payload once, then AppImage (unix) or zip+installer (windows)
 ```
 
 Layering rules the code actually follows:

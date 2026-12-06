@@ -3,10 +3,8 @@ use std::path::PathBuf;
 use living_voices::provision::comfy::layout::{comfy_dir, comfy_python};
 use living_voices::provision::fetch;
 
+use super::helper::{archive_dir, create_dir_all, extract_tar_gz, remove_dir_all, sha256};
 use crate::chain::{Base, Link, Step, StepFuture};
-use crate::comfy_task::helper::{
-    archive_dir, create_dir_all, extract_tar_gz, remove_dir_all, sha256,
-};
 use crate::progress::Progress;
 
 const PYTHON_VERSION: &str = "3.12.16";

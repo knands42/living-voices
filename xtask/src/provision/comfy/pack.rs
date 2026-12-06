@@ -6,8 +6,8 @@ use living_voices::provision::comfy::layout::{
 };
 use living_voices::provision::human_bytes;
 
+use super::helper::{create_dir_all, sha256};
 use crate::chain::{Base, Link, Step, StepFuture};
-use crate::comfy_task::helper::{create_dir_all, sha256};
 
 const COMPRESSION_LEVEL: i32 = 3;
 const EXCLUDED_DIRS: &[&str] = &[".git", "input", "models", "output", "user", "venv"];

@@ -29,7 +29,7 @@ pub struct Booted {
 }
 
 pub fn init_logging() {
-    Config::init_logging();
+    crate::config::init_logging();
     log_panics::init();
 }
 

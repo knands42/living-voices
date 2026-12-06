@@ -114,7 +114,7 @@ impl Device {
     }
 }
 
-#[cfg(any(target_os = "linux", test))]
+#[cfg(target_os = "linux")]
 fn scan(root: &Path) -> Vec<Device> {
     let Ok(entries) = fs::read_dir(root) else {
         return Vec::new();
@@ -272,6 +272,7 @@ mod test {
         assert_eq!(parse_mib_lines(""), None);
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn amd_vram_comes_from_sysfs_and_connectors_are_skipped() {
         // given a fake /sys/class/drm holding one AMD card and one connector
