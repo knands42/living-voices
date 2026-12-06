@@ -23,10 +23,8 @@ jobs:
       - id: flags
         run: echo "cuda=$ENABLE_CUDA" >> "$GITHUB_OUTPUT"
 
-  build:
-    name: llama · ${{ matrix.distro }} · ${{ matrix.backend }}
-    needs: config
-    if: ${{ matrix.backend != 'cuda' || needs.config.outputs.cuda == 'true' }}
+  vulkan:
+    name: llama · ${{ matrix.distro }} · vulkan
     runs-on: ubuntu-latest
     container:
       image: ${{ matrix.image }}
@@ -38,51 +36,74 @@ jobs:
           - distro: default
             image: debian:bookworm
             native: "OFF"
-            backend: vulkan
             install: |
               apt-get update
               apt-get install -y --no-install-recommends \
                 build-essential ca-certificates clang cmake curl file git pkg-config tar zstd \
-                glslc libvulkan-dev
+                glslang-tools glslc libvulkan-dev spirv-headers spirv-tools
           - distro: debian
             image: debian:bookworm
             native: "ON"
-            backend: vulkan
             install: |
               apt-get update
               apt-get install -y --no-install-recommends \
                 build-essential ca-certificates clang cmake curl file git pkg-config tar zstd \
-                glslc libvulkan-dev
+                glslang-tools glslc libvulkan-dev spirv-headers spirv-tools
           - distro: ubuntu
             image: ubuntu:24.04
             native: "ON"
-            backend: vulkan
             install: |
               apt-get update
               apt-get install -y --no-install-recommends \
                 build-essential ca-certificates clang cmake curl file git pkg-config tar zstd \
-                glslc libvulkan-dev
+                glslang-tools glslc libvulkan-dev spirv-headers spirv-tools
           - distro: arch
             image: archlinux:latest
             native: "ON"
-            backend: vulkan
             install: |
               pacman -Syu --noconfirm
               pacman -S --noconfirm --needed \
-                base-devel ca-certificates clang cmake curl file git pkgconf shaderc tar zstd \
+                base-devel ca-certificates clang cmake curl file git glslang pkgconf shaderc spirv-headers spirv-tools tar zstd \
                 vulkan-headers vulkan-icd-loader
           - distro: fedora
             image: fedora:latest
             native: "ON"
-            backend: vulkan
             install: |
               dnf install -y \
-                ca-certificates clang cmake curl file gcc gcc-c++ git glslc make \
-                pkgconf-pkg-config tar zstd vulkan-loader-devel
+                ca-certificates clang cmake curl file gcc gcc-c++ git glslang glslc make \
+                pkgconf-pkg-config spirv-headers-devel spirv-tools tar zstd vulkan-loader-devel
+    steps:
+      - name: Install ${{ matrix.distro }} dependencies
+        run: ${{ matrix.install }}
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build llama-server
+        env:
+          LLAMA_BACKEND: vulkan
+          LLAMA_NATIVE: ${{ matrix.native }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          cargo xtask llama install
+      - uses: actions/upload-artifact@v4
+        with:
+          name: llama-${{ matrix.distro }}-vulkan
+          path: llama/llama-server
+
+  cuda:
+    name: llama · ${{ matrix.distro }} · cuda
+    needs: config
+    if: ${{ needs.config.outputs.cuda == 'true' }}
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ matrix.image }}
+      options: --user root
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
           - distro: debian
             image: debian:bookworm
             native: "ON"
-            backend: cuda
             install: |
               apt-get update
               apt-get install -y --no-install-recommends ca-certificates curl gnupg
@@ -97,7 +118,6 @@ jobs:
           - distro: ubuntu
             image: nvidia/cuda:12.9.2-devel-ubuntu24.04
             native: "ON"
-            backend: cuda
             install: |
               apt-get update
               apt-get install -y --no-install-recommends \
@@ -107,7 +127,6 @@ jobs:
           - distro: arch
             image: archlinux:latest
             native: "ON"
-            backend: cuda
             install: |
               pacman -Syu --noconfirm
               pacman -S --noconfirm --needed \
@@ -117,7 +136,6 @@ jobs:
           - distro: fedora
             image: fedora:41
             native: "ON"
-            backend: cuda
             install: |
               dnf install -y \
                 ca-certificates clang cmake curl file gcc gcc-c++ git make \
@@ -137,17 +155,20 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Build llama-server
         env:
-          LLAMA_BACKEND: ${{ matrix.backend }}
+          LLAMA_BACKEND: cuda
           LLAMA_NATIVE: ${{ matrix.native }}
-        run: cargo xtask llama install
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          cargo xtask llama install
       - uses: actions/upload-artifact@v4
         with:
-          name: llama-${{ matrix.distro }}-${{ matrix.backend }}
+          name: llama-${{ matrix.distro }}-cuda
           path: llama/llama-server
 
   publish:
     name: Publish engine variants
-    needs: build
+    needs: [vulkan, cuda]
+    if: ${{ always() && needs.vulkan.result == 'success' && (needs.cuda.result == 'success' || needs.cuda.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
