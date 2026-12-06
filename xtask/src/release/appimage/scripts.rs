@@ -10,7 +10,11 @@ pub fn appimage_name() -> String {
 }
 
 pub fn release_name() -> String {
-    format!("LivingVoices-{}-linux-x86_64", crate::release::version())
+    format!(
+        "LivingVoices-{}-linux-x86_64{}",
+        crate::release::version(),
+        crate::release::variant_suffix()
+    )
 }
 
 pub fn make_executable(path: &Path) -> Result<(), String> {

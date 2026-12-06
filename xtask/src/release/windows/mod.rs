@@ -24,7 +24,11 @@ pub async fn build() -> Result<(), String> {
 }
 
 pub(super) fn release_name() -> String {
-    format!("LivingVoices-{}-windows-x86_64", version())
+    format!(
+        "LivingVoices-{}-windows-x86_64{}",
+        version(),
+        crate::release::variant_suffix()
+    )
 }
 
 pub(super) fn tree_dir() -> PathBuf {

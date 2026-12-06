@@ -126,6 +126,14 @@ pub(crate) fn write_file(path: &Path, body: &str) -> Result<(), String> {
     fs::write(path, body).map_err(|err| format!("could not write {}: {err}", path.display()))
 }
 
+pub fn variant_suffix() -> String {
+    std::env::var("LIVING_VOICES_VARIANT")
+        .ok()
+        .filter(|variant| !variant.is_empty())
+        .map(|variant| format!("-{}", variant.replace('/', "-")))
+        .unwrap_or_default()
+}
+
 fn build_and_copy() -> Result<Staged, String> {
     cmd::run(
         Command::new("cargo").current_dir(base_dir()).args([
@@ -149,7 +157,9 @@ fn build_and_copy() -> Result<Staged, String> {
     let binary = package.join(binary_name());
     copy_file(&release_binary(), &binary)?;
 
-    let llama = package.join("llama").join(file_name(&llama_server())?);
+    let llama = package
+        .join("llama")
+        .join(file_name(&llama_server_binary())?);
     copy_file(&llama_server(), &llama)?;
 
     let bundle = comfy_bundle()?;
@@ -176,7 +186,9 @@ fn release_binary() -> PathBuf {
 }
 
 fn llama_server() -> PathBuf {
-    llama_server_binary()
+    std::env::var_os("LIVING_VOICES_LLAMA_SERVER")
+        .map(PathBuf::from)
+        .unwrap_or_else(llama_server_binary)
 }
 
 fn comfy_bundle() -> Result<PathBuf, String> {

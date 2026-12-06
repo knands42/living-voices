@@ -1,0 +1,112 @@
+name: Engines
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engines
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: llama · ${{ matrix.distro }}
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ matrix.image }}
+      options: --user root
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: default
+            image: debian:bookworm
+            native: "OFF"
+            backend: vulkan
+            install: |
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                build-essential ca-certificates clang cmake curl file git pkg-config tar zstd \
+                glslc libvulkan-dev
+          - distro: debian
+            image: debian:bookworm
+            native: "ON"
+            backend: vulkan
+            install: |
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                build-essential ca-certificates clang cmake curl file git pkg-config tar zstd \
+                glslc libvulkan-dev
+          - distro: ubuntu
+            image: ubuntu:24.04
+            native: "ON"
+            backend: vulkan
+            install: |
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                build-essential ca-certificates clang cmake curl file git pkg-config tar zstd \
+                glslc libvulkan-dev
+          - distro: arch
+            image: archlinux:latest
+            native: "ON"
+            backend: vulkan
+            install: |
+              pacman -Syu --noconfirm
+              pacman -S --noconfirm --needed \
+                base-devel ca-certificates clang cmake curl file git pkgconf shaderc tar zstd \
+                vulkan-headers vulkan-icd-loader
+          - distro: fedora
+            image: fedora:latest
+            native: "ON"
+            backend: vulkan
+            install: |
+              dnf install -y \
+                ca-certificates clang cmake curl file gcc gcc-c++ git glslc make \
+                pkgconf-pkg-config tar zstd vulkan-loader-devel
+    steps:
+      - name: Install ${{ matrix.distro }} dependencies
+        run: ${{ matrix.install }}
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build llama-server
+        env:
+          LLAMA_NATIVE: ${{ matrix.native }}
+        run: cargo xtask llama install
+      - uses: actions/upload-artifact@v4
+        with:
+          name: llama-${{ matrix.distro }}-${{ matrix.backend }}
+          path: llama/llama-server
+
+  publish:
+    name: Publish engine variants
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: llama-*
+          path: artifacts
+      - name: Upload engine variants
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENGINE_RELEASE_TAG: ${{ vars.ENGINE_RELEASE_TAG || 'engines-latest' }}
+        run: |
+          mkdir -p assets
+          for dir in artifacts/llama-*; do
+            name="${dir##*/llama-}"
+            engine=$(find "$dir" -type f -name llama-server -print -quit)
+            test -n "$engine"
+            asset="assets/llama-server-linux-x86_64-${name}"
+            cp "$engine" "$asset"
+            chmod +x "$asset"
+            (cd assets && sha256sum "llama-server-linux-x86_64-${name}" > "llama-server-linux-x86_64-${name}.sha256")
+          done
+          gh release view "$ENGINE_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$ENGINE_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --prerelease \
+              --title "Engines" --notes "Prebuilt engine payloads for Living Voices."
+          gh release edit "$ENGINE_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --prerelease
+          gh release upload "$ENGINE_RELEASE_TAG" assets/* --repo "$GITHUB_REPOSITORY" --clobber

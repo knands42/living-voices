@@ -32,11 +32,11 @@ jobs:
             --dir engine-payload/provision
           gh release download "$ENGINE_RELEASE_TAG" \
             --repo "$GITHUB_REPOSITORY" \
-            --pattern 'llama-server-linux-x86_64' \
+            --pattern 'llama-server-linux-x86_64-*-vulkan' \
             --dir engine-payload/llama
           gh release download "$ENGINE_RELEASE_TAG" \
             --repo "$GITHUB_REPOSITORY" \
-            --pattern 'llama-server-windows-x86_64.exe' \
+            --pattern 'llama-server-windows-x86_64-vulkan.exe' \
             --dir engine-payload/llama
       - uses: actions/upload-artifact@v4
         with:
@@ -44,56 +44,22 @@ jobs:
           path: engine-payload
 
   linux:
-    name: Linux · ${{ matrix.distro }}
+    name: Linux
     needs: payload
     runs-on: ubuntu-latest
     container:
-      image: ${{ matrix.image }}
+      image: debian:bookworm
       options: --user root
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - distro: debian
-            image: debian:bookworm
-            install: |
-              apt-get update
-              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-                build-essential ca-certificates clang cmake curl file git pkg-config tar zstd \
-                libdbus-1-dev libegl1-mesa-dev libfontconfig1-dev libfreetype6-dev \
-                libgl1-mesa-dev libsqlite3-dev libudev-dev libvulkan-dev libwayland-dev \
-                libx11-dev libxcursor-dev libxi-dev libxinerama-dev libxkbcommon-dev \
-                libxkbcommon-x11-dev libxrandr-dev wayland-protocols
-          - distro: ubuntu
-            image: ubuntu:24.04
-            install: |
-              apt-get update
-              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-                build-essential ca-certificates clang cmake curl file git pkg-config tar zstd \
-                libdbus-1-dev libegl1-mesa-dev libfontconfig1-dev libfreetype6-dev \
-                libgl1-mesa-dev libsqlite3-dev libudev-dev libvulkan-dev libwayland-dev \
-                libx11-dev libxcursor-dev libxi-dev libxinerama-dev libxkbcommon-dev \
-                libxkbcommon-x11-dev libxrandr-dev wayland-protocols
-          - distro: arch
-            image: archlinux:latest
-            install: |
-              pacman -Syu --noconfirm
-              pacman -S --noconfirm --needed \
-                base-devel ca-certificates clang cmake curl file git pkgconf tar zstd \
-                dbus fontconfig freetype2 libx11 libxcursor libxi libxinerama \
-                libxkbcommon libxrandr mesa sqlite vulkan-headers vulkan-icd-loader wayland
-          - distro: fedora
-            image: fedora:latest
-            install: |
-              dnf install -y \
-                ca-certificates clang cmake curl file gcc gcc-c++ git make pkgconf-pkg-config tar zstd \
-                dbus-devel fontconfig-devel freetype-devel libX11-devel libXcursor-devel \
-                libXi-devel libXinerama-devel libXrandr-devel libxkbcommon-devel \
-                libxkbcommon-x11-devel mesa-libEGL-devel mesa-libGL-devel sqlite-devel \
-                systemd-devel vulkan-loader-devel wayland-devel
     steps:
-      - name: Install ${{ matrix.distro }} dependencies
-        run: ${{ matrix.install }}
+      - name: Install Debian dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential ca-certificates clang cmake curl file git pkg-config tar zstd \
+            libdbus-1-dev libegl1-mesa-dev libfontconfig1-dev libfreetype6-dev \
+            libgl1-mesa-dev libsqlite3-dev libudev-dev libvulkan-dev libwayland-dev \
+            libx11-dev libxcursor-dev libxi-dev libxinerama-dev libxkbcommon-dev \
+            libxkbcommon-x11-dev libxrandr-dev wayland-protocols
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -101,32 +67,34 @@ jobs:
         with:
           name: engine-payload
           path: .
-      - name: Prepare engines
-        run: |
-          mv llama/llama-server-linux-x86_64 llama/llama-server
-          chmod +x llama/llama-server
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.distro }}
-      - name: Build release
-        run: cargo xtask release
-      - name: Name artifacts by distro
+          key: linux
+      - name: Package Linux variants
         run: |
-          distro="${{ matrix.distro }}"
-          mkdir -p dist/upload
-          cp dist/LivingVoices-*-x86_64.AppImage \
-            "dist/upload/LivingVoices-${GITHUB_REF_NAME}-${distro}-x86_64.AppImage"
-          cp dist/LivingVoices-*-linux-x86_64.tar.zst \
-            "dist/upload/LivingVoices-${GITHUB_REF_NAME}-${distro}-x86_64.tar.zst"
-          cd dist/upload
-          for file in *; do
-            sha256sum "$file" > "$file.sha256"
+          for distro in default debian ubuntu fedora arch; do
+            engine="llama/llama-server-linux-x86_64-${distro}-vulkan"
+            test -f "$engine"
+            chmod +x "$engine"
+            LIVING_VOICES_LLAMA_SERVER="$engine" \
+            LIVING_VOICES_VARIANT="${distro}-vulkan" \
+            cargo xtask release
+          done
+      - name: Checksum AppImage
+        run: |
+          cd dist
+          for image in LivingVoices-*-x86_64.AppImage; do
+            sha256sum "$image" > "$image.sha256"
           done
       - uses: actions/upload-artifact@v4
         with:
-          name: release-linux-${{ matrix.distro }}
-          path: dist/upload/*
+          name: release-linux
+          path: |
+            dist/*.AppImage
+            dist/*.AppImage.sha256
+            dist/*-linux-x86_64-*-vulkan.tar.zst
+            dist/*-linux-x86_64-*-vulkan.tar.zst.sha256
 
   windows:
     name: Windows
@@ -140,9 +108,9 @@ jobs:
         with:
           name: engine-payload
           path: .
-      - name: Prepare engines
+      - name: Prepare engine
         shell: pwsh
-        run: Move-Item llama\llama-server-windows-x86_64.exe llama\llama-server.exe
+        run: Move-Item llama\llama-server-windows-x86_64-vulkan.exe llama\llama-server.exe
       - name: Install NSIS
         shell: pwsh
         run: |
@@ -153,6 +121,8 @@ jobs:
         with:
           key: windows
       - name: Build release
+        env:
+          LIVING_VOICES_VARIANT: vulkan
         run: cargo xtask release
       - uses: actions/upload-artifact@v4
         with:
@@ -185,3 +155,4 @@ jobs:
               --verify-tag \
               --generate-notes
           fi
+          gh release edit "$GITHUB_REF_NAME" --prerelease=false

@@ -54,6 +54,11 @@ impl BuildAppImageStep {
             ));
         }
 
+        if image.exists() {
+            std::fs::remove_file(&image)
+                .map_err(|err| format!("could not remove {}: {err}", image.display()))?;
+        }
+
         let tool = Self::appimagetool().await?;
         let mut command = Command::new(&tool);
         command

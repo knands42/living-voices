@@ -97,10 +97,18 @@ fn remove_file(path: &Path) -> Result<(), String> {
 }
 
 fn cmake_flags() -> Vec<String> {
-    match std::env::var("LLAMA_CMAKE_FLAGS") {
-        Ok(flags) => flags.split_whitespace().map(str::to_string).collect(),
-        Err(_) => CMAKE_FLAGS.iter().map(|flag| flag.to_string()).collect(),
+    if let Ok(flags) = std::env::var("LLAMA_CMAKE_FLAGS") {
+        return flags.split_whitespace().map(str::to_string).collect();
     }
+
+    let native = crate::env_or("LLAMA_NATIVE", "ON");
+    CMAKE_FLAGS
+        .iter()
+        .map(|flag| match *flag {
+            "-DGGML_NATIVE=ON" => format!("-DGGML_NATIVE={native}"),
+            other => other.to_string(),
+        })
+        .collect()
 }
 
 fn clear_ui_cache() -> Result<(), String> {
