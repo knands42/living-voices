@@ -72,6 +72,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Mark workspace safe
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/download-artifact@v4
         with:
           name: engine-payload
@@ -84,7 +86,7 @@ jobs:
         run: |
           for distro in default debian ubuntu fedora arch; do
             engine="llama/llama-server-linux-x86_64-${distro}-vulkan"
-            test -f "$engine"
+            test -f "$engine" || { echo "missing engine: $engine"; exit 1; }
             chmod +x "$engine"
             LIVING_VOICES_LLAMA_SERVER="$engine" \
             LIVING_VOICES_VARIANT="${distro}-vulkan" \
@@ -95,7 +97,7 @@ jobs:
         run: |
           for distro in debian ubuntu fedora arch; do
             engine="llama/llama-server-linux-x86_64-${distro}-cuda"
-            test -f "$engine"
+            test -f "$engine" || { echo "missing engine: $engine"; exit 1; }
             chmod +x "$engine"
             LIVING_VOICES_LLAMA_SERVER="$engine" \
             LIVING_VOICES_VARIANT="${distro}-cuda" \
@@ -174,12 +176,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber
           else
             gh release create "$GITHUB_REF_NAME" dist/* \
+              --repo "$GITHUB_REPOSITORY" \
               --title "Living Voices $GITHUB_REF_NAME" \
               --verify-tag \
               --generate-notes
           fi
-          gh release edit "$GITHUB_REF_NAME" --prerelease=false
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease=false

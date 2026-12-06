@@ -41,7 +41,7 @@ Comment=Offline roleplay with local models\n\
 Exec=living_voices\n\
 Icon=living-voices\n\
 Categories=Game;RolePlaying;\n\
-Terminal=false;\n";
+Terminal=false\n";
 
 const APP_RUN: &str = "#!/bin/sh\n\
 export LIVING_VOICES_HOME=\"${LIVING_VOICES_HOME:-$HOME/.living-voices}\"\n\

@@ -91,8 +91,8 @@ VersionInfoCompany=Living Voices
 
 [Files]
 Source: "@SOURCE@\living_voices.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "@SOURCE@\llama\*"; DestDir: "{userprofile}\.living-voices\llama"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "@SOURCE@\provision\*"; DestDir: "{userprofile}\.living-voices\provision"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "@SOURCE@\llama\*"; DestDir: "{%USERPROFILE}\.living-voices\llama"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "@SOURCE@\provision\*"; DestDir: "{%USERPROFILE}\.living-voices\provision"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked
