@@ -2985,6 +2985,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "living-voices-cli"
+version = "0.1.0"
+dependencies = [
+ "living-voices",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
+name = "living-voices-gui"
+version = "0.1.0"
+dependencies = [
+ "iced",
+ "living-voices",
+ "log",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
 name = "lock_api"
 version = "0.4.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"

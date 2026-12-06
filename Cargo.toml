@@ -3,16 +3,12 @@ name = "living-voices"
 version = "0.1.0"
 edition = "2024"
 
-[[bin]]
-name = "living_voices"
-path = "src/main.rs"
-
 [lib]
 name = "living_voices"
 path = "src/lib.rs"
 
 [workspace]
-members = ["xtask"]
+members = ["apps/gui", "apps/cli", "xtask"]
 
 
 [dependencies]

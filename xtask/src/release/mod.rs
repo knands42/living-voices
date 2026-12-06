@@ -38,9 +38,13 @@ pub fn clean_staging() -> Result<(), String> {
 
 pub fn stage() -> Result<Staged, String> {
     cmd::run(
-        Command::new("cargo")
-            .current_dir(base_dir())
-            .args(["build", "--release", "--locked"]),
+        Command::new("cargo").current_dir(base_dir()).args([
+            "build",
+            "--release",
+            "--locked",
+            "-p",
+            "living-voices-gui",
+        ]),
         "cargo build --release",
     )?;
 

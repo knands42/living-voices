@@ -12,7 +12,7 @@ ComfyUI smoke tests).
 
 | Command | What it does |
 | --- | --- |
-| `just build` | `cargo build` |
+| `just build` | `cargo build --workspace` (the root package is the lib only) |
 | `just test` | `cargo test` (offline-safe, see Testing) |
 | `just test-ignored` | `cargo test --test mod -- --ignored --test-threads=1` — LLM/ComfyUI tests; need real servers, **must** stay single-threaded |
 | `just lint` | **only** `cargo fmt`. There is no clippy target; don't claim one exists |
@@ -43,7 +43,11 @@ ComfyUI smoke tests).
 ## Layout
 
 ```
-src/main.rs, lib.rs, app.rs     binary entry, lib root, app bootstrap
+src/                        the lib: `cargo build` targets this package only
+src/startup.rs              boot shared by both front-ends: config, store, app, gpu
+apps/gui/src/main.rs        the GUI binary (windows_subsystem on Windows release)
+apps/cli/src/main.rs        the terminal binary (needs its console)
+lib.rs, app.rs              lib root, app bootstrap
 src/backend/domain/             pure types, no I/O (no sqlx, no reqwest)
 src/backend/application/        managers + prompt builders + traits
   port/                         ChatHandler / PromptHandler / ImageHandler / MemoryHandler
@@ -102,6 +106,15 @@ The one standing exception is the `// given` / `// when` / `// then` shape requi
 Testing).
 
 ## Gotchas
+
+- **The two front-ends are two packages under `apps/`, and `windows_subsystem` is per crate.**
+  `living-voices-gui` builds `living_voices` with `windows_subsystem = "windows"` on Windows
+  release, so it must never print to stdout there; `living-voices-cli` is a console binary and owns
+  the ratatui loop. Adding frontend code means choosing the package; `living_voices --cli` refuses
+  and names the other binary. Boot both need lives in `src/startup.rs`. Because the workspace root is
+  also the lib package, `cargo build` builds *only* the lib — use `cargo build --workspace` (that is
+  what `just build` does), and `cargo build -p living-voices-gui` when only the shipped binary is
+  needed.
 
 - **A GUI callback must never block.** `update` returns `Task<Message>`, so every manager call goes
   through `Task::perform` and every stream through `Task::run`; the old `Handle::current()` +

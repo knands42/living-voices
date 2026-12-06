@@ -12,7 +12,7 @@ setup: install-requirements
     cp config.toml config-local.toml
 
 build:
-    cargo build
+    cargo build --workspace
 
 lint:
     cargo fmt
@@ -36,8 +36,11 @@ run-debug: build
     RUST_LOG=${RUST_LOG:-debug,winit=off,tracing=off,cosmic_text=warn} ./target/debug/living_voices
 
 run-release:
-    cargo build --release
+    cargo build --release --workspace
     ./target/release/living_voices
+
+run-cli:
+    cargo run -p living-voices-cli
 
 create-migration name:
     sqlx migrate add -r {{ name }}
