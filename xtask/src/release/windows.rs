@@ -49,20 +49,28 @@ fn assemble(staged: &Staged) -> Result<PathBuf, String> {
 }
 
 fn installer(dir: &Path) -> Result<PathBuf, String> {
+    let setup = setup_path();
+
     if let Some(iscc) = on_path(&["iscc.exe", "iscc"]) {
         inno(&iscc, dir)?;
-        return Ok(setup_path());
-    }
-
-    if let Some(makensis) = on_path(&["makensis.exe", "makensis"]) {
+    } else if let Some(makensis) = on_path(&["makensis.exe", "makensis"]) {
         nsis(&makensis, dir)?;
-        return Ok(setup_path());
+    } else {
+        return Err(
+            "no installer compiler on PATH: `winget install JRSoftware.InnoSetup` or `scoop install nsis`"
+                .to_string(),
+        );
     }
 
-    Err(
-        "no installer compiler on PATH: `winget install JRSoftware.InnoSetup` or `scoop install nsis`"
-            .to_string(),
-    )
+    if !setup.is_file() {
+        return Err(format!(
+            "the installer compiler wrote no {}; the script it was given is in {}",
+            setup.display(),
+            dist_dir().display()
+        ));
+    }
+
+    Ok(setup)
 }
 
 fn inno(iscc: &Path, dir: &Path) -> Result<(), String> {

@@ -1,3 +1,5 @@
+use std::sync::OnceLock;
+
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -86,13 +88,19 @@ pub fn binary_name() -> String {
     format!("living_voices{}", std::env::consts::EXE_SUFFIX)
 }
 
+static VERSION: OnceLock<String> = OnceLock::new();
+
 pub fn version() -> String {
-    cmd::output(
-        Command::new("git").args(["describe", "--tags", "--always", "--dirty"]),
-        "git describe",
-    )
-    .map(|version| version.trim().replace('/', "-"))
-    .unwrap_or_else(|_| "dev".to_string())
+    VERSION
+        .get_or_init(|| {
+            cmd::output(
+                Command::new("git").args(["describe", "--tags", "--always", "--dirty"]),
+                "git describe",
+            )
+            .map(|version| version.trim().replace('/', "-"))
+            .unwrap_or_else(|_| "dev".to_string())
+        })
+        .clone()
 }
 
 pub fn copy_file(from: &Path, to: &Path) -> Result<(), String> {
