@@ -4,6 +4,7 @@ use living_voices::config::base_dir;
 
 // the uninstall identity: it must not change between versions or installs stack up
 const INNO_APP_ID: &str = "{{8B9C1F2E-7D3A-4A6B-9E5C-0F1D2A3B4C5D}";
+const PROJECT_URL: &str = "https://github.com/knands42/living-voices";
 
 /// Branding lives in the repo, not in the payload: the installer embeds it.
 struct Branding {
@@ -36,120 +37,169 @@ fn branding() -> Branding {
     }
 }
 
-// Inno treats `{...}` as a constant, which is why INNO_APP_ID is already `{{...}`
-const INNO_TEMPLATE: &str = "\
-[Setup]\n\
-AppName=Living Voices\n\
-AppVersion=@VERSION@\n\
-AppVerName=Living Voices @VERSION@\n\
-AppId=@APP_ID@\n\
-AppPublisher=Living Voices\n\
-AppPublisherURL=https://github.com/knands42/living-voices\n\
-AppSupportURL=https://github.com/knands42/living-voices/issues\n\
-DefaultDirName={localappdata}\\Programs\\LivingVoices\n\
-DefaultGroupName=Living Voices\n\
-DisableProgramGroupPage=yes\n\
-AllowNoIcons=yes\n\
-UninstallDisplayName=Living Voices\n\
-UninstallDisplayIcon={app}\\living_voices.exe\n\
-SetupIconFile=@ICON@\n\
-WizardStyle=modern\n\
-WizardImageFile=@WIZARD_LARGE@\n\
-WizardSmallImageFile=@WIZARD_SMALL@\n\
-WizardImageStretch=yes\n\
-WizardResizable=no\n\
-OutputDir=@OUTPUT@\n\
-OutputBaseFilename=@NAME@-setup\n\
-Compression=lzma2\n\
-SolidCompression=yes\n\
-PrivilegesRequired=lowest\n\
-ArchitecturesAllowed=x64compatible\n\
-ArchitecturesInstallIn64BitMode=x64compatible\n\
-VersionInfoDescription=Living Voices installer\n\
-VersionInfoCompany=Living Voices\n\
-\n\
-[Files]\n\
-Source: \"@SOURCE@\\living_voices.exe\"; DestDir: \"{app}\"; Flags: ignoreversion\n\
-Source: \"@SOURCE@\\llama\\*\"; DestDir: \"{userprofile}\\.living-voices\\llama\"; Flags: ignoreversion recursesubdirs createallsubdirs\n\
-Source: \"@SOURCE@\\provision\\*\"; DestDir: \"{userprofile}\\.living-voices\\provision\"; Flags: ignoreversion recursesubdirs createallsubdirs\n\
-\n\
-[Tasks]\n\
-Name: \"desktopicon\"; Description: \"Create a desktop shortcut\"; GroupDescription: \"Additional icons:\"; Flags: unchecked\n\
-\n\
-[Icons]\n\
-Name: \"{group}\\Living Voices\"; Filename: \"{app}\\living_voices.exe\"; Comment: \"Local-first roleplay\"\n\
-Name: \"{group}\\Uninstall Living Voices\"; Filename: \"{uninstallexe}\"\n\
-Name: \"{autodesktop}\\Living Voices\"; Filename: \"{app}\\living_voices.exe\"; Tasks: desktopicon\n\
-\n\
-[Run]\n\
-Filename: \"{app}\\living_voices.exe\"; Description: \"Launch Living Voices\"; Flags: nowait postinstall skipifsilent\n";
+/// Disk footprint of the payload, for the Add/Remove Programs size column.
+fn payload_size_kb(tree: &Path) -> u64 {
+    fn bytes(dir: &Path) -> u64 {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return 0;
+        };
 
-const NSIS_TEMPLATE: &str = "\
-Unicode true\n\
-SetCompressor /SOLID lzma\n\
-Name \"Living Voices\"\n\
-OutFile \"@OUTPUT@\"\n\
-InstallDir \"$LOCALAPPDATA\\Programs\\LivingVoices\"\n\
-RequestExecutionLevel user\n\
-BrandingText \"Living Voices @VERSION@\"\n\
-ShowInstDetails show\n\
-ShowUninstDetails show\n\
-@VERSION_KEYS@\n\
-!define MUI_ICON \"@ICON@\"\n\
-!define MUI_UNICON \"@ICON@\"\n\
-!define MUI_ABORTWARNING\n\
-!define MUI_WELCOMEFINISHPAGE_BITMAP \"@WIZARD_LARGE@\"\n\
-!define MUI_UNWELCOMEFINISHPAGE_BITMAP \"@WIZARD_LARGE@\"\n\
-!define MUI_HEADERIMAGE\n\
-!define MUI_HEADERIMAGE_RIGHT\n\
-!define MUI_HEADERIMAGE_BITMAP \"@HEADER@\"\n\
-!define MUI_WELCOMEPAGE_TITLE \"Living Voices\"\n\
-!define MUI_WELCOMEPAGE_TEXT \"Roleplay with characters that remember, running entirely on this machine.$\\r$\\n$\\r$\\nThe app goes in your user folder; the engines and your stories stay under your profile, so nothing here needs an administrator.$\\r$\\n$\\r$\\nClick Next to continue.\"\n\
-!define MUI_FINISHPAGE_RUN \"$INSTDIR\\living_voices.exe\"\n\
-!define MUI_FINISHPAGE_RUN_TEXT \"Start Living Voices\"\n\
-!define MUI_FINISHPAGE_TEXT \"Living Voices is installed.$\\r$\\n$\\r$\\nThe language models download on first run, so leave room for a few GB.$\\r$\\n$\\r$\\nYour stories and engines live in $PROFILE\\.living-voices.\"\n\
-\n\
-!include \"MUI2.nsh\"\n\
-!insertmacro MUI_PAGE_WELCOME\n\
-!insertmacro MUI_PAGE_DIRECTORY\n\
-!insertmacro MUI_PAGE_INSTFILES\n\
-!insertmacro MUI_PAGE_FINISH\n\
-!insertmacro MUI_UNPAGE_CONFIRM\n\
-!insertmacro MUI_UNPAGE_INSTFILES\n\
-!insertmacro MUI_LANGUAGE \"English\"\n\
-\n\
-Section \"Living Voices\" SecApp\n\
-  SetOutPath \"$INSTDIR\"\n\
-  File \"@SOURCE@\\living_voices.exe\"\n\
-  WriteUninstaller \"$INSTDIR\\uninstall.exe\"\n\
-  CreateDirectory \"$SMPROGRAMS\\Living Voices\"\n\
-  CreateShortcut \"$SMPROGRAMS\\Living Voices\\Living Voices.lnk\" \"$INSTDIR\\living_voices.exe\"\n\
-  WriteRegStr HKCU \"Software\\Living Voices\" \"InstallDir\" \"$INSTDIR\"\n\
-  WriteRegStr HKCU \"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\LivingVoices\" \"DisplayName\" \"Living Voices\"\n\
-  WriteRegStr HKCU \"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\LivingVoices\" \"DisplayIcon\" \"$INSTDIR\\living_voices.exe\"\n\
-  WriteRegStr HKCU \"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\LivingVoices\" \"DisplayVersion\" \"@VERSION@\"\n\
-  WriteRegStr HKCU \"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\LivingVoices\" \"Publisher\" \"Living Voices\"\n\
-  WriteRegStr HKCU \"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\LivingVoices\" \"UninstallString\" \"$INSTDIR\\uninstall.exe\"\n\
-  WriteRegDWORD HKCU \"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\LivingVoices\" \"NoModify\" 1\n\
-SectionEnd\n\
-\n\
-Section \"Engines\" SecEngines\n\
-  SetOutPath \"$PROFILE\\.living-voices\\llama\"\n\
-  File /r \"@SOURCE@\\llama\\*\"\n\
-  SetOutPath \"$PROFILE\\.living-voices\\provision\"\n\
-  File /r \"@SOURCE@\\provision\\*\"\n\
-SectionEnd\n\
-\n\
-Section \"Uninstall\"\n\
-  Delete \"$INSTDIR\\living_voices.exe\"\n\
-  Delete \"$INSTDIR\\uninstall.exe\"\n\
-  RMDir \"$INSTDIR\"\n\
-  Delete \"$SMPROGRAMS\\Living Voices\\Living Voices.lnk\"\n\
-  RMDir \"$SMPROGRAMS\\Living Voices\"\n\
-  DeleteRegKey HKCU \"Software\\Living Voices\"\n\
-  DeleteRegKey HKCU \"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\LivingVoices\"\n\
-  ; $PROFILE\\.living-voices holds the adventures database, so it stays\n\
-SectionEnd\n";
+        entries
+            .flatten()
+            .map(|entry| match entry.metadata() {
+                Ok(metadata) if metadata.is_dir() => bytes(&entry.path()),
+                Ok(metadata) => metadata.len(),
+                Err(_) => 0,
+            })
+            .sum()
+    }
+
+    bytes(tree) / 1024
+}
+
+// Inno treats `{...}` as a constant, which is why INNO_APP_ID is already `{{...}`
+const INNO_TEMPLATE: &str = r#"[Setup]
+AppName=Living Voices
+AppVersion=@VERSION@
+AppVerName=Living Voices @VERSION@
+AppId=@APP_ID@
+AppPublisher=Living Voices
+AppPublisherURL=@PROJECT_URL@
+AppSupportURL=@PROJECT_URL@/issues
+DefaultDirName={localappdata}\Programs\LivingVoices
+DefaultGroupName=Living Voices
+DisableProgramGroupPage=yes
+AllowNoIcons=yes
+UninstallDisplayName=Living Voices
+UninstallDisplayIcon={app}\living_voices.exe
+UninstallDisplaySize=@SIZE_KB@
+SetupIconFile=@ICON@
+WizardStyle=modern
+WizardImageFile=@WIZARD_LARGE@
+WizardSmallImageFile=@WIZARD_SMALL@
+WizardImageStretch=yes
+WizardResizable=no
+OutputDir=@OUTPUT@
+OutputBaseFilename=@NAME@-setup
+Compression=lzma2
+SolidCompression=yes
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+VersionInfoDescription=Living Voices installer
+VersionInfoCompany=Living Voices
+
+[Files]
+Source: "@SOURCE@\living_voices.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "@SOURCE@\llama\*"; DestDir: "{userprofile}\.living-voices\llama"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "@SOURCE@\provision\*"; DestDir: "{userprofile}\.living-voices\provision"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Tasks]
+Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked
+
+[Icons]
+Name: "{group}\Living Voices"; Filename: "{app}\living_voices.exe"; Comment: "Local-first roleplay"
+Name: "{group}\Uninstall Living Voices"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\Living Voices"; Filename: "{app}\living_voices.exe"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\living_voices.exe"; Description: "Launch Living Voices"; Flags: nowait postinstall skipifsilent
+"#;
+
+const NSIS_TEMPLATE: &str = r#"Unicode true
+SetCompressor /SOLID lzma
+Name "Living Voices"
+OutFile "@OUTPUT@"
+InstallDir "$LOCALAPPDATA\Programs\LivingVoices"
+RequestExecutionLevel user
+BrandingText "Living Voices @VERSION@"
+ShowInstDetails show
+ShowUninstDetails show
+@VERSION_KEYS@
+
+!define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\LivingVoices"
+
+!define MUI_ICON "@ICON@"
+!define MUI_UNICON "@ICON@"
+!define MUI_ABORTWARNING
+!define MUI_WELCOMEFINISHPAGE_BITMAP "@WIZARD_LARGE@"
+!define MUI_UNWELCOMEFINISHPAGE_BITMAP "@WIZARD_LARGE@"
+!define MUI_HEADERIMAGE
+!define MUI_HEADERIMAGE_RIGHT
+!define MUI_HEADERIMAGE_BITMAP "@HEADER@"
+!define MUI_WELCOMEPAGE_TITLE "Living Voices"
+!define MUI_WELCOMEPAGE_TEXT "Roleplay with characters that remember, running entirely on this machine.$\r$\n$\r$\nThe app goes in your user folder; the engines and your stories stay under your profile, so nothing here needs an administrator.$\r$\n$\r$\nClick Next to continue."
+!define MUI_FINISHPAGE_RUN "$INSTDIR\living_voices.exe"
+!define MUI_FINISHPAGE_RUN_TEXT "Start Living Voices"
+!define MUI_FINISHPAGE_TEXT "Living Voices is installed.$\r$\n$\r$\nThe language models download on first run, so leave room for a few GB.$\r$\n$\r$\nYour stories and engines live in $PROFILE\.living-voices."
+
+!include "MUI2.nsh"
+!include "WinMessages.nsh"
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "English"
+
+Section "Living Voices" SecApp
+  FindWindow $0 "" "Living Voices"
+  IfErrors app_not_running
+  SendMessage $0 ${WM_CLOSE} 0 0
+  Sleep 1500
+  app_not_running:
+
+  SetOutPath "$INSTDIR"
+  File "@SOURCE@\living_voices.exe"
+  WriteUninstaller "$INSTDIR\uninstall.exe"
+  CreateDirectory "$SMPROGRAMS\Living Voices"
+  CreateShortcut "$SMPROGRAMS\Living Voices\Living Voices.lnk" "$INSTDIR\living_voices.exe"
+
+  WriteRegStr HKCU "Software\Living Voices" "InstallDir" "$INSTDIR"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "Living Voices"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\living_voices.exe"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "@VERSION@"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "Living Voices"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "URLInfoAbout" "@PROJECT_URL@"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "HelpLink" "@PROJECT_URL@/issues"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" "$INSTDIR\uninstall.exe"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "QuietUninstallString" "$INSTDIR\uninstall.exe /S"
+  WriteRegDWORD HKCU "${UNINSTALL_KEY}" "EstimatedSize" @SIZE_KB@
+  WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
+  WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
+SectionEnd
+
+Section "Engines" SecEngines
+  SetOutPath "$PROFILE\.living-voices\llama"
+  File /r "@SOURCE@\llama\*"
+  SetOutPath "$PROFILE\.living-voices\provision"
+  File /r "@SOURCE@\provision\*"
+SectionEnd
+
+Section "Uninstall"
+  ; the app keeps its own exe and the engine files open, so close it first
+  FindWindow $0 "" "Living Voices"
+  IfErrors app_closed
+  SendMessage $0 ${WM_CLOSE} 0 0
+  Sleep 1500
+  app_closed:
+
+  Delete /REBOOTOK "$INSTDIR\living_voices.exe"
+  Delete "$INSTDIR\uninstall.exe"
+  RMDir /REBOOTOK "$INSTDIR"
+  Delete "$SMPROGRAMS\Living Voices\Living Voices.lnk"
+  RMDir "$SMPROGRAMS\Living Voices"
+  DeleteRegKey HKCU "Software\Living Voices"
+  DeleteRegKey HKCU "${UNINSTALL_KEY}"
+
+  ; engines are re-downloadable, the database and config are the user's
+  RMDir /r /REBOOTOK "$PROFILE\.living-voices\llama"
+  RMDir /r /REBOOTOK "$PROFILE\.living-voices\provision"
+  RMDir /r /REBOOTOK "$PROFILE\.living-voices\comfyui"
+SectionEnd
+"#;
 
 pub fn inno_script(tree: &Path) -> String {
     let branding = branding();
@@ -160,6 +210,8 @@ pub fn inno_script(tree: &Path) -> String {
         .replace("@OUTPUT@", &super::dist_dir().display().to_string())
         .replace("@NAME@", &super::release_name())
         .replace("@APP_ID@", INNO_APP_ID)
+        .replace("@PROJECT_URL@", PROJECT_URL)
+        .replace("@SIZE_KB@", &payload_size_kb(tree).to_string())
         .replace("@ICON@", &branding.icon)
         .replace("@WIZARD_LARGE@", &branding.wizard_large)
         .replace("@WIZARD_SMALL@", &branding.wizard_small)
@@ -174,6 +226,8 @@ pub fn nsis_script(tree: &Path) -> String {
         .replace("@VERSION_KEYS@", &version_keys(&super::version()))
         .replace("@SOURCE@", &tree.display().to_string())
         .replace("@OUTPUT@", &super::setup_path().display().to_string())
+        .replace("@PROJECT_URL@", PROJECT_URL)
+        .replace("@SIZE_KB@", &payload_size_kb(tree).to_string())
         .replace("@ICON@", &branding.icon)
         .replace("@WIZARD_LARGE@", &branding.wizard_large)
         .replace("@WIZARD_SMALL@", &branding.wizard_small)
@@ -205,6 +259,6 @@ fn version_keys(version: &str) -> String {
     let numeric = parts[..4].join(".");
 
     format!(
-        "VIProductVersion \"{numeric}\"\nVIAddVersionKey \"ProductName\" \"Living Voices\"\nVIAddVersionKey \"FileDescription\" \"Living Voices installer\"\nVIAddVersionKey \"FileVersion\" \"{numeric}\"\nVIAddVersionKey \"ProductVersion\" \"{version}\"\nVIAddVersionKey \"LegalCopyright\" \"Living Voices\"\n"
+        "VIProductVersion \"{numeric}\"\nVIAddVersionKey \"ProductName\" \"Living Voices\"\nVIAddVersionKey \"FileDescription\" \"Living Voices installer\"\nVIAddVersionKey \"FileVersion\" \"{numeric}\"\nVIAddVersionKey \"ProductVersion\" \"{version}\"\nVIAddVersionKey \"LegalCopyright\" \"Living Voices\""
     )
 }
