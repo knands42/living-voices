@@ -1,14 +1,10 @@
-use std::fs::{self, File};
-use std::io;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, ZipWriter};
-
 use crate::cmd;
 use crate::release::{
-    Staged, checksum_path, copy_file, dist_dir, file_name, sha256, stage, version,
+    Staged, checksum_path, clean_staging, copy_file, dist_dir, file_name, sha256, stage, version,
 };
 
 // the uninstall identity: it must not change between versions or installs stack up
@@ -16,12 +12,16 @@ const INNO_APP_ID: &str = "{{8B9C1F2E-7D3A-4A6B-9E5C-0F1D2A3B4C5D}";
 
 pub async fn build() -> Result<(), String> {
     let staged = stage()?;
-    let dir = assemble(&staged)?;
-    let archive = pack(&dir)?;
-    write_checksum(&archive)?;
-    installer(&dir)
+    let tree = assemble(&staged)?;
+    let setup = installer(&tree)?;
+    write_checksum(&setup)?;
+
+    remove_dir_all(&tree)?;
+    clean_staging()
 }
 
+/// The installer compilers embed files, not archives, so the payload has to exist
+/// as a directory until the .exe is written.
 fn assemble(staged: &Staged) -> Result<PathBuf, String> {
     let dir = dist_dir().join(release_name());
     if dir.exists() {
@@ -31,11 +31,11 @@ fn assemble(staged: &Staged) -> Result<PathBuf, String> {
     create_dir_all(&dir.join("llama"))?;
     create_dir_all(&dir.join("provision"))?;
 
-    let binary = file_name(&staged.binary)?;
-    copy_file(&staged.binary, &dir.join(&binary))?;
-
-    let llama = file_name(&staged.llama)?;
-    copy_file(&staged.llama, &dir.join("llama").join(&llama))?;
+    copy_file(&staged.binary, &dir.join(file_name(&staged.binary)?))?;
+    copy_file(
+        &staged.llama,
+        &dir.join("llama").join(file_name(&staged.llama)?),
+    )?;
 
     let bundle = file_name(&staged.bundle)?;
     copy_file(&staged.bundle, &dir.join("provision").join(&bundle))?;
@@ -44,117 +44,45 @@ fn assemble(staged: &Staged) -> Result<PathBuf, String> {
         &dir.join("provision").join(format!("{bundle}.sha256")),
     )?;
 
-    write_file(&dir.join("install.ps1"), INSTALL_PS1)?;
-    write_file(&dir.join("README.txt"), &readme(&binary))?;
-
-    println!("portable: {}", dir.display());
+    println!("payload: {}", dir.display());
     Ok(dir)
 }
 
-fn pack(dir: &Path) -> Result<PathBuf, String> {
-    let archive = dist_dir().join(format!("{}.zip", release_name()));
-    let file = File::create(&archive)
-        .map_err(|err| format!("could not create {}: {err}", archive.display()))?;
-
-    let mut zip = ZipWriter::new(file);
-    let options = SimpleFileOptions::default()
-        .compression_method(CompressionMethod::Deflated)
-        .unix_permissions(0o755);
-
-    append_tree(&mut zip, dir, "", options)?;
-    zip.finish()
-        .map_err(|err| format!("could not finish {}: {err}", archive.display()))?;
-
-    println!("release: {}", archive.display());
-    Ok(archive)
-}
-
-fn append_tree(
-    zip: &mut ZipWriter<File>,
-    root: &Path,
-    relative: &str,
-    options: SimpleFileOptions,
-) -> Result<(), String> {
-    let path = if relative.is_empty() {
-        root.to_path_buf()
-    } else {
-        root.join(relative)
-    };
-
-    let metadata =
-        fs::metadata(&path).map_err(|err| format!("could not read {}: {err}", path.display()))?;
-
-    if metadata.is_dir() {
-        let entries = fs::read_dir(&path)
-            .map_err(|err| format!("could not read {}: {err}", path.display()))?;
-
-        for entry in entries {
-            let name = entry
-                .map_err(|err| format!("could not read {}: {err}", path.display()))?
-                .file_name()
-                .to_string_lossy()
-                .into_owned();
-            let child = if relative.is_empty() {
-                name
-            } else {
-                format!("{relative}/{name}")
-            };
-
-            append_tree(zip, root, &child, options)?;
-        }
-
-        return Ok(());
-    }
-
-    zip.start_file(relative, options)
-        .map_err(|err| format!("could not add {relative} to the zip: {err}"))?;
-
-    let mut source =
-        File::open(&path).map_err(|err| format!("could not open {}: {err}", path.display()))?;
-    io::copy(&mut source, zip).map_err(|err| format!("could not pack {relative}: {err}"))?;
-
-    Ok(())
-}
-
-fn write_checksum(archive: &Path) -> Result<(), String> {
-    let digest = sha256(archive)?;
-    let name = file_name(archive)?;
-    let checksum = checksum_path(archive);
-
-    write_file(&checksum, &format!("{digest}  {name}\n"))
-}
-
-fn installer(dir: &Path) -> Result<(), String> {
+fn installer(dir: &Path) -> Result<PathBuf, String> {
     if let Some(iscc) = on_path(&["iscc.exe", "iscc"]) {
-        return inno(&iscc, dir);
+        inno(&iscc, dir)?;
+        return Ok(setup_path());
     }
 
     if let Some(makensis) = on_path(&["makensis.exe", "makensis"]) {
-        return nsis(&makensis, dir);
+        nsis(&makensis, dir)?;
+        return Ok(setup_path());
     }
 
-    println!(
-        "installer: skipped (no iscc or makensis: `winget install JRSoftware.InnoSetup` or `scoop install nsis`)"
-    );
-    Ok(())
+    Err(
+        "no installer compiler on PATH: `winget install JRSoftware.InnoSetup` or `scoop install nsis`"
+            .to_string(),
+    )
 }
 
 fn inno(iscc: &Path, dir: &Path) -> Result<(), String> {
     let script = dist_dir().join("livingvoices.iss");
     write_file(&script, &inno_script(dir))?;
-    cmd::run(Command::new(iscc).arg(&script), "iscc")?;
-
-    println!("installer: {}", setup_path().display());
-    Ok(())
+    cmd::run(Command::new(iscc).arg(&script), "iscc")
 }
 
 fn nsis(makensis: &Path, dir: &Path) -> Result<(), String> {
     let script = dist_dir().join("livingvoices.nsi");
     write_file(&script, &nsis_script(dir))?;
-    cmd::run(Command::new(makensis).arg(&script), "makensis")?;
+    cmd::run(Command::new(makensis).arg(&script), "makensis")
+}
 
-    println!("installer: {}", setup_path().display());
-    Ok(())
+fn write_checksum(setup: &Path) -> Result<(), String> {
+    let digest = sha256(setup)?;
+    let name = file_name(setup)?;
+
+    println!("installer: {}", setup.display());
+    write_file(&checksum_path(setup), &format!("{digest}  {name}\n"))
 }
 
 fn inno_script(dir: &Path) -> String {
@@ -189,21 +117,6 @@ fn on_path(names: &[&str]) -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
-fn readme(binary: &str) -> String {
-    format!(
-        "Living Voices - Windows x86_64\n\
-         \n\
-         Portable\n\
-         1. Extract this whole folder somewhere permanent (not from inside the .zip).\n\
-         2. Right-click install.ps1 -> Run with PowerShell, to copy llama/ and provision/\n\
-            into %USERPROFILE%\\.living-voices.\n\
-         3. Run {binary}\n\
-         \n\
-         The engine and the image-engine bundle ship in this folder; the language models\n\
-         download on first run, so leave room for a few GB.\n"
-    )
-}
-
 fn create_dir_all(dir: &Path) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|err| format!("could not create {}: {err}", dir.display()))
 }
@@ -215,16 +128,6 @@ fn remove_dir_all(dir: &Path) -> Result<(), String> {
 fn write_file(path: &Path, body: &str) -> Result<(), String> {
     fs::write(path, body).map_err(|err| format!("could not write {}: {err}", path.display()))
 }
-
-const INSTALL_PS1: &str = "\
-$ErrorActionPreference = 'Stop'\n\
-$target = if ($env:LIVING_VOICES_HOME) { $env:LIVING_VOICES_HOME } else { Join-Path $HOME '.living-voices' }\n\
-New-Item -ItemType Directory -Force -Path $target | Out-Null\n\
-Copy-Item -Recurse -Force (Join-Path $PSScriptRoot 'llama') $target\n\
-Copy-Item -Recurse -Force (Join-Path $PSScriptRoot 'provision') $target\n\
-Get-ChildItem -Recurse $target -Include *.exe | Unblock-File\n\
-Write-Host \"engines installed under $target\"\n\
-Write-Host \"run $(Join-Path $PSScriptRoot 'living_voices.exe')\"\n";
 
 // Inno treats `{...}` as a constant, which is why @APP_ID@ is already `{{...}`
 const INNO_TEMPLATE: &str = "\

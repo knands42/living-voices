@@ -9,7 +9,7 @@ use living_voices::provision::fetch;
 use crate::cmd;
 use crate::progress::Progress;
 use crate::release::{
-    Staged, checksum_path, copy_file, dist_dir, file_name, sha256, stage, version,
+    Staged, checksum_path, clean_staging, copy_file, dist_dir, file_name, sha256, stage, version,
 };
 
 const APP_DIR: &str = "LivingVoices.AppDir";
@@ -20,7 +20,8 @@ pub async fn build() -> Result<(), String> {
     let staged = stage()?;
     assemble_appdir(&staged)?;
     build_appimage().await?;
-    pack_release(&staged)
+    pack_release(&staged)?;
+    clean_staging()
 }
 
 fn assemble_appdir(staged: &Staged) -> Result<(), String> {

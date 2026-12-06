@@ -24,6 +24,18 @@ pub struct Staged {
     pub bundle: PathBuf,
 }
 
+/// Each packer copies out of the staging directory; once its container is written
+/// nothing reads it again.
+pub fn clean_staging() -> Result<(), String> {
+    let package = dist_dir().join(PACKAGE_DIR);
+
+    if package.exists() {
+        remove_dir_all(&package)?;
+    }
+
+    Ok(())
+}
+
 pub fn stage() -> Result<Staged, String> {
     cmd::run(
         Command::new("cargo")
