@@ -182,7 +182,7 @@ jobs:
           done
           cd dist
           for file in \
-            LivingVoices-x86_4.AppImage \
+            LivingVoices-x86_64.AppImage \
             LivingVoices-windows-x86_64-vulkan-setup.exe \
             LivingVoices-linux-x86_64-default-vulkan.tar.zst \
             LivingVoices-linux-x86_64-debian-vulkan.tar.zst \
