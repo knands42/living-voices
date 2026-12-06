@@ -96,6 +96,8 @@ comfy_venv_uv := if os() == "windows" { comfy_venv_bin / "uv.exe" } else { comfy
 comfy_bin := if os() == "windows" { comfy_venv_bin / "comfy.exe" } else { comfy_venv_bin / "comfy" }
 comfy_venv_python := justfile_directory() / comfy_venv_bin / if os() == "windows" { "python.exe" } else { "python" }
 comfy_lock := if os() == "windows" { "comfy-requirements-windows.lock" } else { "comfy-requirements-linux.lock" }
+comfy_bundle_name := if os() == "windows" { "comfyui-v0.44.1-windows.tar.zst" } else { "comfyui-v0.44.1-linux.tar.zst" }
+comfy_bundle := provision_dir / comfy_bundle_name
 comfy_lock_pins := provision_dir / "comfy-pins.txt"
 comfy_runtime_lock := comfy_runtime / comfy_lock
 comfy_log_file := "comfy_ui.log"
@@ -182,7 +184,7 @@ release-clean:
 release-engines-to-github tag="engines-latest": provision
     rm -rf dist/engine-assets
     mkdir -p dist/engine-assets
-    cp provision/comfyui-v0.44.1.tar.zst provision/comfyui-v0.44.1.tar.zst.sha256 dist/engine-assets/
+    cp {{ comfy_bundle }} {{ comfy_bundle }}.sha256 dist/engine-assets/
     {{ if os() == "windows" { "cp llama/llama-server.exe dist/engine-assets/llama-server-windows-x86_64.exe" } else { "cp llama/llama-server dist/engine-assets/llama-server-linux-x86_64" } }}
     @ls -lh dist/engine-assets
     @test -f dist/engine-assets/llama-server-linux-x86_64 || echo "warning: missing Linux llama-server; build it on Linux before tagging"

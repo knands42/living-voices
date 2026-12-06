@@ -24,7 +24,7 @@ tasks:
   llama build      configure and build llama-server with cmake
 
   comfy install    fetch ComfyUI at the pinned commit, unpack python, build the venv
-  comfy bundle     install first, then pack comfyui/ into provision/comfyui-<version>.tar.zst (default)
+  comfy bundle     install first, then pack comfyui/ into provision/comfyui-<version>-<os>.tar.zst (default)
 
   release          build the native package (AppImage on Linux, zip + installer on Windows)
 ";

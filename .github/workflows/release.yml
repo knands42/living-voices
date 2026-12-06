@@ -24,7 +24,11 @@ jobs:
           mkdir -p engine-payload/llama engine-payload/provision
           gh release download "$ENGINE_RELEASE_TAG" \
             --repo "$GITHUB_REPOSITORY" \
-            --pattern 'comfyui-*.tar.zst*' \
+            --pattern 'comfyui-*-linux.tar.zst*' \
+            --dir engine-payload/provision
+          gh release download "$ENGINE_RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern 'comfyui-*-windows.tar.zst*' \
             --dir engine-payload/provision
           gh release download "$ENGINE_RELEASE_TAG" \
             --repo "$GITHUB_REPOSITORY" \

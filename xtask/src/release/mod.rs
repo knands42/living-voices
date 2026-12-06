@@ -5,6 +5,7 @@ use std::process::Command;
 use std::sync::OnceLock;
 
 use living_voices::config::base_dir;
+use living_voices::provision::comfy::layout::comfy_bundle as comfy_bundle_path;
 use living_voices::provision::llama::layout::llama_server_binary;
 use sha2::{Digest, Sha256};
 
@@ -179,34 +180,13 @@ fn llama_server() -> PathBuf {
 }
 
 fn comfy_bundle() -> Result<PathBuf, String> {
-    let provision = base_dir().join("provision");
-    let mut newest: Option<(std::time::SystemTime, PathBuf)> = None;
-
-    let entries = fs::read_dir(&provision)
-        .map_err(|err| format!("could not read {}: {err}", provision.display()))?;
-
-    for entry in entries {
-        let path = entry
-            .map_err(|err| format!("could not read {}: {err}", provision.display()))?
-            .path();
-        let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
-            continue;
-        };
-        if !name.starts_with("comfyui-") || !name.ends_with(".tar.zst") {
-            continue;
-        }
-
-        let modified = path
-            .metadata()
-            .and_then(|metadata| metadata.modified())
-            .unwrap_or(std::time::SystemTime::UNIX_EPOCH);
-
-        if newest.as_ref().is_none_or(|(seen, _)| modified > *seen) {
-            newest = Some((modified, path));
-        }
+    let bundle = comfy_bundle_path();
+    if !bundle.is_file() {
+        return Err(format!(
+            "missing {}; run `cargo xtask comfy bundle`",
+            bundle.display()
+        ));
     }
 
-    newest.map(|(_, path)| path).ok_or_else(|| {
-        "no ComfyUI bundle in provision/; run `cargo xtask comfy bundle`".to_string()
-    })
+    Ok(bundle)
 }
