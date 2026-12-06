@@ -1,10 +1,10 @@
 use chrono::Utc;
+use living_voices::backend::application::gallery::character_gallery::CharacterGallery;
 use living_voices::backend::domain::adventure::{Adventure, AdventureStatus};
 use living_voices::backend::domain::character::{Character, CharacterStatus, ImageFraming};
 use living_voices::backend::domain::lore::Lore;
 use living_voices::backend::domain::narrator::Narrator;
 use uuid::Uuid;
-use living_voices::backend::application::gallery::character_gallery::CharacterGallery;
 
 fn adventure(id: Uuid) -> Adventure {
     Adventure::new(

@@ -1,7 +1,7 @@
+use crate::backend::application::gallery::helper::{slug, trailing_number};
+use crate::backend::domain::character::{Character, ImageFraming};
 use std::ffi::OsStr;
 use std::path::PathBuf;
-use crate::backend::application::gallery::helper::slug;
-use crate::backend::domain::character::{Character, ImageFraming};
 
 /// Where the character images live and how they are named.
 #[derive(Clone, Debug)]
@@ -65,18 +65,10 @@ impl CharacterGallery {
             .map(|entry| entry.path())
             .filter(|path| path.extension().is_some_and(|ext| ext == "png"))
             .filter_map(move |path| {
-                let number = shot_number(path.file_stem()?, &head)?;
+                let number = trailing_number(path.file_stem()?, &head)?;
                 Some((number, path))
             })
     }
-}
-
-/// The number between the shot name and the `_00001_` counter ComfyUI appends on save.
-fn shot_number(stem: &OsStr, head: &str) -> Option<u32> {
-    let rest = stem.to_str()?.strip_prefix(head)?;
-    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
-
-    digits.parse().ok()
 }
 
 fn shot(framing: ImageFraming) -> &'static str {
@@ -86,4 +78,3 @@ fn shot(framing: ImageFraming) -> &'static str {
         ImageFraming::FullBodyPose => "pose",
     }
 }
-

@@ -2,6 +2,8 @@ use sqlx::SqlitePool;
 
 use crate::ai::{ActClose, ChatHandler, ComfyImage, MemoryHandler, NarratorHandler};
 use crate::backend::application::director::Director;
+use crate::backend::application::gallery::adventure_gallery::AdventureGallery;
+use crate::backend::application::gallery::character_gallery::CharacterGallery;
 use crate::backend::application::managers::message::message_manager::MessageManager;
 use crate::backend::application::port::chat_port::{ChatPort, NarratorPort, PromptPort};
 use crate::backend::application::port::image_port::{ImageError, ImagePort};
@@ -15,8 +17,6 @@ use crate::{
     provision::Gpu,
     ui,
 };
-use crate::backend::application::gallery::adventure_gallery::AdventureGallery;
-use crate::backend::application::gallery::character_gallery::CharacterGallery;
 
 #[derive(Clone)]
 pub struct AppContext<

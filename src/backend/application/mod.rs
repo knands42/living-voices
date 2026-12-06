@@ -1,6 +1,6 @@
-pub mod gallery;
 pub mod context;
 pub mod director;
+pub mod gallery;
 pub mod managers;
 pub mod port;
 pub mod state;

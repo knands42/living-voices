@@ -2,6 +2,7 @@ use crate::backend::application::helper::{
     StubImage, TempDb, setup_db, start_adventure_with_default_cast,
 };
 use living_voices::ai::ChatHandler;
+use living_voices::backend::application::gallery::character_gallery::CharacterGallery;
 use living_voices::backend::application::{
     character_manager::{CharacterManager, CharacterManagerError},
     state::SharedState,
@@ -12,7 +13,6 @@ use living_voices::backend::persistence::message_persistence::insert_messages;
 use living_voices::config::{Config, ConfigHandle, TextModel};
 use sqlx::{Row, SqlitePool};
 use uuid::Uuid;
-use living_voices::backend::application::gallery::character_gallery::CharacterGallery;
 
 const OLLAMA_URL: &str = "http://localhost:11434/v1";
 const CHAT_MODEL: &str = "llama3.1:8b";

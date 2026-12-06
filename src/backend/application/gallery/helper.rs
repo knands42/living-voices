@@ -16,3 +16,12 @@ pub(crate) fn slug(value: &str) -> String {
         slug.to_string()
     }
 }
+
+/// The number between a shot's name and the `_00001_` counter ComfyUI appends on
+/// save, so `<name>_<n>_00001_.png` reads back as `<n>`.
+pub(crate) fn trailing_number(stem: &std::ffi::OsStr, head: &str) -> Option<u32> {
+    let rest = stem.to_str()?.strip_prefix(head)?;
+    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+
+    digits.parse().ok()
+}

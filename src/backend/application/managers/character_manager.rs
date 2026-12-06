@@ -3,8 +3,8 @@ use sqlx::SqlitePool;
 use thiserror::Error;
 use uuid::Uuid;
 
-use crate::backend::application::gallery::character_gallery::CharacterGallery;
 use crate::backend::application::context::{ContextBuilder, ContextBuilderError};
+use crate::backend::application::gallery::character_gallery::CharacterGallery;
 use crate::backend::application::port::chat_port::{ChatResponseError, PromptPort};
 use crate::backend::application::port::image_port::{ImageError, ImagePort};
 use crate::backend::domain::character::ImageFraming;
