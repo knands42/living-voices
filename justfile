@@ -1,7 +1,7 @@
 # -------------------- requirements -------------------- #
 export VULKAN_SDK := if os() == "windows" { env_var_or_default("SCOOP", home_directory() / "scoop") / "apps/vulkan/current" } else { env_var_or_default("VULKAN_SDK", "") }
 requirements_windows := "scoop install vulkan cmake nsis"
-requirements_linux := "sudo pacman -S --needed vulkan-headers spirv-headers shaderc cmake"
+requirements_linux := "sudo pacman -S --needed vulkan-headers spirv-headers shaderc cmake base-devel gcc"
 
 install-requirements:
     {{ if os() == "windows" { requirements_windows } else { requirements_linux } }}
