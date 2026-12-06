@@ -5,6 +5,8 @@ use crate::backend::{open_pool, run_migrations};
 use crate::config::{Config, ConfigHandle};
 use crate::provision::Gpu;
 
+const APP_NAME: &str = "Living Voices";
+
 #[derive(thiserror::Error, Debug)]
 pub enum StartupError {
     #[error("failed to initialize config: {0}")]
@@ -13,6 +15,15 @@ pub enum StartupError {
     Pool(#[source] PersistenceError),
     #[error("database migration failed: {0}")]
     Migration(#[source] PersistenceError),
+    #[error(
+        "the database at {db} was created by an older build (migration {version} changed); \
+         delete that file and start {app} again"
+    )]
+    StaleDatabase {
+        db: String,
+        version: i64,
+        app: &'static str,
+    },
     #[cfg(debug_assertions)]
     #[error("could not seed demo world: {0}")]
     Seed(#[source] PersistenceError),
@@ -62,9 +73,18 @@ async fn prepare_database(config: &Config) -> Result<sqlx::SqlitePool, StartupEr
     let pool = open_pool(config.db_path.to_string_lossy().as_ref())
         .await
         .map_err(StartupError::Pool)?;
-    run_migrations(&pool)
-        .await
-        .map_err(StartupError::Migration)?;
+
+    run_migrations(&pool).await.map_err(|err| match err {
+        PersistenceError::Migration(sqlx::migrate::MigrateError::VersionMismatch(version)) => {
+            StartupError::StaleDatabase {
+                db: config.db_path.display().to_string(),
+                version,
+                app: APP_NAME,
+            }
+        }
+        other => StartupError::Migration(other),
+    })?;
+
     Ok(pool)
 }
 

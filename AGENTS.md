@@ -37,8 +37,13 @@ ComfyUI smoke tests).
 - `.githooks/pre-commit` runs `cargo fmt`, `git add -u`, then `cargo test` — staged formatting
   changes land in the commit.
 - CI only runs `cargo test --locked` on pull requests.
-- There is no `build.rs`; the GUI is plain Rust, so `cargo build` needs no code generation step.
-  Provisioning never runs from a build step, only from `cargo xtask` or the app at first run.
+- One `build.rs` exists: `apps/gui/build.rs`, and off Windows it does nothing. It embeds the exe
+  icon and version info (`winresource`, `windows`-only build-dependency) so `cargo build` needs no
+  other code generation step. Provisioning never runs from a build step, only from `cargo xtask` or
+  the app at first run.
+- Windows branding is generated, not hand-drawn: `assets/installer/make_branding.py` turns
+  `assets/living-voices.png` into `assets/living-voices.ico` plus the installer's wizard/header
+  bitmaps. Re-run it by hand when the icon or the palette changes; nothing rebuilds it.
 
 ## Layout
 
@@ -114,12 +119,18 @@ Testing).
 
 - **The two front-ends are two packages under `apps/`, and `windows_subsystem` is per crate.**
   `living-voices-gui` builds `living_voices` with `windows_subsystem = "windows"` on Windows
-  release, so it must never print to stdout there; `living-voices-cli` is a console binary and owns
-  the ratatui loop. Adding frontend code means choosing the package; `living_voices --cli` refuses
-  and names the other binary. Boot both need lives in `src/startup.rs`. Because the workspace root is
-  also the lib package, `cargo build` builds *only* the lib — use `cargo build --workspace` (that is
-  what `just build` does), and `cargo build -p living-voices-gui` when only the shipped binary is
-  needed.
+  release, so it must never print to stdout there — a failure before the window opens is shown in a
+  Win32 message box and written to `living-voices.log`; `living-voices-cli` is a console binary and
+  owns the ratatui loop. Adding frontend code means choosing the package; `living_voices --cli`
+  refuses and names the other binary. Boot both need lives in `src/startup.rs`. Because the workspace
+  root is also the lib package, `cargo build` builds *only* the lib — use `cargo build --workspace`
+  (that is what `just build` does), and `cargo build -p living-voices-gui` when only the shipped
+  binary is needed.
+- **An applied migration is immutable.** sqlx compares checksums and refuses to run when one changes;
+  `startup::prepare_database` turns that into `StartupError::StaleDatabase`, which tells the user the
+  database predates this build and to delete it. Editing a migration (as the alpha seed was) means
+  every existing database must be removed — including `~/.living-voices/living_voices.db` and any
+  tester's. Add a new migration instead once people are running builds you care about.
 
 - **A GUI callback must never block.** `update` returns `Task<Message>`, so every manager call goes
   through `Task::perform` and every stream through `Task::run`; the old `Handle::current()` +

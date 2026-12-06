@@ -20,7 +20,8 @@ async fn main() {
     }
 
     if let Err(err) = run().await {
-        eprintln!("{err}");
+        log::error!("{err}");
+        report(&err);
         std::process::exit(1);
     }
 }
@@ -39,4 +40,46 @@ fn wants_cli() -> bool {
     std::env::args()
         .skip(1)
         .any(|arg| matches!(arg.as_str(), "--cli" | "-c" | "cli"))
+}
+
+/// A GUI-subsystem process has no console, so a failure before the window opens
+/// is invisible unless it is put in front of the user.
+fn report(err: &UiError) {
+    let log = living_voices::config::base_dir().join("living-voices.log");
+    let message = format!("{err}\n\nDetails: {}", log.display());
+
+    #[cfg(windows)]
+    {
+        use std::ffi::c_void;
+
+        #[link(name = "user32")]
+        unsafe extern "system" {
+            fn MessageBoxW(
+                hwnd: *mut c_void,
+                text: *const u16,
+                caption: *const u16,
+                flags: u32,
+            ) -> i32;
+        }
+
+        const MB_ICONERROR: u32 = 0x10;
+
+        let text: Vec<u16> = message.encode_utf16().chain(std::iter::once(0)).collect();
+        let caption: Vec<u16> = "Living Voices"
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+
+        unsafe {
+            MessageBoxW(
+                std::ptr::null_mut(),
+                text.as_ptr(),
+                caption.as_ptr(),
+                MB_ICONERROR,
+            );
+        }
+    }
+
+    #[cfg(not(windows))]
+    eprintln!("{message}");
 }
