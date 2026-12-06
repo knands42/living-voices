@@ -1,0 +1,91 @@
+use std::path::PathBuf;
+use std::process::Command;
+
+use living_voices::config::base_dir;
+use living_voices::provision::fetch;
+
+use crate::chain::{Base, Link, Step, StepFuture};
+use crate::cmd;
+use crate::progress::Progress;
+use crate::release::appimage::scripts::{APP_DIR, appimage_name, make_executable, on_path};
+use crate::release::dist_dir;
+
+const APPIMAGETOOL_URL: &str = "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage";
+
+pub struct BuildAppImageStep {
+    base: Base,
+}
+
+impl BuildAppImageStep {
+    pub fn new(next: Option<Link>) -> Self {
+        Self {
+            base: Base::new(next),
+        }
+    }
+}
+
+impl Step for BuildAppImageStep {
+    fn base(&self) -> &Base {
+        &self.base
+    }
+
+    fn base_mut(&mut self) -> &mut Base {
+        &mut self.base
+    }
+
+    fn name(&self) -> &'static str {
+        "appimage"
+    }
+
+    fn exec(&mut self) -> StepFuture<'_> {
+        Box::pin(async move { Self::build().await })
+    }
+}
+
+impl BuildAppImageStep {
+    async fn build() -> Result<(), String> {
+        let appdir = dist_dir().join(APP_DIR);
+        let image = dist_dir().join(appimage_name());
+
+        if !appdir.is_dir() {
+            return Err(format!(
+                "missing {}; run the appdir step first",
+                appdir.display()
+            ));
+        }
+
+        let tool = Self::appimagetool().await?;
+        let mut command = Command::new(&tool);
+        command
+            .arg(&appdir)
+            .arg(&image)
+            .env("ARCH", "x86_64")
+            // A downloaded appimagetool is itself an AppImage; extraction avoids needing FUSE.
+            .env("APPIMAGE_EXTRACT_AND_RUN", "1");
+
+        cmd::run(&mut command, "appimagetool")?;
+        println!("appimage: {}", image.display());
+
+        Ok(())
+    }
+
+    async fn appimagetool() -> Result<PathBuf, String> {
+        if let Some(tool) = on_path("appimagetool") {
+            return Ok(tool);
+        }
+
+        let tool = base_dir().join("provision").join("appimagetool.AppImage");
+        if !tool.is_file() {
+            let url = crate::env_or("APPIMAGE_TOOL_URL", APPIMAGETOOL_URL);
+            let mut progress = Progress::default();
+            fetch::to_file(&url, &tool, |file, written, total| {
+                progress.report(&file, written, total);
+            })
+            .await?;
+            progress.finish();
+            make_executable(&tool)?;
+        }
+
+        Ok(tool)
+    }
+}
