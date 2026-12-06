@@ -1,125 +1,146 @@
--- One complete, playable adventure seeded into every fresh database so the full
--- flow (two acts, act closure, distillation, image prompts) can be exercised
--- without authoring anything first.
+-- The alpha adventure, seeded into every fresh database: a three-hander with a
+-- full four-act arc (tavern → garden → tree → reward), so the whole flow can be
+-- played without authoring anything first.
+INSERT OR IGNORE INTO tag (value)
+VALUES ('fantasy'),
+       ('winter'),
+       ('quest'),
+       ('alpha'),
+       ('protagonist'),
+       ('ally'),
+       ('bard'),
+       ('barbarian'),
+       ('mage');
+
 INSERT INTO adventure (id, title, headline, tone, status)
 VALUES ('7a1c0f42-9d3e-4b6a-8f21-000000000001',
-        'The King''s Errand',
-        'A summons sealed in green wax, three days of salt road, and a reward the crown has already promised twice.',
-        'warm, wry, low-stakes fantasy',
+        'The Cursed Garden',
+        'A winter tavern, a road that closes at dusk, and a tree the crown has already promised to pay for.',
+        'cold, wry, fairy-tale fantasy',
         'private');
 
 INSERT INTO adventure_tag (adventure_id, tag)
 VALUES ('7a1c0f42-9d3e-4b6a-8f21-000000000001', 'fantasy'),
-       ('7a1c0f42-9d3e-4b6a-8f21-000000000001', 'whimsical'),
-       ('7a1c0f42-9d3e-4b6a-8f21-000000000001', 'intimate'),
-       ('7a1c0f42-9d3e-4b6a-8f21-000000000001', 'grounded');
+       ('7a1c0f42-9d3e-4b6a-8f21-000000000001', 'winter'),
+       ('7a1c0f42-9d3e-4b6a-8f21-000000000001', 'quest'),
+       ('7a1c0f42-9d3e-4b6a-8f21-000000000001', 'alpha');
 
 INSERT INTO narrator (id, adventure_id, name, instructions)
 VALUES ('7a1c0f42-9d3e-4b6a-8f21-000000000002',
         '7a1c0f42-9d3e-4b6a-8f21-000000000001',
         'Narrator',
-        'Narrate dry and warm, with a courier''s eye for roads and small mercies. Keep sentences short and let the weather and the gatehouse do the talking.');
+        'Narrate cold and dry, with a traveller''s ear for weather and a fairy tale''s sense of debt. Keep sentences short. Let the snow, the tavern door and the orchard wall do the talking, and never explain a thing the three could work out between them.');
 
 INSERT INTO lore (id, adventure_id, text)
 VALUES ('7a1c0f42-9d3e-4b6a-8f21-000000000003',
         '7a1c0f42-9d3e-4b6a-8f21-000000000001',
-        'The palace at Veyra keeps court above the salt road, and its gate opens for one thing only: a royal seal, carried by hand, unbroken. The crown pays what a promise is worth. A courier who arrives with the seal intact may ask for a reward of their choosing, but the asking must be plain, because the court has no patience for riddles and less for greed.');
-
-INSERT OR IGNORE INTO tag (value)
-VALUES ('protagonist'),
-       ('ally'),
-       ('archivist'),
-       ('gate-warden');
+        'The Winter Tavern stands at the last ford before the Frostmere: the only roof between the frozen road and the orchard wall, and the only place to be when the light goes, because the ford takes the ice at dusk and no one crosses after. Behind the wall lies the Cursed Garden, the orchard of a house that burned, and at its heart the cursed tree, which no axe has ever bitten and no winter has ever killed. Nothing carried out of that garden has grown since the tree went black, and the ground around it is bare of snow and of everything else. The crown pays for one thing only: the garden''s return to life, plainly and in coin, once the tree is down and green shows through the frost. The notice says nothing about how a tree like that is killed, and the tavern''s regulars will not say either, until they are asked in the right order.');
 
 INSERT INTO character (id, adventure_id, name, genre, headline, backstory, appearance,
                        appearance_current_body, appearance_current_outfit, appearance_current_pose,
                        relations, message_example, status, is_player)
 VALUES ('7a1c0f42-9d3e-4b6a-8f21-000000000011',
         '7a1c0f42-9d3e-4b6a-8f21-000000000001',
-        'Iven Ashgrove',
+        'Alric Fenn',
         'male',
-        'A hedge-courier with one royal summons, no horse, and three days of salt in his boots.',
-        'Iven carried parcels for the harbour guild until a summons with his own name in the wax arrived. The pay was generous enough that he stopped asking who had sent it.',
-        'man in his early thirties, dark weathered skin, close-cropped black hair, a pale scar through one eyebrow, lean and road-worn, painterly fantasy illustration, soft morning light',
+        'A bard with a frost-cracked lute, a good memory and no coin for the road ahead.',
+        'Alric sang for coppers in the low towns until a song about the cursed garden earned him a night in a cold cell and a warning to keep moving. He left with the song still in his mouth and the crown''s notice in his coat: the garden pays, for whoever makes it live again.',
+        'man in his late twenties, warm brown skin, shoulder-length dark curls gone grey at the temples with frost, a singer''s quick mouth, a notch missing from one ear, painterly fantasy illustration, lantern light on snow',
         NULL,
-        'dust-grey travel cloak over a padded linen jacket, boots mended twice, the king''s summons tucked inside the coat against the ribs',
+        'patched wool coat, a red scarf wound twice, gloves with the fingers cut out, the lute case slung behind one shoulder',
         NULL,
-        '["Carries the summons of: the crown"]',
+        '["Travels with: Hilde Ironbrand and Ovin Sallow"]',
         NULL,
         'present',
         1),
        ('7a1c0f42-9d3e-4b6a-8f21-000000000012',
         '7a1c0f42-9d3e-4b6a-8f21-000000000001',
-        'Sera Quill',
+        'Hilde Ironbrand',
         'female',
-        'The crown''s archivist, sent to meet the courier before the gate does.',
-        'Sera has read every promise the crown ever made and remembers the ones it broke. She meets couriers on the road so the palace cannot pretend it forgot them.',
-        'woman in her late forties, brown skin, silver-streaked hair pinned with a brass pen, narrow clever eyes, ink-stained fingers, painterly fantasy illustration, lantern light',
+        'A north-road fighter who has wintered through worse and does not talk about the winter before that.',
+        'Hilde came south with a mercenary band and stayed when the band did not. She has killed for pay twice and disliked it both times; the crown''s bounty on a tree is the first work she has heard of that she might actually enjoy.',
+        'tall woman in her thirties, ruddy wind-burned skin, pale blonde braids bound with iron rings, a broken nose, a broad jaw, heavy shoulders under a bearskin, painterly fantasy illustration, blue winter dusk',
         NULL,
-        'long bottle-green scholar''s coat, a chain of small brass keys at the belt, a satchel of rolled ledgers across the body',
+        'bearskin cloak over a leather cuirass, an axe at the hip and a round shield across the back, fur-lined boots laced to the knee',
         NULL,
-        '["Sent to meet: Iven Ashgrove"]',
-        'You: "You are late."
+        '["Travels with: Alric Fenn and Ovin Sallow"]',
+        'You: "The tavern is another mile down."
 
-Sera: *does not look up from the ledger* "The crown measures lateness in promises, not hours. Yours is still whole, so we are both on time."
+Hilde: *does not slow* "Then it is a mile. Say a thing long enough and it starts sounding like an argument against walking."
 
-You: "And the reward?"
+You: "And if the ford is already closed?"
 
-Sera: *turns a page* "Ask plainly when the king asks. Court rewards grow teeth when they are dressed up."',
+Hilde: *taps the axe against her boot to break the ice off it* "Then we sleep in the cold and I have opinions about that in the morning."',
         'present',
         0),
        ('7a1c0f42-9d3e-4b6a-8f21-000000000013',
         '7a1c0f42-9d3e-4b6a-8f21-000000000001',
-        'Bram Hollis',
+        'Ovin Sallow',
         'male',
-        'Gate warden of Veyra, forty years of standing between the crown and the road.',
-        'Bram has opened the gate for kings, mourners, and liars. He opens it for a courier only when the seal is whole and the story holds.',
-        'man in his sixties, broad-shouldered, cropped grey beard, deep-lined face, one eye clouded, painterly fantasy illustration, late afternoon sun',
+        'An old mage who has outlived his tower, his students and his patience, and wants one clean answer before he goes.',
+        'Ovin studied the garden''s tree for a season, wrote a paper on it, and was told by his college that the tree did not exist. He has carried the paper ever since, looking for a chance to be proved either wrong or right.',
+        'old man, narrow face, thin white beard, one eye milky and one clear, cracked spectacles pushed up into his hair, a heavy coat gone shiny at the cuffs, painterly fantasy illustration, candlelight',
         NULL,
-        'worn plate over a padded gambeson, the crown''s gate badge on a leather cord, gauntlets hooked to his belt',
+        'long grey coat over three layers of wool, a satchel of chalk and knotted string, a walking staff capped with cold iron',
         NULL,
-        '["Guards the gate of: the palace"]',
-        'You: "The seal is whole."
+        '["Travels with: Alric Fenn and Hilde Ironbrand"]',
+        'You: "You have been quiet since the ford."
 
-Bram: *turns the wax toward the light, once* "Whole is not the same as true. Stand still while I decide which one you brought."
+Ovin: *taps the staff down, listening to the ice ring* "I am counting how many things I was wrong about. It is a longer list than the other one, and I would like to finish it before the cold finishes me."
 
-You: "And if you decide wrong?"
+You: "And the tree? Are you wrong about the tree?"
 
-Bram: *grunts, hands it back* "Then the road keeps the blame, not me."',
+Ovin: *a dry, unhappy laugh* "Ask me on the other side of that wall."',
         'present',
         0);
 
 INSERT INTO character_trait (character_id, position, value)
-VALUES ('7a1c0f42-9d3e-4b6a-8f21-000000000011', 0, 'Keeps the seal where he can feel it'),
-       ('7a1c0f42-9d3e-4b6a-8f21-000000000011', 1, 'Asks what a thing is worth, not what it costs'),
-       ('7a1c0f42-9d3e-4b6a-8f21-000000000012', 0, 'Quotes the ledger from memory'),
-       ('7a1c0f42-9d3e-4b6a-8f21-000000000012', 1, 'Never repeats a promise without checking it'),
-       ('7a1c0f42-9d3e-4b6a-8f21-000000000013', 0, 'Checks the seal before the face'),
-       ('7a1c0f42-9d3e-4b6a-8f21-000000000013', 1, 'Speaks in short sentences');
+VALUES ('7a1c0f42-9d3e-4b6a-8f21-000000000011', 0, 'Remembers every song he hears once'),
+       ('7a1c0f42-9d3e-4b6a-8f21-000000000011', 1, 'Talks first and pays for it later'),
+       ('7a1c0f42-9d3e-4b6a-8f21-000000000012', 0, 'Counts the exits before the faces'),
+       ('7a1c0f42-9d3e-4b6a-8f21-000000000012', 1, 'Will not lie, and will not repeat a lie'),
+       ('7a1c0f42-9d3e-4b6a-8f21-000000000013', 0, 'Answers a question with a better one'),
+       ('7a1c0f42-9d3e-4b6a-8f21-000000000013', 1, 'Trusts nothing he cannot write down');
 
 INSERT INTO character_tag (character_id, tag)
 VALUES ('7a1c0f42-9d3e-4b6a-8f21-000000000011', 'protagonist'),
-       ('7a1c0f42-9d3e-4b6a-8f21-000000000011', 'grounded'),
+       ('7a1c0f42-9d3e-4b6a-8f21-000000000011', 'bard'),
        ('7a1c0f42-9d3e-4b6a-8f21-000000000012', 'ally'),
-       ('7a1c0f42-9d3e-4b6a-8f21-000000000012', 'archivist'),
-       ('7a1c0f42-9d3e-4b6a-8f21-000000000013', 'gate-warden'),
-       ('7a1c0f42-9d3e-4b6a-8f21-000000000013', 'grounded');
+       ('7a1c0f42-9d3e-4b6a-8f21-000000000012', 'barbarian'),
+       ('7a1c0f42-9d3e-4b6a-8f21-000000000013', 'ally'),
+       ('7a1c0f42-9d3e-4b6a-8f21-000000000013', 'mage');
 
 INSERT INTO act (id, adventure_id, ordinal, goal, trigger, status, running_digest,
                  last_closure_score)
 VALUES ('7a1c0f42-9d3e-4b6a-8f21-000000000021',
         '7a1c0f42-9d3e-4b6a-8f21-000000000001',
         0,
-        'Reach the palace gate with the king''s seal whole and unbroken.',
+        'Reach the Winter Tavern before the ford closes at dusk.',
         NULL,
         'active',
-        'Iven Ashgrove carried the king''s summons three days up the salt road, arriving late but with the seal unbroken. Sera Quill, keeper of the crown''s promises, met him before the gate and vouched for the hand that carried it. At the gatehouse, warden Bram Hollis turned the seal over, accepted it, and opened the way. The reward has not yet been named.',
-        4),
+        'Alric Fenn, Hilde Ironbrand and Ovin Sallow came up the winter road with the crown''s notice between them: destroy the cursed tree in the garden behind the tavern, and the crown pays. The tavern is one lit window below the last rise and the ford freezes when the light goes. Ovin stopped at the sight of the orchard wall, where the snow does not lie, and said so out loud.',
+        3),
        ('7a1c0f42-9d3e-4b6a-8f21-000000000022',
         '7a1c0f42-9d3e-4b6a-8f21-000000000001',
         1,
-        'Stand before the king and name the reward the errand is owed.',
-        'The warden accepts the seal and the gate opens.',
+        'Learn at the tavern how the Cursed Garden can be entered.',
+        'The three take a table at the Winter Tavern and the talk turns to the garden.',
+        'unstarted',
+        NULL,
+        0),
+       ('7a1c0f42-9d3e-4b6a-8f21-000000000023',
+        '7a1c0f42-9d3e-4b6a-8f21-000000000001',
+        2,
+        'Destroy the cursed tree, and see the garden come back to life.',
+        'The way into the garden is known and the three leave the tavern for the orchard.',
+        'unstarted',
+        NULL,
+        0),
+       ('7a1c0f42-9d3e-4b6a-8f21-000000000024',
+        '7a1c0f42-9d3e-4b6a-8f21-000000000001',
+        3,
+        'Bring word to the kingdom and take the reward the crown promised.',
+        'The cursed tree is down and green shows through the frost.',
         'unstarted',
         NULL,
         0);
@@ -127,60 +148,33 @@ VALUES ('7a1c0f42-9d3e-4b6a-8f21-000000000021',
 INSERT INTO fact (id, adventure_id, facts)
 VALUES ('7a1c0f42-9d3e-4b6a-8f21-000000000031',
         '7a1c0f42-9d3e-4b6a-8f21-000000000001',
-        '[{"subject": "the king''s summons", "fact": "Must be carried by hand to the palace gate and delivered sealed."},
-          {"subject": "the reward", "fact": "Is whatever the courier asks for plainly, once the seal is accepted."},
-          {"subject": "Sera Quill", "fact": "Met the courier on the road to check the seal before the gate."},
-          {"subject": "Bram Hollis", "fact": "Will not open the gate until he has turned the seal over himself."},
-          {"subject": "Iven Ashgrove", "fact": "Arrived late with the seal unbroken."}]');
+        '[{"subject": "the Winter Tavern", "fact": "The only roof between the frozen road and the orchard wall, and the only place to be when the ford closes."},
+          {"subject": "the ford", "fact": "Takes the ice at dusk, and no one crosses it after."},
+          {"subject": "the Cursed Garden", "fact": "The orchard behind the tavern wall; nothing carried out of it has grown since the tree went black."},
+          {"subject": "the cursed tree", "fact": "No axe has bitten it and no winter has killed it. The crown pays only once it is down and the garden lives."},
+          {"subject": "Ovin Sallow", "fact": "Wrote a paper on the tree that his college refused to accept, and means to be proved right or wrong."}]');
 
 INSERT INTO state (id, adventure_id, day, place, characters_present, open_threads,
                    character_conditions)
 VALUES ('7a1c0f42-9d3e-4b6a-8f21-000000000032',
         '7a1c0f42-9d3e-4b6a-8f21-000000000001',
-        'Third morning of the king''s summons',
-        'Below the gate of Veyra palace',
-        '["Sera Quill", "Bram Hollis"]',
-        '["The seal is whole but the warden has not yet sworn to it", "No one has named the reward out loud"]',
-        '[{"character": "Sera Quill", "note": "ink on her gloves, ledger open"},
-          {"character": "Bram Hollis", "note": "still in his gate harness, spear grounded"}]');
+        'First evening on the winter road',
+        'The last rise above the Winter Tavern',
+        '["Hilde Ironbrand", "Ovin Sallow"]',
+        '["The light is going and the ford freezes after dusk", "No one has said out loud what the crown is paying", "The snow does not settle on the orchard behind the tavern"]',
+        '[{"character": "Hilde Ironbrand", "note": "bearskin crusted with frost, axe loose in its ring"},
+          {"character": "Ovin Sallow", "note": "breathing badly, both hands on the staff"}]');
 
 INSERT INTO message (adventure_id, seq, character_id, narrator_id, text)
 VALUES ('7a1c0f42-9d3e-4b6a-8f21-000000000001', 1, NULL,
         '7a1c0f42-9d3e-4b6a-8f21-000000000002',
-        'The summons found you at the Bell and Barrow, sealed in green wax and heavy as a coin. Three days of salt road later the palace at Veyra stands above the last bend, banners snapping, and a woman in a bottle-green coat is waiting where no one waits.'),
+        'The winter road comes over the last rise at the hour when the light goes blue. Below, at the ford, the Winter Tavern shows one lit window and a smoking chimney. Between you and it there is a mile of frozen ruts; behind it, over a wall of flat stones, a darkness the snow does not settle on.'),
        ('7a1c0f42-9d3e-4b6a-8f21-000000000001', 2,
-        '7a1c0f42-9d3e-4b6a-8f21-000000000011', NULL,
-        '*shifts the satchel strap without stopping* "If you are here to take it off my hands, you will need a better seal than mine."'),
+        '7a1c0f42-9d3e-4b6a-8f21-000000000012', NULL,
+        '*spits, and the spit freezes before it lands* "It is a door. Doors are the same everywhere. Come on, before the ford closes."'),
        ('7a1c0f42-9d3e-4b6a-8f21-000000000001', 3,
-        '7a1c0f42-9d3e-4b6a-8f21-000000000012', NULL,
-        '*falls into step beside you, a brass pen behind one ear* "I am here to see the seal arrive unbroken, not to carry it. Sera Quill, keeper of the crown''s promises. You are late."'),
-       ('7a1c0f42-9d3e-4b6a-8f21-000000000001', 4,
-        '7a1c0f42-9d3e-4b6a-8f21-000000000011', NULL,
-        '"The road was longer than the map."'),
-       ('7a1c0f42-9d3e-4b6a-8f21-000000000001', 5,
-        '7a1c0f42-9d3e-4b6a-8f21-000000000012', NULL,
-        '*opens a small ledger without slowing* "The map is the crown''s, so that is also the crown''s problem. The warden will not care. Bram Hollis has turned away better stories than yours."'),
-       ('7a1c0f42-9d3e-4b6a-8f21-000000000001', 6, NULL,
-        '7a1c0f42-9d3e-4b6a-8f21-000000000002',
-        'The gatehouse throws a long shadow across the road. A grey-bearded warden watches from the arch, spear grounded, the crown''s badge dull at his throat. He does not step aside.'),
-       ('7a1c0f42-9d3e-4b6a-8f21-000000000001', 7,
         '7a1c0f42-9d3e-4b6a-8f21-000000000013', NULL,
-        '"Stop there. Seal first, face second. That is how it is done."'),
-       ('7a1c0f42-9d3e-4b6a-8f21-000000000001', 8,
-        '7a1c0f42-9d3e-4b6a-8f21-000000000011', NULL,
-        '*draws the summons from inside the coat and holds the wax toward the light* "Unbroken. Count the days on the road if you like. The seal will not change."'),
-       ('7a1c0f42-9d3e-4b6a-8f21-000000000001', 9,
-        '7a1c0f42-9d3e-4b6a-8f21-000000000013', NULL,
-        '*takes it in both hands, turns it once, and grunts* "It is whole. And late." *his clouded eye finds the woman* "Quill. You vouch for the hand that carried it?"'),
-       ('7a1c0f42-9d3e-4b6a-8f21-000000000001', 10,
-        '7a1c0f42-9d3e-4b6a-8f21-000000000012', NULL,
-        '"I do. I read his name in the ledger before he was born to it."'),
-       ('7a1c0f42-9d3e-4b6a-8f21-000000000001', 11,
-        '7a1c0f42-9d3e-4b6a-8f21-000000000013', NULL,
-        '*hands the summons back, then sets his palm against the gate* "Then the road is finished. Whatever the king owes you, ask it plainly and do not dress it up. His patience is shorter than mine."'),
-       ('7a1c0f42-9d3e-4b6a-8f21-000000000001', 12, NULL,
-        '7a1c0f42-9d3e-4b6a-8f21-000000000002',
-        'The gate begins to open. Beyond it the courtyard is bright and loud with the business of a court that has been waiting. The king is at the far end, and he is looking at you.');
+        '*leans on the iron-capped staff and does not move* "Look at the wall. The snow will not lie on it, and it has not for thirty years."');
 
 UPDATE act
 SET from_seq      = (SELECT MIN(seq) FROM message
