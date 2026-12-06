@@ -1,10 +1,7 @@
 # Build artifacts
-llama/
-!src/provision/llama
-provision/
-!src/provision
-comfyui/
-!src/provision/comfy
+/llama/
+/provision/
+/comfyui/
 /target
 /dist
 
