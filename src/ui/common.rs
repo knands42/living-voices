@@ -1,6 +1,7 @@
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
+use crate::backend::domain::character::Character;
 use crate::ui::{assets, theme};
 use iced::widget::{Container, Space, canvas, container, image, progress_bar, text};
 use iced::{Alignment, ContentFit, Element, Font, Length};
@@ -30,6 +31,13 @@ pub fn italic() -> Font {
 
 pub fn initials_of(name: &str) -> String {
     name.chars().take(2).collect::<String>().to_uppercase()
+}
+
+/// The player is always the first card/row
+pub fn cast_order(characters: &[Character]) -> Vec<(usize, &Character)> {
+    let mut ordered: Vec<(usize, &Character)> = characters.iter().enumerate().collect();
+    ordered.sort_by_key(|(_, character)| !character.is_player);
+    ordered
 }
 
 pub fn name_hue(name: &str) -> f32 {

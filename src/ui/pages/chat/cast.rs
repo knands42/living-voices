@@ -42,7 +42,7 @@ impl State {
     pub fn view<'a>(&self, adventure: &'a Adventure) -> Element<'a, Message> {
         let mut rows = column![].spacing(6.0).width(Length::Fill);
 
-        for character in &adventure.characters {
+        for (_, character) in common::cast_order(&adventure.characters) {
             let selected = self.selected == Some(character.id);
             rows = rows.push(cast_row(character, selected));
         }
@@ -67,17 +67,30 @@ fn cast_row(character: &Character, selected: bool) -> Element<'_, Message> {
     let initials = common::initials_of(character.name.as_str());
     let avatar = common::initials(&initials, hue, CAST_AVATAR, 0.55);
 
-    let name = row![
+    let mut name = row![
         text(character.name.as_str())
             .size(15.5)
             .color(theme::hsv(hue, 0.45, 0.95))
-            .font(common::semibold()),
-        text(character.status.as_str())
-            .size(11.5)
-            .color(theme::TEXT_DIM),
-    ]
-    .spacing(7.0)
-    .align_y(Alignment::Center);
+            .font(common::semibold())
+    ];
+
+    if character.is_player {
+        name = name.push(
+            text("You")
+                .size(11.5)
+                .color(theme::GOLD)
+                .font(common::semibold()),
+        );
+    }
+
+    let name = name
+        .push(
+            text(character.status.as_str())
+                .size(11.5)
+                .color(theme::TEXT_DIM),
+        )
+        .spacing(7.0)
+        .align_y(Alignment::Center);
 
     let identity = column![
         name,

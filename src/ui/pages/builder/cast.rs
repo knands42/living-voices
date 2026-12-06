@@ -162,9 +162,8 @@ fn grid(characters: &[Character]) -> Element<'_, Message> {
         return empty_state("No cast yet — add your first character.");
     }
 
-    let cards: Vec<Element<'_, Message>> = characters
-        .iter()
-        .enumerate()
+    let cards: Vec<Element<'_, Message>> = common::cast_order(characters)
+        .into_iter()
         .map(|(index, character)| cast_card(index, character))
         .collect();
 
@@ -186,7 +185,7 @@ fn cast_card(index: usize, character: &Character) -> Element<'_, Message> {
 
     let mut badges = row![].spacing(4.0).align_y(Alignment::Center);
     if character.is_player {
-        badges = badges.push(tag("player", theme::GOLD));
+        badges = badges.push(tag("You", theme::GOLD));
     }
     if !character.genre.trim().is_empty() {
         badges = badges.push(tag(character.genre.as_str(), theme::TEXT_MUTED));
