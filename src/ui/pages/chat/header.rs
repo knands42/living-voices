@@ -14,11 +14,12 @@ pub fn header(
     adventure: &Adventure,
     fit: layout::ChatLayout,
     revealed: Option<layout::Rail>,
+    lore_open: bool,
 ) -> Element<'_, Message> {
     row![
         leading(fit, revealed),
         title_block(adventure, fit.adventure_headline),
-        trailing(fit, revealed),
+        trailing(fit, revealed, lore_open),
     ]
     .spacing(14.0)
     .align_y(Alignment::Center)
@@ -67,7 +68,11 @@ fn title_block<'a>(adventure: &'a Adventure, show_headline: bool) -> Element<'a,
         .into()
 }
 
-fn trailing<'a>(chat_layout: ChatLayout, revealed: Option<layout::Rail>) -> Element<'a, Message> {
+fn trailing<'a>(
+    chat_layout: ChatLayout,
+    revealed: Option<layout::Rail>,
+    lore_open: bool,
+) -> Element<'a, Message> {
     let mirror = if chat_layout.placement(layout::Rail::Facts) == Placement::Drawer {
         CAST_LENGTH - RAIL_TOGGLE_ALLOWANCE
     } else {
@@ -75,11 +80,15 @@ fn trailing<'a>(chat_layout: ChatLayout, revealed: Option<layout::Rail>) -> Elem
     };
     let mirror = Space::new().width(Length::Fixed(mirror));
     let facts_toggle = rail_toggle(layout::Rail::Facts, revealed);
+    let lore_toggle = button(text("Lore").size(12.5).font(common::semibold()))
+        .padding([7.0, 14.0])
+        .style(theme::rail_toggle(lore_open))
+        .on_press(Message::ToggleLore);
 
     let actions = match chat_layout.docked {
-        Docked::Both => row![mirror],
-        Docked::CastOnly => row![mirror, facts_toggle],
-        Docked::Neither => row![facts_toggle],
+        Docked::Both => row![mirror, lore_toggle],
+        Docked::CastOnly => row![mirror, lore_toggle, facts_toggle],
+        Docked::Neither => row![lore_toggle, facts_toggle],
     };
 
     actions.spacing(8.0).align_y(Alignment::Center).into()

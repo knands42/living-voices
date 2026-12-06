@@ -6,7 +6,11 @@
 
 <p align="center">
   <strong>Local-first roleplay chat.</strong><br>
-  Characters with a voice and a memory, a Narrator that moves the world, all running on your machine.
+  Characters with a voice and a memory, a Narrator that control the flow of the story, all running on your machine.
+</p>
+
+<p align="center">
+<a>knands42.github.io/living-voices</a>
 </p>
 
 <p align="center">
@@ -40,28 +44,10 @@
 | Image generation (ComfyUI) | **Under development**        |
 | Packaging (`just release`) | AppImage plus engine payload |
 
-The codebase is documented in [`docs/`](docs/): [`Flow.md`](docs/Flow.md) maps the wiring,
+The codebase is documented in [`docs`](docs): [`Flow.md`](docs/Flow.md) maps the wiring,
 [`design-guide.md`](docs/design-guide.md) holds the UI and terminology rules, and
 [`Roadmap.md`](docs/Roadmap.md) tracks what comes next.
 
-## Preview
-
-<p align="center">
-  <img src="docs/preview/desktop-main-hub-preview.png" alt="Main hub" height="320">
-  <img src="docs/preview/desktop-chat-preview.png" alt="Chat" height="320">
-</p>
-
-<p align="center"><em>Desktop (iced): the hub and a chat in progress</em></p>
-
-<p align="center">
-  <img src="docs/preview/terminal-chat-preview.png" alt="Terminal chat" height="320">
-</p>
-
-<p align="center"><em>Terminal front-end (ratatui) — incomplete</em></p>
-
-## Download the app
-
-Go to the [releases page]: https://github.com/knands42/living-voices/releases and get the latest version of the app.
 
 ## Architecture
 
@@ -134,7 +120,7 @@ just provision-status       # what is present and what is still missing
 ```
 
 Image, video and audio models download when the app's setup page runs for the first time.
-`just provision-clean` removes `./provision`, `./llama` and `./comfyui` if you want a clean slate.
+`just provision-clean` removes `provision`, `./llama` and `./comfyui` if you want a clean slate.
 
 On Windows only `just provision-llama` is supported: ComfyUI provisioning unpacks a POSIX CPython
 (`comfyui/python/bin/python3`), so run ComfyUI yourself and point `config.toml` at it.

@@ -68,6 +68,7 @@ impl<
         let (chat, _chat_task) = chat::State::boot(
             ctx.adventure_manager.clone(),
             ctx.message_manager.clone(),
+            ctx.adventure_gallery.clone(),
             config.clone(),
             handle.clone(),
         );

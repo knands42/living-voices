@@ -1,6 +1,5 @@
 use living_voices::ai::ChatHandler;
 use living_voices::backend::application::adventure_manager::AdventureManager;
-use living_voices::backend::application::character_gallery::CharacterGallery;
 use living_voices::backend::application::character_manager::CharacterManager;
 use living_voices::backend::application::port::image_port::{ImageError, ImagePort};
 use living_voices::backend::application::state::SharedState;
@@ -14,6 +13,7 @@ use living_voices::config::{Config, ConfigHandle};
 use sqlx::SqlitePool;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
+use living_voices::backend::application::gallery::character_gallery::CharacterGallery;
 
 pub struct TempDb(pub PathBuf);
 impl Drop for TempDb {

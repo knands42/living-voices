@@ -1,4 +1,4 @@
-pub mod character_gallery;
+pub mod gallery;
 pub mod context;
 pub mod director;
 pub mod managers;

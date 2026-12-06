@@ -1,7 +1,6 @@
 use sqlx::SqlitePool;
 
 use crate::ai::{ActClose, ChatHandler, ComfyImage, MemoryHandler, NarratorHandler};
-use crate::backend::application::character_gallery::CharacterGallery;
 use crate::backend::application::director::Director;
 use crate::backend::application::managers::message::message_manager::MessageManager;
 use crate::backend::application::port::chat_port::{ChatPort, NarratorPort, PromptPort};
@@ -16,6 +15,8 @@ use crate::{
     provision::Gpu,
     ui,
 };
+use crate::backend::application::gallery::adventure_gallery::AdventureGallery;
+use crate::backend::application::gallery::character_gallery::CharacterGallery;
 
 #[derive(Clone)]
 pub struct AppContext<
@@ -29,6 +30,7 @@ pub struct AppContext<
     pub adventure_manager: AdventureManager,
     pub character_manager: CharacterManager<P, I>,
     pub message_manager: MessageManager<C, N, M, A>,
+    pub adventure_gallery: AdventureGallery,
 }
 
 pub type DefaultContext =
@@ -79,12 +81,13 @@ fn build_context(
     let director = Director::new(settings.director.clone());
 
     let adventures = AdventureManager::new(state.clone(), pool.clone());
+    let gallery_root = image_model.output_dir;
     let characters = CharacterManager::new(
         state.clone(),
         pool.clone(),
         chat_handler.clone(),
         image_handler,
-        CharacterGallery::new(image_model.output_dir),
+        CharacterGallery::new(gallery_root.clone()),
         config,
     );
     let memory_manager = MemoryManager::new(
@@ -107,5 +110,6 @@ fn build_context(
         adventure_manager: adventures,
         character_manager: characters,
         message_manager: messages,
+        adventure_gallery: AdventureGallery::new(gallery_root),
     })
 }

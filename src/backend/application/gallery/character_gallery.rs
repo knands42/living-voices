@@ -1,6 +1,6 @@
 use std::ffi::OsStr;
 use std::path::PathBuf;
-
+use crate::backend::application::gallery::helper::slug;
 use crate::backend::domain::character::{Character, ImageFraming};
 
 /// Where the character images live and how they are named.
@@ -31,7 +31,7 @@ impl CharacterGallery {
         let name = slug(&character.name);
         let shot = shot(framing);
 
-        format!("{adventure}/{name}/{name}_{shot}_{next}")
+        format!("{adventure}/{name}/{name}_{shot}_{next}") // TODO: Put under characters folder
     }
 
     pub fn latest(
@@ -87,21 +87,3 @@ fn shot(framing: ImageFraming) -> &'static str {
     }
 }
 
-fn slug(value: &str) -> String {
-    let mut slug = String::with_capacity(value.len());
-
-    for ch in value.chars().flat_map(char::to_lowercase) {
-        if ch.is_alphanumeric() {
-            slug.push(ch);
-        } else if !slug.is_empty() && !slug.ends_with('_') {
-            slug.push('_');
-        }
-    }
-
-    let slug = slug.trim_end_matches('_');
-    if slug.is_empty() {
-        "unnamed".to_string()
-    } else {
-        slug.to_string()
-    }
-}

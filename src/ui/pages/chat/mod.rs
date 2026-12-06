@@ -2,6 +2,7 @@ mod cast;
 mod composer;
 mod header;
 mod look;
+mod lore;
 mod markup;
 mod meta;
 mod top;
@@ -11,6 +12,7 @@ use std::sync::Arc;
 
 use iced::futures::SinkExt;
 use iced::futures::channel::mpsc::Sender;
+use iced::widget::image;
 use iced::widget::{Space, button, column, container, mouse_area, opaque, row, stack, text};
 use iced::{Alignment, Background, Element, Length, Task};
 use uuid::Uuid;
@@ -18,6 +20,7 @@ use uuid::Uuid;
 use crate::backend::application::adventure_manager::{
     AdventureManager, AdventureManagerError, MemorySnapshot,
 };
+use crate::backend::application::gallery::adventure_gallery::AdventureGallery;
 use crate::backend::application::managers::message::message_manager::{MessageManager, TurnEvent};
 use crate::backend::application::port::chat_port::{ChatPort, NarratorPort};
 use crate::backend::application::port::memory_port::{ActCloserPort, MemoryDistillerPort};
@@ -61,6 +64,9 @@ pub enum Message {
         adventure_id: Uuid,
         message: MessageLine,
     },
+    Noop,
+    ToggleLore,
+    CloseLore,
 }
 
 enum Turn {
@@ -96,6 +102,7 @@ pub struct OngoingAdventure {
     pub input_message: String,
     pub awaiting_reply: bool,
     pub reply_error: Option<String>,
+    pub lore_open: bool,
 }
 
 impl OngoingAdventure {
@@ -115,6 +122,7 @@ impl OngoingAdventure {
             input_message: String::new(),
             awaiting_reply: false,
             reply_error: None,
+            lore_open: false,
         }
     }
 
@@ -166,6 +174,8 @@ pub struct State<
     handle: tokio::runtime::Handle,
     adventure_manager: AdventureManager,
     message_manager: MessageManager<C, N, M, A>,
+    gallery: AdventureGallery,
+    lore_image: Option<image::Handle>,
     config: ConfigHandle,
     cast: cast::State,
     scene: Option<OngoingAdventure>,
@@ -187,6 +197,7 @@ impl<
     pub fn boot(
         adventure_manager: AdventureManager,
         message_manager: MessageManager<C, N, M, A>,
+        gallery: AdventureGallery,
         config: ConfigHandle,
         handle: tokio::runtime::Handle,
     ) -> (Self, Task<Message>) {
@@ -195,6 +206,8 @@ impl<
                 handle,
                 adventure_manager,
                 message_manager,
+                gallery,
+                lore_image: None,
                 config,
                 cast: cast::State::default(),
                 scene: None,
@@ -391,6 +404,26 @@ impl<
             }
             Message::RevealClosed => self.toggle_revealed = None,
             Message::Tick => self.spinner = (self.spinner + 0.12) % std::f32::consts::TAU,
+            Message::Noop => {}
+            Message::ToggleLore => {
+                let Some(scene) = self.scene.as_mut() else {
+                    return (Task::none(), Event::None);
+                };
+
+                scene.lore_open = !scene.lore_open;
+
+                if scene.lore_open && self.lore_image.is_none() {
+                    self.lore_image = self
+                        .gallery
+                        .lore_image(&scene.adventure)
+                        .map(image::Handle::from_path);
+                }
+            }
+            Message::CloseLore => {
+                if let Some(scene) = self.scene.as_mut() {
+                    scene.lore_open = false;
+                }
+            }
             Message::Beat {
                 adventure_id,
                 message,
@@ -437,7 +470,10 @@ impl<
                 };
                 let engine = opened.engine.take();
 
-                match opened.into_scene() {
+                let scene = opened.into_scene();
+                self.lore_image = None;
+
+                match scene {
                     Some(scene) => {
                         let companion = {
                             let mut companions = scene
@@ -481,9 +517,14 @@ impl<
 
         let layout_fit = layout::chat_layout(self.window_width);
 
-        container(
+        let page = container(
             column![
-                header(&scene.adventure, layout_fit, self.toggle_revealed),
+                header(
+                    &scene.adventure,
+                    layout_fit,
+                    self.toggle_revealed,
+                    scene.lore_open
+                ),
                 chat_columns(layout_fit, scene, self.toggle_revealed, &self.cast)
             ]
             .spacing(14.0)
@@ -493,8 +534,13 @@ impl<
         .padding([18.0, 22.0])
         .width(Length::Fill)
         .height(Length::Fill)
-        .style(theme::page)
-        .into()
+        .style(theme::page);
+
+        if !scene.lore_open {
+            return page.into();
+        }
+
+        stack![page, lore::lightbox(scene, self.lore_image.as_ref())].into()
     }
 }
 
