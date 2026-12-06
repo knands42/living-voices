@@ -3,6 +3,9 @@ name: Engines
 on:
   workflow_dispatch:
 
+env:
+  ENABLE_CUDA: "false"
+
 permissions:
   contents: read
 
@@ -11,8 +14,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  config:
+    name: Read build flags
+    runs-on: ubuntu-latest
+    outputs:
+      cuda: ${{ steps.flags.outputs.cuda }}
+    steps:
+      - id: flags
+        run: echo "cuda=$ENABLE_CUDA" >> "$GITHUB_OUTPUT"
+
   build:
     name: llama · ${{ matrix.distro }} · ${{ matrix.backend }}
+    needs: config
+    if: ${{ matrix.backend != 'cuda' || needs.config.outputs.cuda == 'true' }}
     runs-on: ubuntu-latest
     container:
       image: ${{ matrix.image }}
