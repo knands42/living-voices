@@ -5,6 +5,8 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
+const DEFAULT_CUDA_ARCHITECTURES: &str = "75;80;86;89;90;120;121";
+
 const CMAKE_FLAGS: &[&str] = &[
     "-DBUILD_SHARED_LIBS=OFF",
     "-DGGML_VULKAN=ON",
@@ -61,7 +63,7 @@ impl BuildStep {
                 .arg(build_dir())
                 .arg("-S")
                 .arg(&source)
-                .args(cmake_flags()),
+                .args(cmake_flags()?),
             "cmake configure",
         )?;
 
@@ -96,19 +98,39 @@ fn remove_file(path: &Path) -> Result<(), String> {
     }
 }
 
-fn cmake_flags() -> Vec<String> {
+fn cmake_flags() -> Result<Vec<String>, String> {
     if let Ok(flags) = std::env::var("LLAMA_CMAKE_FLAGS") {
-        return flags.split_whitespace().map(str::to_string).collect();
+        return Ok(flags.split_whitespace().map(str::to_string).collect());
     }
 
+    let backend = crate::env_or("LLAMA_BACKEND", "vulkan");
     let native = crate::env_or("LLAMA_NATIVE", "ON");
-    CMAKE_FLAGS
+    let mut flags: Vec<String> = CMAKE_FLAGS
         .iter()
         .map(|flag| match *flag {
             "-DGGML_NATIVE=ON" => format!("-DGGML_NATIVE={native}"),
             other => other.to_string(),
         })
-        .collect()
+        .collect();
+
+    match backend.as_str() {
+        "vulkan" => {}
+        "cuda" => {
+            flags.retain(|flag| flag != "-DGGML_VULKAN=ON");
+            flags.push("-DGGML_VULKAN=OFF".to_string());
+            flags.push("-DGGML_CUDA=ON".to_string());
+            let architectures =
+                crate::env_or("LLAMA_CUDA_ARCHITECTURES", DEFAULT_CUDA_ARCHITECTURES);
+            flags.push(format!("-DCMAKE_CUDA_ARCHITECTURES={architectures}"));
+        }
+        other => {
+            return Err(format!(
+                "unknown LLAMA_BACKEND `{other}`; expected `vulkan` or `cuda`"
+            ));
+        }
+    }
+
+    Ok(flags)
 }
 
 fn clear_ui_cache() -> Result<(), String> {

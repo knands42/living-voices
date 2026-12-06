@@ -36,6 +36,10 @@ jobs:
             --dir engine-payload/llama
           gh release download "$ENGINE_RELEASE_TAG" \
             --repo "$GITHUB_REPOSITORY" \
+            --pattern 'llama-server-linux-x86_64-*-cuda' \
+            --dir engine-payload/llama
+          gh release download "$ENGINE_RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
             --pattern 'llama-server-windows-x86_64-vulkan.exe' \
             --dir engine-payload/llama
       - uses: actions/upload-artifact@v4
@@ -81,6 +85,14 @@ jobs:
             LIVING_VOICES_VARIANT="${distro}-vulkan" \
             cargo xtask release
           done
+          for distro in debian ubuntu fedora arch; do
+            engine="llama/llama-server-linux-x86_64-${distro}-cuda"
+            test -f "$engine"
+            chmod +x "$engine"
+            LIVING_VOICES_LLAMA_SERVER="$engine" \
+            LIVING_VOICES_VARIANT="${distro}-cuda" \
+            cargo xtask release
+          done
       - name: Checksum AppImage
         run: |
           cd dist
@@ -95,6 +107,8 @@ jobs:
             dist/*.AppImage.sha256
             dist/*-linux-x86_64-*-vulkan.tar.zst
             dist/*-linux-x86_64-*-vulkan.tar.zst.sha256
+            dist/*-linux-x86_64-*-cuda.tar.zst
+            dist/*-linux-x86_64-*-cuda.tar.zst.sha256
 
   windows:
     name: Windows
