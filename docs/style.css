@@ -89,9 +89,10 @@ h3 {
 
 .hero {
   position: relative;
+  z-index: 1;
   isolation: isolate;
   min-height: 90vh;
-  overflow: hidden;
+  overflow: visible;
   border-bottom: 1px solid var(--border);
   background:
     radial-gradient(circle at 50% 42%, rgba(227, 181, 98, 0.1), transparent 34rem),
@@ -237,6 +238,15 @@ h3 {
   margin-top: 2.5rem;
 }
 
+.download-group {
+  position: relative;
+  min-width: 240px;
+}
+
+.download-group .download-button {
+  width: 100%;
+}
+
 .download-button {
   display: flex;
   align-items: center;
@@ -253,6 +263,77 @@ h3 {
 
 .download-button:hover {
   transform: translateY(-2px);
+}
+
+.download-chevron {
+  margin-left: auto;
+  font-size: 0.95rem;
+  line-height: 1;
+  opacity: 0.7;
+  transition: transform 160ms ease;
+}
+
+.download-group:hover .download-chevron,
+.download-group:focus-within .download-chevron {
+  transform: rotate(180deg);
+}
+
+.download-menu::before {
+  position: absolute;
+  top: -0.55rem;
+  right: 0;
+  left: 0;
+  height: 0.55rem;
+  content: "";
+}
+
+.download-menu {
+  position: absolute;
+  top: calc(100% + 0.55rem);
+  right: 0;
+  left: 0;
+  z-index: 20;
+  padding: 0.4rem;
+  border: 1px solid rgba(227, 181, 98, 0.3);
+  border-radius: 0.65rem;
+  background: #1b1813;
+  box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-0.35rem);
+  transition: opacity 160ms ease, transform 160ms ease, visibility 160ms;
+}
+
+.download-group:hover .download-menu,
+.download-group:focus-within .download-menu {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+
+.download-option {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.45rem;
+  text-align: left;
+}
+
+.download-option strong {
+  font-size: 0.8rem;
+}
+
+.download-option small {
+  color: var(--muted);
+  font-size: 0.64rem;
+  line-height: 1.3;
+}
+
+.download-option:hover,
+.download-option:focus-visible {
+  background: rgba(227, 181, 98, 0.12);
+  color: var(--gold-light);
 }
 
 .download-button-primary {
@@ -623,6 +704,11 @@ h3 {
     flex-direction: column;
   }
 
+  .download-group {
+    width: 100%;
+    min-width: 0;
+  }
+
   .download-button {
     width: 100%;
     min-width: 0;
@@ -692,12 +778,29 @@ h3 {
   }
 }
 
+@media (hover: none) {
+  .download-menu {
+    position: static;
+    margin-top: 0.55rem;
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+  }
+
+  .download-chevron {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
 
   .download-button,
+  .download-chevron,
+  .download-menu,
+  .download-option,
   .screenshot-frame,
   .nav-links a,
   .footer-content > a:last-child {

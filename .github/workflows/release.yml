@@ -172,6 +172,26 @@ jobs:
           pattern: release-*
           merge-multiple: true
           path: dist
+      - name: Add stable latest aliases
+        run: |
+          cp dist/LivingVoices-*-x86_64.AppImage dist/LivingVoices-x86_64.AppImage
+          cp dist/LivingVoices-*-windows-x86_64-vulkan-setup.exe dist/LivingVoices-windows-x86_64-vulkan-setup.exe
+          for distro in default debian ubuntu fedora arch; do
+            cp dist/LivingVoices-*-linux-x86_64-${distro}-vulkan.tar.zst \
+              "dist/LivingVoices-linux-x86_64-${distro}-vulkan.tar.zst"
+          done
+          cd dist
+          for file in \
+            LivingVoices-x86_4.AppImage \
+            LivingVoices-windows-x86_64-vulkan-setup.exe \
+            LivingVoices-linux-x86_64-default-vulkan.tar.zst \
+            LivingVoices-linux-x86_64-debian-vulkan.tar.zst \
+            LivingVoices-linux-x86_64-ubuntu-vulkan.tar.zst \
+            LivingVoices-linux-x86_64-fedora-vulkan.tar.zst \
+            LivingVoices-linux-x86_64-arch-vulkan.tar.zst
+          do
+            sha256sum "$file" > "$file.sha256"
+          done
       - name: Create or update release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -185,4 +205,4 @@ jobs:
               --verify-tag \
               --generate-notes
           fi
-          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease=false
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease=false --draft=false
