@@ -173,25 +173,6 @@ fn constructor_sets_is_player() {
 }
 
 #[test]
-fn player_builds_the_default_player_character() {
-    let adventure_id = Uuid::new_v4();
-    let player = Character::new(
-        Uuid::new_v4(),
-        Character::DEFAULT_PLAYER_NAME.to_string(),
-        "female".to_string(),
-        adventure_id,
-        "",
-        "",
-        CharacterStatus::Present,
-        true,
-    );
-
-    assert!(player.is_player);
-    assert_eq!(player.name, Character::DEFAULT_PLAYER_NAME);
-    assert_eq!(player.adventure_id, adventure_id);
-}
-
-#[test]
 fn status_as_str_covers_every_variant() {
     assert_eq!(CharacterStatus::Present.as_str(), "present");
     assert_eq!(CharacterStatus::Away.as_str(), "away");

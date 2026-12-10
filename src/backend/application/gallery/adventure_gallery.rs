@@ -1,10 +1,10 @@
 use std::ffi::OsStr;
 use std::path::PathBuf;
 
+use crate::backend::application::gallery::ADVENTURES_DIR;
 use crate::backend::application::gallery::helper::slug;
 use crate::backend::domain::adventure::Adventure;
 
-const ADVENTURES_DIR: &str = "adventures";
 const LORE_DIR: &str = "lore";
 const LORE_FILE: &str = "main.png";
 const LOCATIONS_DIR: &str = "locations";

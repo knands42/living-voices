@@ -12,13 +12,13 @@ const PLATE_LENGTH: f32 = 292.0;
 const PLATE_ASPECT: f32 = 232.0 / 292.0;
 const SHELF_CARD_WIDTH: f32 = 280.0;
 const SHELF_CARD_HEIGHT: f32 = 92.0;
-const GRID_CARD_HEIGHT: f32 = 272.0;
-const GRID_BANNER_HEIGHT: f32 = 148.0;
-const GRID_CARD_MIN_WIDTH: f32 = 170.0;
+const GRID_CARD_WIDTH: f32 = 224.0;
+const GRID_CARD_HEIGHT: f32 = 328.0;
+const GRID_BANNER_HEIGHT: f32 = 178.0;
 const GRID_SPACING: f32 = 12.0;
 const PAGE_PADDING: f32 = 44.0;
 const MAX_COLUMNS: usize = 8;
-const MIN_COLUMNS: usize = 2;
+const MIN_COLUMNS: usize = 1;
 
 pub fn body(home_state: &State) -> Element<'_, Message> {
     if home_state.catalogue.adventures.is_empty() {
@@ -349,7 +349,7 @@ fn columns_for(window_width: f32) -> usize {
         0.0
     };
     let area = window_width - PAGE_PADDING - rail;
-    let fitting = ((area + GRID_SPACING) / (GRID_CARD_MIN_WIDTH + GRID_SPACING)) as usize;
+    let fitting = ((area + GRID_SPACING) / (GRID_CARD_WIDTH + GRID_SPACING)) as usize;
 
     fitting.clamp(MIN_COLUMNS, MAX_COLUMNS)
 }
@@ -367,9 +367,7 @@ fn grid<'a>(
         for adventure in chunk {
             line = line.push(grid_card(adventure, catalogue.lore_image(adventure.id)));
         }
-        for _ in chunk.len()..columns {
-            line = line.push(Space::new().width(Length::FillPortion(1)));
-        }
+        line = line.push(Space::new().width(Length::Fill));
 
         rows = rows.push(line);
     }
@@ -446,7 +444,7 @@ fn grid_card<'a>(
 
     mouse_area(
         container(column![banner, body])
-            .width(Length::FillPortion(1))
+            .width(Length::Fixed(GRID_CARD_WIDTH))
             .height(Length::Fixed(GRID_CARD_HEIGHT))
             .clip(true)
             .style(theme::shelf_card(hue, 0.0)),

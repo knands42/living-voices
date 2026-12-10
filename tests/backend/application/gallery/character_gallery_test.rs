@@ -40,24 +40,27 @@ fn prefix_numbers_the_first_shot_zero_and_counts_up_from_there() {
     let adventure = adventure(Uuid::new_v4());
     let character = character(adventure.id);
     let gallery = CharacterGallery::new(&root);
-    let dir = root.join("salt_ash/mara_venn");
+    let dir = root.join("adventures/salt_ash/characters/mara_venn");
     std::fs::create_dir_all(&dir).expect("create gallery dir");
 
     // when the first portrait has not been made yet
     let first = gallery.prefix(&adventure.title, &character, ImageFraming::Portrait);
 
     // then it is shot zero, the next one counts up, and other framings start over
-    assert_eq!(first, "salt_ash/mara_venn/mara_venn_portrait_0");
+    assert_eq!(
+        first,
+        "adventures/salt_ash/characters/mara_venn/mara_venn_portrait_0"
+    );
 
     std::fs::write(dir.join("mara_venn_portrait_0_00001_.png"), b"original").expect("write shot");
 
     assert_eq!(
         gallery.prefix(&adventure.title, &character, ImageFraming::Portrait),
-        "salt_ash/mara_venn/mara_venn_portrait_1"
+        "adventures/salt_ash/characters/mara_venn/mara_venn_portrait_1"
     );
     assert_eq!(
         gallery.prefix(&adventure.title, &character, ImageFraming::FullBody),
-        "salt_ash/mara_venn/mara_venn_full_body_0"
+        "adventures/salt_ash/characters/mara_venn/mara_venn_full_body_0"
     );
 
     let _ = std::fs::remove_dir_all(root);
@@ -70,7 +73,7 @@ fn latest_takes_the_highest_shot_number_the_prefix_produced() {
     let adventure = adventure(Uuid::new_v4());
     let character = character(adventure.id);
     let gallery = CharacterGallery::new(&root);
-    let dir = root.join("salt_ash/mara_venn");
+    let dir = root.join("adventures/salt_ash/characters/mara_venn");
     std::fs::create_dir_all(&dir).expect("create gallery dir");
     std::fs::write(dir.join("mara_venn_portrait_2_00001_.png"), b"older").expect("write older");
     std::fs::write(dir.join("mara_venn_portrait_10_00001_.png"), b"newer").expect("write newer");

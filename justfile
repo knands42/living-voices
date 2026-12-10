@@ -31,9 +31,20 @@ test-models:
 test-ignored: test-models
     cargo test --test mod -- --ignored --test-threads=1
 
-run-debug: build
+run-debug: build seed-gallery
     rm *.db* | true
     RUST_LOG=${RUST_LOG:-debug,winit=off,tracing=off,cosmic_text=warn} ./target/debug/living_voices
+
+# -------------------- gallery fixtures -------------------- #
+comfy_output := "comfyui/output"
+gallery_assets := "tests/assets/adventures"
+
+seed-gallery:
+    #!/usr/bin/env bash
+    test -d {{ comfy_output }} || exit 0
+    test -d {{ gallery_assets }} || exit 0
+    mkdir -p {{ comfy_output }}/adventures
+    cp -r {{ gallery_assets }}/. {{ comfy_output }}/adventures/
 
 run-release:
     cargo build --release --workspace

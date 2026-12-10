@@ -1,4 +1,5 @@
 use crate::backend::application::gallery::helper::{slug, trailing_number};
+use crate::backend::application::gallery::{ADVENTURES_DIR, CHARACTERS_DIR};
 use crate::backend::domain::character::{Character, ImageFraming};
 use std::ffi::OsStr;
 use std::path::PathBuf;
@@ -14,7 +15,8 @@ impl CharacterGallery {
         Self { root: root.into() }
     }
 
-    /// The prefix of the shot about to be generated -> "<adventure_name>/<char_name>/<char_name>_<shot_type>_<number>")
+    /// The prefix of the shot about to be generated ->
+    /// "adventures/<adventure_name>/characters/<char_name>/<char_name>_<shot_type>_<number>"
     pub fn prefix(
         &self,
         adventure_title: &str,
@@ -27,11 +29,11 @@ impl CharacterGallery {
             .max()
             .map_or(0, |last| last + 1);
 
-        let adventure = slug(adventure_title);
+        let directory = self.relative_dir(adventure_title, character);
         let name = slug(&character.name);
         let shot = shot(framing);
 
-        format!("{adventure}/{name}/{name}_{shot}_{next}") // TODO: Put under characters folder
+        format!("{}/{name}_{shot}_{next}", directory.display())
     }
 
     pub fn latest(
@@ -52,10 +54,7 @@ impl CharacterGallery {
         character: &Character,
         framing: ImageFraming,
     ) -> impl Iterator<Item = (u32, PathBuf)> {
-        let directory = self
-            .root
-            .join(slug(adventure_title))
-            .join(slug(&character.name));
+        let directory = self.shot_dir(adventure_title, character);
         let head = format!("{}_{}_", slug(&character.name), shot(framing));
 
         std::fs::read_dir(directory)
@@ -68,6 +67,18 @@ impl CharacterGallery {
                 let number = trailing_number(path.file_stem()?, &head)?;
                 Some((number, path))
             })
+    }
+
+    fn shot_dir(&self, adventure_title: &str, character: &Character) -> PathBuf {
+        self.root
+            .join(self.relative_dir(adventure_title, character))
+    }
+
+    fn relative_dir(&self, adventure_title: &str, character: &Character) -> PathBuf {
+        PathBuf::from(ADVENTURES_DIR)
+            .join(slug(adventure_title))
+            .join(CHARACTERS_DIR)
+            .join(slug(&character.name))
     }
 }
 

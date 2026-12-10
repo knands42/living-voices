@@ -16,7 +16,8 @@ ComfyUI smoke tests).
 | `just test` | `cargo test` (offline-safe, see Testing) |
 | `just test-ignored` | `cargo test --test mod -- --ignored --test-threads=1` — LLM/ComfyUI tests; need real servers, **must** stay single-threaded |
 | `just lint` | **only** `cargo fmt`. There is no clippy target; don't claim one exists |
-| `just run-debug` | deletes `*.db*` then runs the debug binary |
+| `just run-debug` | deletes `*.db*`, stages the gallery fixtures, then runs the debug binary |
+| `just seed-gallery` | copies `tests/assets/adventures` into ComfyUI's output dir; no-ops when either side is missing |
 | `just watch` | `cargo watch -x run` |
 | `just create-migration <name>` | `sqlx migrate add -r <name>` |
 | `just db` / `just db-tables` / `just db-reset` | sqlite3 shell / list tables / delete `$DB` (default `living_voices.db`) |

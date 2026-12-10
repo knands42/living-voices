@@ -22,6 +22,7 @@ use crate::backend::{
         state_persistence::upsert_state,
     },
 };
+pub const DEFAULT_PLAYER_NAME: &'static str = "Wren Ashby";
 
 pub struct SeedCharacter {
     pub name: &'static str,
@@ -49,7 +50,7 @@ pub struct SeedPlayer {
 }
 
 pub const SEED_PLAYER: SeedPlayer = SeedPlayer {
-    name: Character::DEFAULT_PLAYER_NAME,
+    name: DEFAULT_PLAYER_NAME,
     genre: Character::PLACEHOLDER_GENRE,
     headline: "Courier, one crossing short of home",
     backstory: "Carries other people's business across water: parcels, letters, the odd \
@@ -381,7 +382,7 @@ Sable: "It is a spare." *sets the oar down where it was* "Ask me something else,
                        came.",
             },
             SeedMessage {
-                speaker: Some(Character::DEFAULT_PLAYER_NAME),
+                speaker: Some(DEFAULT_PLAYER_NAME),
                 text: "I need to be on the far bank before dark.",
             },
             SeedMessage {
@@ -397,7 +398,7 @@ Sable: "It is a spare." *sets the oar down where it was* "Ask me something else,
                        no one sitting where it could be used.",
             },
             SeedMessage {
-                speaker: Some(Character::DEFAULT_PLAYER_NAME),
+                speaker: Some(DEFAULT_PLAYER_NAME),
                 text: "Who is the second oar for?",
             },
             SeedMessage {
