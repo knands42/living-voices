@@ -1,11 +1,18 @@
 use iced::widget::text_editor;
-use iced::widget::{column, row, text};
+use iced::widget::{Space, column, row, text};
 use iced::{Alignment, Element, Length};
 
 use crate::backend::domain::adventure::Adventure;
 use crate::ui::pages::builder::Effect;
-use crate::ui::pages::builder::widgets::{caption, editor, field, pill, section_header, surface};
-use crate::ui::theme;
+use crate::ui::pages::builder::widgets::{
+    caption, editor, field, hinted, pill, section_header, surface,
+};
+use crate::ui::{common, theme};
+
+const LORE_PARAGRAPHS: usize = 2;
+const LORE_HINT: &str = "Two paragraphs at most: what the world is, and what is about to \
+                         go wrong. The narrator reads this every beat, so a long lore eats \
+                         the room the story needs.";
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -127,8 +134,12 @@ impl State {
             ]
             .spacing(24.0),
             column![
-                caption("LORE"),
-                editor(&self.lore, 220.0, Message::LoreEdited),
+                hinted(
+                    "LORE",
+                    LORE_HINT,
+                    editor(&self.lore, 220.0, Message::LoreEdited),
+                ),
+                lore_length(&self.lore),
             ]
             .spacing(8.0)
             .height(Length::FillPortion(2)),
@@ -162,5 +173,52 @@ impl State {
 
     fn is_dirty(&self, adventure: &Adventure) -> bool {
         self.changed || self.lore.text() != adventure.lore.text
+    }
+}
+
+fn lore_length(content: &text_editor::Content) -> Element<'_, Message> {
+    let written = paragraphs(&content.text());
+
+    if written <= LORE_PARAGRAPHS {
+        return Space::new().into();
+    }
+
+    text(format!(
+        "{written} paragraphs. Trim it to max of {LORE_PARAGRAPHS} if possible, since every message beat this will be read."
+    ))
+    .size(11.0)
+    .color(theme::AMBER)
+    .font(common::italic())
+    .width(Length::Fill)
+    .into()
+}
+
+fn paragraphs(body: &str) -> usize {
+    body.lines()
+        .map(str::trim)
+        .fold((0, false), |(count, inside), line| match line.is_empty() {
+            true => (count, false),
+            false => (count + usize::from(!inside), true),
+        })
+        .0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::paragraphs;
+
+    #[test]
+    fn paragraphs_count_blocks_of_text_not_lines() {
+        // given a lore written as two paragraphs, with slack lines between them
+        let body =
+            "\nThe harbour drowned in one night.\n\n\n   \nThose who came back cannot leave.\n";
+
+        // when
+        let count = paragraphs(body);
+
+        // then only the blocks of text count
+        assert_eq!(count, 2);
+        assert_eq!(paragraphs(""), 0);
+        assert_eq!(paragraphs("one line"), 1);
     }
 }

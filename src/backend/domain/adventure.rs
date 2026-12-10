@@ -214,6 +214,14 @@ impl Adventure {
             .map(|c| c.name.as_str())
     }
 
+    pub fn spoken_by_player(&self, message: &Message) -> bool {
+        let Some(player) = self.characters.iter().find(|c| c.is_player) else {
+            return false;
+        };
+
+        message.character_id == Some(player.id)
+    }
+
     pub fn speaker_name(&self, message: &Message) -> &str {
         if message.narrator_id.is_some() {
             return Message::NARRATOR_SPEAKER_NAME;

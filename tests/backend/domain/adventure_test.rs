@@ -374,6 +374,41 @@ fn player_name_returns_the_is_player_characters_name() {
 }
 
 #[test]
+fn spoken_by_player_tells_the_players_own_lines_from_every_other() {
+    // Given a cast of one companion beside the player
+    let (mut adventure, mira) = adventure_with_character("Mira");
+    let player = Character::new(
+        Uuid::new_v4(),
+        "You".to_string(),
+        "female".to_string(),
+        adventure.id,
+        "the player",
+        "",
+        CharacterStatus::Present,
+        true,
+    );
+    adventure.add_character(player.clone());
+
+    // When each voice is read back
+    let mine = adventure
+        .message_from_reply("You", "I take the lantern.")
+        .expect("reply has a body");
+    let theirs = adventure
+        .message_from_reply("Mira", "Not that one.")
+        .expect("reply has a body");
+    let world = adventure
+        .message_from_reply("NARRATOR", "The steps give way.")
+        .expect("reply has a body");
+
+    // Then only the player's own line is theirs
+    assert!(adventure.spoken_by_player(&mine));
+    assert!(!adventure.spoken_by_player(&theirs));
+    assert!(!adventure.spoken_by_player(&world));
+    assert_eq!(mine.character_id, Some(player.id));
+    assert_eq!(theirs.character_id, Some(mira.id));
+}
+
+#[test]
 fn message_from_reply_strips_a_trailing_target_qualifier() {
     let (adventure, mira) = adventure_with_character("Mira");
 

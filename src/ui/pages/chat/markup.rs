@@ -22,6 +22,7 @@ pub struct Look {
     speech: Color,
     action: Color,
     thought: Color,
+    speech_font: Font,
     base_font: Font,
 }
 
@@ -32,6 +33,7 @@ impl Look {
             speech: theme::TEXT_LIGHT,
             action: theme::TEXT_MUTED,
             thought: theme::TEXT_DIM,
+            speech_font: common::semibold(),
             base_font: Font::DEFAULT,
         }
     }
@@ -42,6 +44,7 @@ impl Look {
             speech: theme::TEXT_MUTED,
             action: theme::TEXT_DIM,
             thought: theme::TEXT_DIM,
+            speech_font: common::italic(),
             base_font: common::italic(),
         }
     }
@@ -52,6 +55,7 @@ impl Look {
             speech: theme::TEXT_MUTED,
             action: theme::TEXT_DIM,
             thought: theme::TEXT_DIM,
+            speech_font: common::semibold(),
             base_font: Font::DEFAULT,
         }
     }
@@ -132,7 +136,9 @@ pub fn rich<'a, Message: 'static>(body: &'a str, look: &Look) -> Element<'a, Mes
     let spans = pieces(body)
         .into_iter()
         .map(|piece| match piece.voice {
-            Voice::Speech => Span::new(piece.text).color(look.speech),
+            Voice::Speech => Span::new(piece.text)
+                .color(look.speech)
+                .font(look.speech_font),
             Voice::Action => Span::new(piece.text)
                 .color(look.action)
                 .font(common::italic()),

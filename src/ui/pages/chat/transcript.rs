@@ -52,17 +52,32 @@ pub fn transcript(chat_state: &OngoingAdventure, show_act: bool) -> Element<'_, 
 }
 
 fn retry_prompt(chat_state: &OngoingAdventure) -> Element<'_, Message> {
-    if chat_state.reply_error.is_none() || chat_state.awaiting_reply {
+    if chat_state.awaiting_reply {
         return Space::new().into();
     }
 
+    let unanswered = chat_state
+        .messages
+        .last()
+        .is_some_and(|last| chat_state.adventure.spoken_by_player(last));
+    let failed = chat_state.reply_error.is_some();
+
+    if !failed && !unanswered {
+        return Space::new().into();
+    }
+
+    let (words, action) = match failed {
+        true => ("The reply did not arrive.", "Ask again"),
+        false => ("Your last line is still unanswered.", "Ask for a reply"),
+    };
+
     row![
-        text("The reply did not arrive.")
+        text(words)
             .size(11.5)
             .color(theme::TEXT_DIM)
             .font(common::italic()),
         Space::new().width(Length::Fill),
-        button(text("Ask again").size(11.5).font(common::semibold()))
+        button(text(action).size(11.5).font(common::semibold()))
             .padding([6.0, 12.0])
             .style(theme::back_button)
             .on_press(Message::RequestNewMessage),
@@ -120,12 +135,7 @@ fn narrator(message: &MessageLine) -> Element<'_, Message> {
 fn speech<'a>(chat_state: &'a OngoingAdventure, message: &'a MessageLine) -> Element<'a, Message> {
     let speaker_name = chat_state.adventure.speaker_name(message);
     let hue = common::name_hue(speaker_name);
-    let is_player = chat_state
-        .adventure
-        .characters
-        .iter()
-        .find(|cast| cast.is_player)
-        .is_some_and(|player| message.character_id == Some(player.id));
+    let is_player = chat_state.adventure.spoken_by_player(message);
 
     let mut heading = row![
         text(speaker_name)
