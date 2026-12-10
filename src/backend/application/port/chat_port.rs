@@ -3,34 +3,34 @@ use std::future::Future;
 use thiserror::Error;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Speaker {
+pub enum Role {
     System,
-    Player,
-    Cast,
+    User,
+    Assistant,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PromptTurn {
-    pub speaker: Speaker,
+    pub role: Role,
     pub text: String,
 }
 
 impl PromptTurn {
     pub fn system(text: impl Into<String>) -> Self {
-        Self::new(Speaker::System, text)
+        Self::new(Role::System, text)
     }
 
     pub fn player(text: impl Into<String>) -> Self {
-        Self::new(Speaker::Player, text)
+        Self::new(Role::User, text)
     }
 
     pub fn cast(text: impl Into<String>) -> Self {
-        Self::new(Speaker::Cast, text)
+        Self::new(Role::Assistant, text)
     }
 
-    fn new(speaker: Speaker, text: impl Into<String>) -> Self {
+    fn new(speaker: Role, text: impl Into<String>) -> Self {
         Self {
-            speaker,
+            role: speaker,
             text: text.into(),
         }
     }
@@ -62,8 +62,7 @@ pub trait ChatPort: Send + Sync {
         repliers: &[&str],
     ) -> impl Future<Output = Result<ChatReply, ChatResponseError>> + Send;
 
-    /// One NPC-to-NPC follow-up beat, spoken by the one cast member the caller
-    /// picked; `act_closure` is always `None` since a follow-up never judges closure.
+    /// One NPC-to-NPC follow-up beat
     fn follow_up_respond(
         &self,
         context: &[PromptTurn],

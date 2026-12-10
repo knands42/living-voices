@@ -254,6 +254,52 @@ impl AdventureManager {
         Ok(acts)
     }
 
+    pub async fn upsert_facts(
+        &self,
+        adventure_id: Uuid,
+        facts: &[Fact],
+    ) -> Result<(), AdventureManagerError> {
+        let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
+        upsert_facts(&mut conn, adventure_id, facts).await?;
+
+        match self.state.write() {
+            Ok(mut guard) => {
+                if guard
+                    .current_adventure
+                    .as_ref()
+                    .is_some_and(|adventure| adventure.id == adventure_id)
+                {
+                    guard.current_facts = facts.to_vec();
+                }
+            }
+            Err(err) => log::warn!("could not update in-memory facts for {adventure_id}: {err}"),
+        }
+
+        Ok(())
+    }
+
+    pub async fn save_opening(
+        &self,
+        adventure_id: Uuid,
+        messages: &[Message],
+    ) -> Result<(), AdventureManagerError> {
+        let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
+
+        let adventure = get_adventure(&mut conn, adventure_id).await?;
+        if adventure.status != AdventureStatus::Draft {
+            return Err(AdventureManagerError::NotDraft(
+                adventure.status.to_string(),
+            ));
+        }
+
+        let mut transaction = conn.begin().await.map_err(PersistenceError::from)?;
+        delete_messages(&mut transaction, adventure_id).await?;
+        insert_messages(&mut transaction, messages).await?;
+        transaction.commit().await.map_err(PersistenceError::from)?;
+
+        Ok(())
+    }
+
     async fn validate_adventure_before_start(
         &self,
         adventure_id: Uuid,
@@ -345,52 +391,6 @@ impl AdventureManager {
     pub async fn get_facts(&self, adventure_id: Uuid) -> Result<Vec<Fact>, AdventureManagerError> {
         let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
         Ok(get_facts(&mut conn, adventure_id).await?)
-    }
-
-    pub async fn upsert_facts(
-        &self,
-        adventure_id: Uuid,
-        facts: &[Fact],
-    ) -> Result<(), AdventureManagerError> {
-        let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-        upsert_facts(&mut conn, adventure_id, facts).await?;
-
-        match self.state.write() {
-            Ok(mut guard) => {
-                if guard
-                    .current_adventure
-                    .as_ref()
-                    .is_some_and(|adventure| adventure.id == adventure_id)
-                {
-                    guard.current_facts = facts.to_vec();
-                }
-            }
-            Err(err) => log::warn!("could not update in-memory facts for {adventure_id}: {err}"),
-        }
-
-        Ok(())
-    }
-
-    pub async fn save_opening(
-        &self,
-        adventure_id: Uuid,
-        messages: &[Message],
-    ) -> Result<(), AdventureManagerError> {
-        let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-
-        let adventure = get_adventure(&mut conn, adventure_id).await?;
-        if adventure.status != AdventureStatus::Draft {
-            return Err(AdventureManagerError::NotDraft(
-                adventure.status.to_string(),
-            ));
-        }
-
-        let mut transaction = conn.begin().await.map_err(PersistenceError::from)?;
-        delete_messages(&mut transaction, adventure_id).await?;
-        insert_messages(&mut transaction, messages).await?;
-        transaction.commit().await.map_err(PersistenceError::from)?;
-
-        Ok(())
     }
 
     pub fn current_adventure(&self) -> Option<Adventure> {

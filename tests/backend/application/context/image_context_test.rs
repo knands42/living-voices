@@ -2,7 +2,7 @@ use uuid::Uuid;
 
 use crate::backend::application::helper::{setup_db, start_adventure_with_default_cast};
 use living_voices::backend::application::context::ContextBuilder;
-use living_voices::backend::application::port::chat_port::PromptTurn;
+use living_voices::backend::application::port::chat_port::{PromptTurn, Role};
 use living_voices::backend::application::state::SharedState;
 use living_voices::backend::domain::character::{Character, CharacterStatus, ImageFraming};
 use living_voices::backend::domain::lora::Lora;
@@ -79,6 +79,7 @@ async fn outfit_prompt_carries_the_scene_messages() {
     assert!(turns[0].text.contains("## CHARACTER CURRENT OUTFIT"));
     assert!(prompt.contains("### Character Genre. female"));
     assert!(prompt.contains("*throws the soaked coat onto the fire*"));
+    assert!(turns.iter().all(|turn| turn.role != Role::Assistant));
 }
 
 #[test]

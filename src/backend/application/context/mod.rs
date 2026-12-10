@@ -181,10 +181,17 @@ impl ContextBuilder {
         message: &Message,
         history_for: HistoryFor,
     ) -> PromptTurn {
-        if Self::is_player_message(adventure, message) {
-            PromptTurn::player(Self::render_player_turn(adventure, message, history_for))
+        let is_player = Self::is_player_message(adventure, message);
+        let text = if is_player {
+            Self::render_player_turn(adventure, message, history_for)
         } else {
-            PromptTurn::cast(Self::render_cast_turn(adventure, message, history_for))
+            Self::render_cast_turn(adventure, message, history_for)
+        };
+
+        match (history_for, is_player) {
+            (HistoryFor::ImagePrompt, _) => PromptTurn::system(text),
+            (_, true) => PromptTurn::player(text),
+            (_, false) => PromptTurn::cast(text),
         }
     }
 

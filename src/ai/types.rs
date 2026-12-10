@@ -1,4 +1,4 @@
-use crate::backend::application::port::chat_port::{PromptTurn, Speaker};
+use crate::backend::application::port::chat_port::{PromptTurn, Role as RolePort};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,10 +38,10 @@ impl ChatMessage {
 
 impl From<PromptTurn> for ChatMessage {
     fn from(value: PromptTurn) -> Self {
-        match value.speaker {
-            Speaker::System => ChatMessage::system(value.text.as_str()),
-            Speaker::Player => ChatMessage::user(value.text.as_str()),
-            Speaker::Cast => ChatMessage::assistant(value.text.as_str()),
+        match value.role {
+            RolePort::System => ChatMessage::system(value.text.as_str()),
+            RolePort::User => ChatMessage::user(value.text.as_str()),
+            RolePort::Assistant => ChatMessage::assistant(value.text.as_str()),
         }
     }
 }

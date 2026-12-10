@@ -9,11 +9,13 @@ use living_voices::ai::{ActClose, ChatHandler, MemoryHandler, NarratorHandler};
 use living_voices::backend::application::director::Director;
 use living_voices::backend::application::managers::message::message_manager::MessageManager;
 use living_voices::backend::application::memory_manager::MemoryManager;
+use living_voices::backend::application::port::chat_port::ChatPort;
 use living_voices::backend::application::state::SharedState;
 use living_voices::backend::domain::adventure::Adventure;
 use living_voices::backend::domain::character::Character;
 use living_voices::backend::domain::message::Message;
 use living_voices::backend::persistence::act_persistence::get_active_act;
+use living_voices::backend::persistence::fact_persistence::get_facts;
 use living_voices::config::{
     Config, DirectorSettings, MemorySettings, MessageThresholdRange, TextModel,
 };
@@ -97,8 +99,13 @@ async fn full_pipeline_sends_a_turn_and_triggers_background_distillation() {
     let adventure_manager = start_adventure_with_default_cast(&pool, &state).await;
     let memory_settings = memory_low_distiller_trigger();
     let memory_manager = setup_memory_manager(state.clone(), &pool, memory_settings.clone());
-    let manager =
-        setup_message_manager(&state, &pool, &director_pick_autonomous(), &memory_manager);
+    let manager = setup_message_manager(
+        &state,
+        &pool,
+        chat_handler(),
+        &director_pick_autonomous(),
+        &memory_manager,
+    );
 
     let adventure = adventure_manager.current_adventure().unwrap();
     let threshold = memory_settings.compress_after_threshold as usize;
@@ -134,7 +141,7 @@ async fn full_pipeline_sends_a_turn_and_triggers_background_distillation() {
 
     // and: it writes at least one fact
     assert!(
-        fact_count(&pool, act_id).await >= 1,
+        fact_count(&pool, adventure.id).await >= 1,
         "distillation should write at least one fact"
     );
 }
@@ -150,7 +157,13 @@ async fn send_message_routes_to_the_narrator() {
     let adventure_manager = start_adventure_with_default_cast(&pool, &state).await;
     let memory_settings = memory_high_distiller_trigger();
     let memory_manager = setup_memory_manager(state.clone(), &pool, memory_settings.clone());
-    let manager = setup_message_manager(&state, &pool, &director_pick_narrator(), &memory_manager);
+    let manager = setup_message_manager(
+        &state,
+        &pool,
+        chat_handler(),
+        &director_pick_narrator(),
+        &memory_manager,
+    );
     let adventure = adventure_manager.current_adventure().unwrap();
 
     seed_conversation(&pool, &adventure, CONVERSATION, 3).await;
@@ -173,7 +186,6 @@ async fn send_message_routes_to_the_narrator() {
 // ---------------------------------------------------------------- 3. a random character is picked
 
 #[tokio::test]
-#[ignore = "requires a running Ollama server"]
 async fn send_message_routes_to_a_random_cast_member() {
     // given: two present characters and a director that defers the voice to the model
     let (pool, _db) = setup_db().await;
@@ -182,8 +194,13 @@ async fn send_message_routes_to_a_random_cast_member() {
     let adventure = adventure_manager.current_adventure().unwrap();
     let memory_settings = memory_high_distiller_trigger();
     let memory_manager = setup_memory_manager(state.clone(), &pool, memory_settings);
-    let manager =
-        setup_message_manager(&state, &pool, &director_pick_autonomous(), &memory_manager);
+    let manager = setup_message_manager(
+        &state,
+        &pool,
+        StubChat::default(),
+        &director_pick_autonomous(),
+        &memory_manager,
+    );
 
     seed_conversation(&pool, &adventure, CONVERSATION, 3).await;
 
@@ -194,15 +211,11 @@ async fn send_message_routes_to_a_random_cast_member() {
         .expect("send succeeds");
 
     // then: a present cast member answers, not the narrator
-    assert!(
-        reply.narrator_id.is_none(),
-        "a character, not the narrator, should answer"
-    );
     let present = ["Mira", "Kael"];
     let speaker_name = adventure.speaker_name(&reply);
     assert!(
-        present.contains(&speaker_name),
-        "reply speaker `{speaker_name}` should be one of the present cast"
+        reply.narrator_id.is_none() && present.contains(&speaker_name),
+        "the reply should come from the cast, not the narrator: got `{speaker_name}`"
     );
 }
 
@@ -218,7 +231,13 @@ async fn send_message_routes_to_a_specific_targeted_character() {
     let adventure = adventure_manager.current_adventure().unwrap();
     let memory_settings = memory_high_distiller_trigger();
     let memory_manager = setup_memory_manager(state.clone(), &pool, memory_settings);
-    let manager = setup_message_manager(&state, &pool, &director_pick_character(), &memory_manager);
+    let manager = setup_message_manager(
+        &state,
+        &pool,
+        chat_handler(),
+        &director_pick_character(),
+        &memory_manager,
+    );
 
     seed_conversation(&pool, &adventure, CONVERSATION, 3).await;
 
@@ -243,7 +262,13 @@ async fn request_new_message_answers_the_pending_line_without_storing_another() 
     let adventure_manager = start_adventure_with_default_cast(&pool, &state).await;
     let memory_settings = memory_high_distiller_trigger();
     let memory_manager = setup_memory_manager(state.clone(), &pool, memory_settings);
-    let manager = setup_message_manager(&state, &pool, &director_pick_character(), &memory_manager);
+    let manager = setup_message_manager(
+        &state,
+        &pool,
+        chat_handler(),
+        &director_pick_character(),
+        &memory_manager,
+    );
     let adventure = adventure_manager.current_adventure().unwrap();
 
     seed_conversation(&pool, &adventure, CONVERSATION, 4).await;
@@ -368,16 +393,17 @@ fn setup_memory_manager(
     MemoryManager::new(state, pool.clone(), distiller, closer, memory_settings)
 }
 
-fn setup_message_manager(
+fn setup_message_manager<CHAT: ChatPort>(
     state: &SharedState,
     pool: &SqlitePool,
+    chat_handler: CHAT,
     director: &Director,
     memory_manager: &MemoryManager<MemoryHandler, ActClose>,
-) -> MessageManager<ChatHandler, NarratorHandler, MemoryHandler, ActClose> {
+) -> MessageManager<CHAT, NarratorHandler, MemoryHandler, ActClose> {
     MessageManager::new(
         state.clone(),
         pool.clone(),
-        chat_handler(),
+        chat_handler,
         narrator_handler(),
         director.clone(),
         memory_manager.clone(),
@@ -446,13 +472,12 @@ async fn act_to_seq(pool: &SqlitePool, act_id: Uuid) -> i64 {
         .expect("read to_seq")
 }
 
-async fn fact_count(pool: &SqlitePool, act_id: Uuid) -> u16 {
+async fn fact_count(pool: &SqlitePool, adventure_id: Uuid) -> usize {
     let mut conn = pool.acquire().await.expect("acquire");
-    query_scalar("SELECT COUNT(*) FROM fact WHERE act_id = ?1")
-        .bind(act_id.to_string())
-        .fetch_one(&mut *conn)
+    get_facts(&mut *conn, adventure_id)
         .await
-        .expect("fact count")
+        .expect("get facts")
+        .len()
 }
 
 async fn message_count(pool: &SqlitePool, adventure_id: Uuid) -> u16 {

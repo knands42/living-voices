@@ -3,7 +3,7 @@ use sqlx::{SqliteConnection, sqlite::SqlitePool};
 use crate::backend::application::helper::{setup_db, start_adventure_with_default_cast};
 use living_voices::backend::application::context::{ContextBuilder, ContextData};
 use living_voices::backend::application::director::Director;
-use living_voices::backend::application::port::chat_port::Speaker;
+use living_voices::backend::application::port::chat_port::Role;
 use living_voices::backend::application::state::SharedState;
 use living_voices::backend::domain::adventure::Adventure;
 use living_voices::backend::domain::character::{Character, CharacterStatus};
@@ -34,7 +34,7 @@ async fn autonomous_prompt_opens_with_system_turns_and_the_full_cast() {
     );
 
     // First turn is the system head, listing the whole cast under one heading each.
-    assert_eq!(turns[0].speaker, Speaker::System);
+    assert_eq!(turns[0].role, Role::System);
     assert!(turns[0].text.contains("## CHARACTERS CAST"));
     assert!(turns[0].text.contains("### Mira"), "{}", turns[0].text);
     assert!(turns[0].text.contains("### Kael"), "{}", turns[0].text);
@@ -134,7 +134,7 @@ async fn previous_messages_classify_player_and_cast_turns() {
 
     let player_turn = turns
         .iter()
-        .find(|t| t.speaker == Speaker::Player)
+        .find(|t| t.role == Role::User)
         .expect("a player turn");
     assert_eq!(
         player_turn.text,
@@ -143,7 +143,7 @@ async fn previous_messages_classify_player_and_cast_turns() {
 
     let cast_turn = turns
         .iter()
-        .find(|t| t.speaker == Speaker::Cast)
+        .find(|t| t.role == Role::Assistant)
         .expect("a cast turn");
     assert_eq!(
         cast_turn.text,
@@ -180,11 +180,11 @@ async fn narrator_history_uses_the_json_reply_shape() {
 
     let player_turn = turns
         .iter()
-        .find(|t| t.speaker == Speaker::Player)
+        .find(|t| t.role == Role::User)
         .expect("a player turn");
     let cast_turn = turns
         .iter()
-        .find(|t| t.speaker == Speaker::Cast)
+        .find(|t| t.role == Role::Assistant)
         .expect("a cast turn");
 
     // then both history turns use the same JSON shape as the expected reply
@@ -223,7 +223,7 @@ async fn the_player_characters_line_is_a_player_turn() {
 
     let player_turn = turns
         .iter()
-        .find(|t| t.speaker == Speaker::Player)
+        .find(|t| t.role == Role::User)
         .expect("the player character's line must be a player turn");
     assert_eq!(
         player_turn.text,
@@ -386,7 +386,7 @@ async fn single_character_history_renders_cast_turns_as_the_envelope() {
     // no bare "Name:" prefix carried in the body
     let cast_turn = turns
         .iter()
-        .find(|t| t.speaker == Speaker::Cast)
+        .find(|t| t.role == Role::Assistant)
         .expect("a cast turn");
     assert_eq!(cast_turn.text, r#"{"replier":"Mira","reply":"It creaks."}"#);
     assert!(
@@ -666,7 +666,7 @@ async fn distill_prompt_leads_with_the_distill_instruction_and_the_turns() {
     let data = context_data(&mut conn, &adventure).await;
     let turns = ContextBuilder::build_distill_prompt(&adventure, &data, &messages);
 
-    assert_eq!(turns[0].speaker, Speaker::System);
+    assert_eq!(turns[0].role, Role::System);
     assert!(turns[0].text.contains("## DISTILL"));
     // The conversation turns are appended as player turns.
     let joined = turns

@@ -33,6 +33,7 @@ pub fn narrator_config(mut narrator: TextModel) -> ConfigHandle {
     narrator.enabled = true;
 
     let mut settings = Settings::default();
+    settings.models.cast = narrator.clone();
     settings.models.narrator = narrator;
 
     ConfigHandle::new(Config {
