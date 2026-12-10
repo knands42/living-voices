@@ -27,10 +27,17 @@ pub async fn wait_until_ready(
     ready_pool: Duration,
     ready_timeout: Duration,
     log_file_name: &str,
+    mut is_running: impl FnMut() -> bool,
 ) -> Result<(), String> {
     let deadline = tokio::time::Instant::now() + ready_timeout;
 
     while tokio::time::Instant::now() < deadline {
+        if !is_running() {
+            return Err(format!(
+                "exited before answering {url}, its last words are in {log_file_name}"
+            ));
+        }
+
         if let Ok(response) = reqwest::get(url).await
             && response.status().is_success()
         {
@@ -71,10 +78,34 @@ pub fn log_file(path: &Path) -> Result<Stdio, String> {
         .map_err(|err| format!("could not open {}: {err}", path.display()))
 }
 
+/// Reads the last `lines` lines of a file.
+pub fn tail(path: &Path, lines: usize) -> Option<String> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let mut kept: Vec<&str> = text.lines().rev().take(lines).collect();
+    kept.reverse();
+
+    (!kept.is_empty()).then(|| kept.join("\n"))
+}
+
 #[cfg(test)]
 mod test {
     use super::get_available_port;
     use std::net::TcpListener;
+
+    #[test]
+    fn tail_reads_only_the_last_words() {
+        // given a log whose reason sits at the bottom
+        let path = std::env::temp_dir().join(format!("lv-tail-{}.log", std::process::id()));
+        let lines: Vec<String> = (1..=30).map(|n| format!("line {n}")).collect();
+        std::fs::write(&path, lines.join("\n")).expect("write");
+
+        // when only the last three are wanted
+        let tail = super::tail(&path, 3).expect("readable");
+
+        // then they come back in order, and nothing above them
+        assert_eq!(tail, "line 28\nline 29\nline 30");
+        std::fs::remove_file(&path).ok();
+    }
 
     #[test]
     fn first_free_port_skips_a_taken_port() {

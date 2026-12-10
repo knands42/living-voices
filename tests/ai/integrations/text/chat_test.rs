@@ -6,7 +6,7 @@ const OLLAMA_URL: &str = "http://localhost:11434/v1";
 const CHAT_MODEL: &str = "llama3.1:8b";
 
 fn chat() -> ChatHandler {
-    ChatHandler::new(crate::support::chat_config(TextModel {
+    ChatHandler::new(crate::support::cast_config(TextModel {
         enabled: true,
         base_url: OLLAMA_URL.to_string(),
         model: CHAT_MODEL.to_string(),

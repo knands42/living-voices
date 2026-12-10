@@ -1,14 +1,7 @@
-use std::path::PathBuf;
-
-use living_voices::config::{Config, ConfigHandle, ImageModel, Settings, TextModel};
+use living_voices::config::{Config, ConfigHandle, ImageModel, Settings, TextModel, TextRole};
 
 fn blank_config() -> Config {
-    Config {
-        settings: Settings::default(),
-        config_dir: PathBuf::new(),
-        config_file: PathBuf::new(),
-        db_path: PathBuf::new(),
-    }
+    Config::default()
 }
 
 #[test]
@@ -16,7 +9,7 @@ fn text_endpoints_route_chat_and_memory_separately() {
     // given a config that still holds the fallback endpoints
     let config = blank_config();
     assert_eq!(
-        config.settings.models.chat.base_url,
+        config.settings.models.cast.base_url,
         "http://localhost:11434/v1"
     );
     assert_eq!(
@@ -30,7 +23,7 @@ fn text_endpoints_route_chat_and_memory_separately() {
     let settings = handle.settings();
 
     // then chat and memory keep their own OpenAI surface
-    assert_eq!(settings.models.chat.base_url, "http://127.0.0.1:11435/v1");
+    assert_eq!(settings.models.cast.base_url, "http://127.0.0.1:11435/v1");
     assert_eq!(settings.models.memory.base_url, "http://127.0.0.1:11436/v1");
     assert_eq!(settings.models.image.base_url, "http://localhost:8188");
 }
@@ -102,18 +95,18 @@ fn a_local_config_overrides_only_the_keys_it_sets() {
     let local = dir.join("config-local.toml");
     std::fs::write(
         &base,
-        "[models.chat]\nmodel = \"base-model\"\ntemperature = 0.5\n",
+        "[models.cast]\nmodel = \"base-model\"\ntemperature = 0.5\n",
     )
     .expect("write base");
-    std::fs::write(&local, "[models.chat]\ntemperature = 0.9\n").expect("write local");
+    std::fs::write(&local, "[models.cast]\ntemperature = 0.9\n").expect("write local");
 
     // when the local layer is applied on top
     let settings = Settings::load_with_override(&base, &local);
     std::fs::remove_dir_all(&dir).expect("clean up");
 
     // then the local key wins and every untouched base key survives
-    assert_eq!(settings.models.chat.temperature, 0.9);
-    assert_eq!(settings.models.chat.model, "base-model");
+    assert_eq!(settings.models.cast.temperature, 0.9);
+    assert_eq!(settings.models.cast.model, "base-model");
 }
 
 #[cfg(debug_assertions)]
@@ -126,18 +119,18 @@ fn an_invalid_local_config_leaves_the_base_config_untouched() {
     let local = dir.join("config-local.toml");
     std::fs::write(
         &base,
-        "[models.chat]\nmodel = \"base-model\"\ntemperature = 0.5\n",
+        "[models.cast]\nmodel = \"base-model\"\ntemperature = 0.5\n",
     )
     .expect("write base");
-    std::fs::write(&local, "[models.chat]\ntemperature = \"hot\"\n").expect("write local");
+    std::fs::write(&local, "[models.cast]\ntemperature = \"hot\"\n").expect("write local");
 
     // when the local layer is applied on top
     let settings = Settings::load_with_override(&base, &local);
     std::fs::remove_dir_all(&dir).expect("clean up");
 
     // then the broken layer is dropped and the base still holds
-    assert_eq!(settings.models.chat.temperature, 0.5);
-    assert_eq!(settings.models.chat.model, "base-model");
+    assert_eq!(settings.models.cast.temperature, 0.5);
+    assert_eq!(settings.models.cast.model, "base-model");
 }
 
 #[test]
@@ -147,7 +140,7 @@ fn a_published_endpoint_reaches_every_holder() {
     let chat_handler = handle.clone();
     let narrator_role = handle.clone();
     assert_eq!(
-        chat_handler.chat().base_url,
+        chat_handler.cast().base_url,
         "http://localhost:11434/v1",
         "a holder starts on the fallback endpoint"
     );
@@ -162,7 +155,7 @@ fn a_published_endpoint_reaches_every_holder() {
     handle.set_narrator_endpoint("http://127.0.0.1:11437/");
 
     // then every holder reads the new endpoint on its next call, not its next rebuild
-    assert_eq!(chat_handler.chat().base_url, "http://127.0.0.1:11435/v1");
+    assert_eq!(chat_handler.cast().base_url, "http://127.0.0.1:11435/v1");
     assert_eq!(chat_handler.memory().base_url, "http://127.0.0.1:11436/v1");
     assert_eq!(
         chat_handler.narrator().base_url,
@@ -182,7 +175,38 @@ fn a_published_endpoint_reaches_every_holder() {
     assert!(!split.runs_narrator_engine());
     assert_eq!(split.narrator().base_url, "http://127.0.0.1:11435/v1");
     assert_eq!(split.narrator().temperature, 0.7);
-    assert_eq!(split.chat().base_url, "http://127.0.0.1:11435/v1");
+    assert_eq!(split.cast().base_url, "http://127.0.0.1:11435/v1");
+}
+
+#[test]
+fn a_solo_adventure_answers_with_the_persona_voice() {
+    // given a cast model and a persona model sampled differently, on one engine
+    let mut config = blank_config();
+    config.settings.models.cast.model = "cast-weights".to_string();
+    config.settings.models.cast.temperature = 0.85;
+    config.settings.models.persona.model = "persona-weights".to_string();
+    config.settings.models.persona.temperature = 0.9;
+    let handle = ConfigHandle::new(config);
+    handle.set_chat_endpoint("http://127.0.0.1:11435/");
+
+    // then a populated adventure samples with the cast model
+    assert_eq!(handle.text_role(), TextRole::Cast);
+    assert_eq!(handle.text().model, "cast-weights");
+    assert_eq!(handle.text().temperature, 0.85);
+
+    // when a solo adventure opens, the same engine serves the persona voice
+    handle.set_text_role(TextRole::Persona);
+    assert_eq!(handle.text().model, "persona-weights");
+    assert_eq!(handle.text().temperature, 0.9);
+    assert_eq!(
+        handle.text().base_url,
+        "http://127.0.0.1:11435/v1",
+        "one engine, whichever role is on it"
+    );
+
+    // and a narrator without weights of its own follows the role that is on it
+    assert_eq!(handle.narrator().model, "persona-weights");
+    assert_eq!(handle.narrator().temperature, 0.7);
 }
 
 #[test]
@@ -203,7 +227,7 @@ fn a_spawned_endpoint_is_published_without_touching_the_file() {
 
     // then every holder sees them, and the file keeps the fallback: the port is
     // searched again on the next launch, so persisting it would point at a dead one
-    assert_eq!(holder.chat().base_url, "http://127.0.0.1:11437/v1");
+    assert_eq!(holder.cast().base_url, "http://127.0.0.1:11437/v1");
     assert_eq!(holder.memory().base_url, "http://127.0.0.1:11438/v1");
     assert_eq!(
         std::fs::read_to_string(&handle.config_file()).expect("read"),

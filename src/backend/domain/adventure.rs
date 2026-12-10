@@ -195,6 +195,18 @@ impl Adventure {
             .collect()
     }
 
+    pub fn solo_companion(&self) -> Option<&Character> {
+        let mut companions = self
+            .characters
+            .iter()
+            .filter(|character| !character.is_player && !character.is_placeholder());
+
+        match (companions.next(), companions.next()) {
+            (Some(companion), None) => Some(companion),
+            _ => None,
+        }
+    }
+
     pub fn player_name(&self) -> Option<&str> {
         self.characters
             .iter()

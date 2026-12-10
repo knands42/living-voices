@@ -72,7 +72,7 @@ fn replier_property(repliers: &[&str]) -> serde_json::Value {
 
 impl ChatHandler {
     fn config(&self) -> TextModel {
-        self.config.chat()
+        self.config.text()
     }
 
     pub fn new(config: ConfigHandle) -> Self {

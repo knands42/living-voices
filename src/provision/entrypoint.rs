@@ -172,7 +172,7 @@ async fn start_text_engine(config: &ConfigHandle, loras: &[Lora]) -> Result<Text
 /// The engine that follows the open adventure, so its adapter set can change with it.
 pub async fn start_chat_engine(loras: &[Lora]) -> Result<LlamaServer, String> {
     let chat_model = llama_models_dir().join(CHAT_MODEL_FILE);
-    let chat = LlamaServer::spawn(
+    let mut chat = LlamaServer::spawn(
         &chat_model,
         CHAT_MODEL_ALIAS,
         CHAT_PORT,
@@ -192,7 +192,7 @@ pub async fn start_narrator_engine(config: &ConfigHandle) -> Result<Option<Llama
     }
 
     let narrator_model = llama_models_dir().join(NARRATOR_MODEL_FILE);
-    let narrator = LlamaServer::spawn(
+    let mut narrator = LlamaServer::spawn(
         &narrator_model,
         NARRATOR_MODEL_ALIAS,
         NARRATOR_PORT,
@@ -209,7 +209,7 @@ pub async fn start_narrator_engine(config: &ConfigHandle) -> Result<Option<Llama
 /// The distiller is app-wide, so it is spawned once and outlives every adventure.
 pub async fn start_memory_engine() -> Result<LlamaServer, String> {
     let memory_model = llama_models_dir().join(MEMORY_MODEL_FILE);
-    let memory = LlamaServer::spawn(
+    let mut memory = LlamaServer::spawn(
         &memory_model,
         MEMORY_MODEL_ALIAS,
         MEMORY_PORT,
@@ -237,7 +237,7 @@ pub fn configure_memory_engine(config: &ConfigHandle, memory: &LlamaServer) {
 }
 
 async fn start_media_engine() -> Result<MediaEngine, String> {
-    let server = ComfyServer::spawn()?;
+    let mut server = ComfyServer::spawn()?;
     server.wait_until_ready().await?;
 
     log::info!("media engine answering on {}", server.base_url());

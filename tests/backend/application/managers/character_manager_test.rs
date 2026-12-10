@@ -338,7 +338,7 @@ async fn create_character_pose_prompt_uses_messages_and_persists_the_prompt() {
 // ---------------------------------------------------------------- fixtures
 
 fn chat() -> ChatHandler {
-    ChatHandler::new(crate::support::chat_config(TextModel {
+    ChatHandler::new(crate::support::cast_config(TextModel {
         enabled: true,
         base_url: OLLAMA_URL.to_string(),
         model: CHAT_MODEL.to_string(),
@@ -371,8 +371,8 @@ fn setup_character_manager(
     pool: SqlitePool,
     state: SharedState,
 ) -> CharacterManager<ChatHandler, StubImage> {
-    let text_model_config = Config::new().expect("load config").settings.models.chat;
-    let chat_handler = ChatHandler::new(crate::support::chat_config(text_model_config));
+    let text_model_config = Config::new().expect("load config").settings.models.cast;
+    let chat_handler = ChatHandler::new(crate::support::cast_config(text_model_config));
     CharacterManager::new(
         state,
         pool,

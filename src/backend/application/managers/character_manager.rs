@@ -242,13 +242,6 @@ impl<PROMPT: PromptPort, IMAGE: ImagePort> CharacterManager<PROMPT, IMAGE> {
         Some(Lora { name, scale, kind })
     }
 
-    fn adapter_dir(&self, kind: LoraKind) -> std::path::PathBuf {
-        match kind {
-            LoraKind::Image => self.config.settings().models.image.loras_dir(),
-            LoraKind::Text => self.config.settings().models.chat.loras_dir(),
-        }
-    }
-
     pub async fn create_character_body_prompt(
         &self,
         character: &Character,
@@ -460,6 +453,13 @@ impl<PROMPT: PromptPort, IMAGE: ImagePort> CharacterManager<PROMPT, IMAGE> {
         }
 
         Ok(())
+    }
+
+    fn adapter_dir(&self, kind: LoraKind) -> std::path::PathBuf {
+        match kind {
+            LoraKind::Image => self.config.settings().models.image.loras_dir(),
+            LoraKind::Text => self.config.settings().models.cast.loras_dir(),
+        }
     }
 }
 

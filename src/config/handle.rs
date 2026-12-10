@@ -2,7 +2,9 @@ use std::io::Error as IoError;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
-use super::{CONFIG_FILE, DB_FILE, ImageModel, Settings, TextModel, base_dir, load_settings};
+use super::{
+    CONFIG_FILE, DB_FILE, ImageModel, Settings, TextModel, TextRole, base_dir, load_settings,
+};
 use crate::provision::llama::layout::narrator_has_own_weights;
 
 #[derive(Debug, Clone)]
@@ -11,6 +13,19 @@ pub struct Config {
     pub config_dir: PathBuf,
     pub config_file: PathBuf,
     pub db_path: PathBuf,
+    pub text_role: TextRole,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            settings: Settings::default(),
+            config_dir: PathBuf::new(),
+            config_file: PathBuf::new(),
+            db_path: PathBuf::new(),
+            text_role: TextRole::default(),
+        }
+    }
 }
 
 impl Config {
@@ -38,11 +53,25 @@ impl Config {
             config_dir,
             config_file,
             db_path,
+            text_role: TextRole::default(),
         })
     }
 
     pub fn needs_setup(&self) -> bool {
         !self.settings.setup.prompted_gate
+    }
+
+    fn role_model(&self, role: TextRole) -> TextModel {
+        match role {
+            TextRole::Cast => self.settings.models.cast.clone(),
+            TextRole::Persona => self.settings.models.persona.clone(),
+        }
+    }
+
+    fn text(&self) -> TextModel {
+        let mut model = self.role_model(self.text_role);
+        model.base_url = self.settings.models.cast.base_url.clone();
+        model
     }
 
     fn narrator_answers_for_itself(&self) -> bool {
@@ -79,12 +108,7 @@ impl std::fmt::Debug for ConfigHandle {
 
 impl Default for ConfigHandle {
     fn default() -> Self {
-        Self::new(Config {
-            settings: Settings::default(),
-            config_dir: PathBuf::new(),
-            config_file: PathBuf::new(),
-            db_path: PathBuf::new(),
-        })
+        Self::new(Config::default())
     }
 }
 
@@ -101,8 +125,24 @@ impl ConfigHandle {
         self.read().settings.clone()
     }
 
-    pub fn chat(&self) -> TextModel {
-        self.read().settings.models.chat.clone()
+    pub fn cast(&self) -> TextModel {
+        self.read().settings.models.cast.clone()
+    }
+
+    pub fn persona(&self) -> TextModel {
+        self.read().settings.models.persona.clone()
+    }
+
+    pub fn text(&self) -> TextModel {
+        self.read().text()
+    }
+
+    pub fn text_role(&self) -> TextRole {
+        self.read().text_role
+    }
+
+    pub fn set_text_role(&self, role: TextRole) {
+        self.write().text_role = role;
     }
 
     pub fn narrator(&self) -> TextModel {
@@ -110,8 +150,9 @@ impl ConfigHandle {
         let mut narrator = config.settings.models.narrator.clone();
 
         if !config.narrator_answers_for_itself() {
-            narrator.base_url = config.settings.models.chat.base_url.clone();
-            narrator.model = config.settings.models.chat.model.clone();
+            let text = config.text();
+            narrator.base_url = text.base_url;
+            narrator.model = text.model;
         }
 
         narrator
@@ -152,12 +193,12 @@ impl ConfigHandle {
 
     pub fn set_text_endpoints(&self, chat_base_url: &str, memory_base_url: &str) {
         let mut config = self.write();
-        retarget_text_endpoint(&mut config.settings.models.chat, chat_base_url);
+        retarget_text_endpoint(&mut config.settings.models.cast, chat_base_url);
         retarget_text_endpoint(&mut config.settings.models.memory, memory_base_url);
     }
 
     pub fn set_chat_endpoint(&self, chat_base_url: &str) {
-        retarget_text_endpoint(&mut self.write().settings.models.chat, chat_base_url);
+        retarget_text_endpoint(&mut self.write().settings.models.cast, chat_base_url);
     }
 
     pub fn set_narrator_endpoint(&self, narrator_base_url: &str) {

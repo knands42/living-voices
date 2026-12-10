@@ -266,15 +266,15 @@ async fn request_new_message_answers_the_pending_line_without_storing_another() 
 // ---------------------------------------------------------------- handler wiring (real models)
 
 fn chat_model() -> TextModel {
-    Config::new().expect("load config").settings.models.chat
+    Config::new().expect("load config").settings.models.cast
 }
 
 fn chat_handler() -> ChatHandler {
-    ChatHandler::new(crate::support::chat_config(chat_model()))
+    ChatHandler::new(crate::support::cast_config(chat_model()))
 }
 
 fn narrator_handler() -> NarratorHandler {
-    NarratorHandler::new(crate::support::chat_config(chat_model()))
+    NarratorHandler::new(crate::support::cast_config(chat_model()))
 }
 
 fn memory_high_distiller_trigger() -> MemorySettings {

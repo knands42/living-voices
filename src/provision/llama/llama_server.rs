@@ -24,6 +24,7 @@ pub struct LlamaServer {
     child: Child,
     base_url: String,
     exposed_port: u16,
+    log_file: PathBuf,
 }
 
 impl LlamaServer {
@@ -88,23 +89,34 @@ impl LlamaServer {
             child,
             base_url: format!("http://127.0.0.1:{port}"),
             exposed_port: port,
+            log_file: log,
         })
     }
 
-    pub async fn wait_until_ready(&self) -> Result<(), String> {
-        util::wait_until_ready(
-            &format!("{}{}", self.base_url(), READY_PATH),
-            READY_POLL,
-            READY_TIMEOUT,
-            LLAMA_LOG,
-        )
-        .await
+    pub async fn wait_until_ready(&mut self) -> Result<(), String> {
+        let url = format!("{}{}", self.base_url(), READY_PATH);
+        let child = &mut self.child;
+
+        let outcome = util::wait_until_ready(&url, READY_POLL, READY_TIMEOUT, LLAMA_LOG, || {
+            matches!(child.try_wait(), Ok(None))
+        })
+        .await;
+
+        if let Err(err) = &outcome {
+            log::error!("{err}");
+            if let Some(words) = util::tail(&self.log_file, 12) {
+                log::error!("{} last words:\n{words}", self.log_file.display());
+            }
+        }
+
+        outcome
     }
 
     pub fn base_url(&self) -> &str {
         &self.base_url
     }
 
+    #[cfg(test)]
     fn is_running(&mut self) -> bool {
         matches!(self.child.try_wait(), Ok(None))
     }
@@ -459,6 +471,48 @@ mod test {
 
         // when
         server.stop();
+
+        std::fs::remove_dir_all(&base).ok();
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_server_that_dies_is_reported_without_waiting_out_the_timeout() {
+        // given a stand-in that exits instead of ever answering
+        let base = scratch("dies-early");
+        std::fs::create_dir_all(&base).expect("dirs");
+        let model = base.join("model.gguf");
+        std::fs::write(&model, b"GGUF").expect("write");
+        let binary = base.join("llama-server");
+        install_script(&binary, b"#!/bin/sh\nexit 1\n");
+        let port = util::get_available_port(CHAT_PORT, PORT_SEARCH_LIMIT).expect("free port");
+        let mut server = spawn_for_test(
+            &binary,
+            &model,
+            "test-model",
+            port,
+            &EngineProfile::chat(),
+            &[],
+        )
+        .expect("spawn");
+
+        // when readiness is awaited
+        let started = std::time::Instant::now();
+        let err = server
+            .wait_until_ready()
+            .await
+            .expect_err("a dead child never becomes ready");
+
+        // then the log is named, and the wait gave up long before the timeout
+        assert!(
+            err.contains(super::LLAMA_LOG),
+            "error should name the log: {err}"
+        );
+        assert!(
+            started.elapsed() < super::READY_TIMEOUT / 2,
+            "waited {:?} on a child that was already gone",
+            started.elapsed()
+        );
 
         std::fs::remove_dir_all(&base).ok();
     }

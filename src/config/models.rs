@@ -5,12 +5,13 @@ use super::base_dir;
 use crate::provision::comfy::layout::comfy_dir;
 use crate::provision::llama::layout::llama_dir;
 
-const DEFAULT_CHAT_MODEL_URL: &str = "http://localhost:11434/v1";
-const DEFAULT_CHAT_MEMORY_URL: &str = "http://localhost:11434/v1";
+const DEFAULT_TEXT_MODEL_URL: &str = "http://localhost:11434/v1";
+const DEFAULT_MEMORY_MODEL_URL: &str = "http://localhost:11434/v1";
 const DEFAULT_IMAGE_MODEL_URL: &str = "http://localhost:8188";
 const DEFAULT_IMAGE_OUTPUT_DIR: &str = "comfyui/output";
 
-const DEFAULT_CHAT_TEMPERATURE: f32 = 0.85;
+const DEFAULT_CAST_TEMPERATURE: f32 = 0.85;
+const DEFAULT_PERSONA_TEMPERATURE: f32 = 0.9;
 const DEFAULT_NARRATOR_TEMPERATURE: f32 = 0.7;
 const DEFAULT_MEMORY_TEMPERATURE: f32 = 0.1;
 const DEFAULT_REQUEST_TIMEOUT_SECS: u16 = 120;
@@ -27,7 +28,8 @@ pub enum SupportedModel {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(default)]
 pub struct Models {
-    pub chat: TextModel,
+    pub cast: TextModel,
+    pub persona: TextModel,
     pub narrator: TextModel,
     pub memory: TextModel,
     pub image: ImageModel,
@@ -36,12 +38,21 @@ pub struct Models {
 impl Default for Models {
     fn default() -> Self {
         Self {
-            chat: TextModel::chat_default(),
+            cast: TextModel::cast_default(),
+            persona: TextModel::persona_default(),
             narrator: TextModel::narrator_default(),
             memory: TextModel::memory_default(),
             image: ImageModel::default(),
         }
     }
+}
+
+/// Which voice the one chat engine is serving right now.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum TextRole {
+    #[default]
+    Cast,
+    Persona,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -58,9 +69,16 @@ pub struct TextModel {
 }
 
 impl TextModel {
-    pub fn chat_default() -> Self {
+    pub fn cast_default() -> Self {
         Self {
-            temperature: DEFAULT_CHAT_TEMPERATURE,
+            temperature: DEFAULT_CAST_TEMPERATURE,
+            ..Self::default()
+        }
+    }
+
+    pub fn persona_default() -> Self {
+        Self {
+            temperature: DEFAULT_PERSONA_TEMPERATURE,
             ..Self::default()
         }
     }
@@ -76,7 +94,7 @@ impl TextModel {
     pub fn memory_default() -> Self {
         Self {
             temperature: DEFAULT_MEMORY_TEMPERATURE,
-            base_url: DEFAULT_CHAT_MEMORY_URL.to_string(),
+            base_url: DEFAULT_MEMORY_MODEL_URL.to_string(),
             ..Self::default()
         }
     }
@@ -99,9 +117,9 @@ impl Default for TextModel {
     fn default() -> Self {
         Self {
             enabled: true,
-            base_url: DEFAULT_CHAT_MODEL_URL.to_string(),
+            base_url: DEFAULT_TEXT_MODEL_URL.to_string(),
             model: String::new(),
-            temperature: DEFAULT_CHAT_TEMPERATURE,
+            temperature: DEFAULT_CAST_TEMPERATURE,
             request_timeout_secs: DEFAULT_REQUEST_TIMEOUT_SECS,
             keep_alive: DEFAULT_KEEP_ALIVE.to_string(),
         }

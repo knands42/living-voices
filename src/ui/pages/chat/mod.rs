@@ -27,7 +27,7 @@ use crate::backend::application::port::memory_port::{ActCloserPort, MemoryDistil
 use crate::backend::domain::adventure::Adventure;
 use crate::backend::domain::memory::{Act, Fact, State as SceneState};
 use crate::backend::domain::message::Message as MessageLine;
-use crate::config::ConfigHandle;
+use crate::config::{ConfigHandle, TextRole};
 use crate::provision::llama::llama_server::LlamaServer;
 use crate::provision::{
     configure_chat_engine, configure_narrator_engine, start_chat_engine, start_narrator_engine,
@@ -490,17 +490,12 @@ impl<
 
                 match scene {
                     Some(scene) => {
-                        let companion = {
-                            let mut companions = scene
-                                .adventure
-                                .characters
-                                .iter()
-                                .filter(|character| !character.is_player);
-                            match (companions.next(), companions.next()) {
-                                (Some(companion), None) => Some(companion.id),
-                                _ => None,
-                            }
-                        };
+                        let companion = scene.adventure.solo_companion().map(|only| only.id);
+
+                        self.config.set_text_role(match companion {
+                            Some(_) => TextRole::Persona,
+                            None => TextRole::Cast,
+                        });
 
                         let task = match companion {
                             Some(character_id) => self

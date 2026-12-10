@@ -56,13 +56,13 @@ impl ComfyServer {
         })
     }
 
-    pub async fn wait_until_ready(&self) -> Result<(), String> {
-        util::wait_until_ready(
-            &format!("{}/system_stats", self.base_url()),
-            READY_POLL,
-            READY_TIMEOUT,
-            COMFY_LOG,
-        )
+    pub async fn wait_until_ready(&mut self) -> Result<(), String> {
+        let url = format!("{}/system_stats", self.base_url());
+        let child = &mut self.child;
+
+        util::wait_until_ready(&url, READY_POLL, READY_TIMEOUT, COMFY_LOG, || {
+            matches!(child.try_wait(), Ok(None))
+        })
         .await
     }
 

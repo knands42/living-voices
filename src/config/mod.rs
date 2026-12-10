@@ -13,7 +13,7 @@ mod setup;
 pub use director::{DirectorSettings, MessageThresholdRange};
 pub use handle::{Config, ConfigHandle};
 pub use memory::MemorySettings;
-pub use models::{ImageModel, Models, SupportedModel, TextModel};
+pub use models::{ImageModel, Models, SupportedModel, TextModel, TextRole};
 pub use settings::Settings;
 pub use setup::SetupSettings;
 

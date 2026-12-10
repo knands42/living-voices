@@ -191,6 +191,47 @@ fn active_characters_ignores_names_not_in_the_cast() {
 }
 
 #[test]
+fn solo_companion_counts_neither_the_player_nor_an_unfilled_draft() {
+    // Given an adventure whose only cast member sits beside the player
+    let (mut adventure, mira) = adventure_with_character("Mira");
+    adventure.add_character(Character::new(
+        Uuid::new_v4(),
+        "You".to_string(),
+        "female".to_string(),
+        adventure.id,
+        "A diver",
+        "",
+        CharacterStatus::Present,
+        true,
+    ));
+
+    // When the cast is read for a second voice
+    let companion = adventure.solo_companion();
+
+    // Then the player is not one, and the one companion is
+    assert_eq!(companion.map(|only| only.id), Some(mira.id));
+
+    // And a draft whose name was never typed in does not count
+    let mut draft = new_adventure();
+    draft.add_character(Character::draft(draft.id));
+    assert!(draft.solo_companion().is_none());
+
+    // And a second companion ends solo mode
+    let mut pair = adventure.clone();
+    pair.add_character(Character::new(
+        Uuid::new_v4(),
+        "Kael".to_string(),
+        "male".to_string(),
+        pair.id,
+        "A ferryman",
+        "",
+        CharacterStatus::Present,
+        false,
+    ));
+    assert!(pair.solo_companion().is_none());
+}
+
+#[test]
 fn message_from_reply_builds_a_character_say_when_replier_is_in_the_cast() {
     // Given an adventure whose cast includes "Mira"
     let (adventure, mira) = adventure_with_character("Mira");
