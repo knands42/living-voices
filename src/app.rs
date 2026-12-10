@@ -31,6 +31,7 @@ pub struct AppContext<
     pub character_manager: CharacterManager<P, I>,
     pub message_manager: MessageManager<C, N, M, A>,
     pub adventure_gallery: AdventureGallery,
+    pub engines: EnginesHandle,
 }
 
 pub type DefaultContext =
@@ -97,7 +98,8 @@ fn build_context(
 
     let director = Director::new(settings.director.clone());
 
-    let adventures = AdventureManager::new(state.clone(), pool.clone(), config.clone(), engines);
+    let adventures =
+        AdventureManager::new(state.clone(), pool.clone(), config.clone(), engines.clone());
     let gallery_root = image_model.output_dir;
     let characters = CharacterManager::new(
         state.clone(),
@@ -128,5 +130,6 @@ fn build_context(
         character_manager: characters,
         message_manager: messages,
         adventure_gallery: AdventureGallery::new(gallery_root),
+        engines,
     })
 }

@@ -3,8 +3,9 @@ mod question;
 mod view;
 mod working;
 
-use crate::config::{ConfigHandle, Settings};
-use crate::provision::{ComfyEvent, Gpu, MediaRecommendation, human_bytes, start_provisioning};
+use crate::backend::application::engines::{EnginesHandle, InstallEvent};
+use crate::config::ConfigHandle;
+use crate::provision::{Gpu, MediaRecommendation, human_bytes};
 use crate::ui::pages::setup::header::header;
 use crate::ui::pages::setup::question::question;
 use crate::ui::pages::setup::view::{specs, verdict};
@@ -125,6 +126,7 @@ pub(crate) enum Phase {
 }
 
 pub struct State {
+    engines: EnginesHandle,
     config: ConfigHandle,
     gpu: Gpu,
     handle: tokio::runtime::Handle,
@@ -140,6 +142,7 @@ pub struct State {
 
 impl State {
     pub fn boot(
+        engines: EnginesHandle,
         config: ConfigHandle,
         gpu: Gpu,
         handle: tokio::runtime::Handle,
@@ -159,6 +162,7 @@ impl State {
         };
 
         let mut state = Self {
+            engines,
             config,
             gpu,
             handle,
@@ -193,10 +197,11 @@ impl State {
                 self.notice = None;
             }
             Message::Confirmed => {
-                if let Err(err) = self
-                    .config
-                    .set_custom_config(self.narrator_engine, self.media_engine)
-                {
+                if let Err(err) = self.engines.save_setup_choice(
+                    &self.config,
+                    self.narrator_engine,
+                    self.media_engine,
+                ) {
                     log::warn!("could not write the answer into config.toml: {err}");
                 }
 
@@ -283,7 +288,11 @@ impl State {
         self.phase = Phase::Installing;
         self.stage = Stage::Text;
         self.progress = None;
-        bring_up(self.handle.clone(), self.config.settings())
+        bring_up(
+            self.engines.clone(),
+            self.config.clone(),
+            self.handle.clone(),
+        )
     }
 }
 
@@ -298,71 +307,82 @@ fn ticker_stream() -> impl iced::futures::Stream<Item = Message> {
     })
 }
 
-fn bring_up(handle: tokio::runtime::Handle, settings: Settings) -> Task<Message> {
+fn bring_up(
+    engines: EnginesHandle,
+    config: ConfigHandle,
+    handle: tokio::runtime::Handle,
+) -> Task<Message> {
     Task::run(
         iced::stream::channel(256, move |output: Sender<Message>| async move {
-            let mut text_output = output.clone();
-            let mut media_output = output.clone();
+            let mut progress_output = output.clone();
             let mut done_output = output;
 
             let mut last_text = 0;
-            let text_callback = move |file: String, written: u64, total: Option<u64>| {
-                if Some(written) != total
-                    && written.saturating_sub(last_text) < PROGRESS_EVERY_BYTES
-                {
-                    return;
-                }
-                last_text = written;
-                let _ = text_output.try_send(Message::Progress {
-                    stage: Stage::Text,
-                    progress: Progress::Model {
-                        file,
-                        written,
-                        total,
-                    },
-                });
-            };
-
             let mut last_media = 0;
-            let media_callback = move |event: ComfyEvent| {
-                let progress = match event {
-                    ComfyEvent::InstallingDeps => Progress::InstallingDeps,
-                    ComfyEvent::InstallingModel {
-                        file,
-                        written,
-                        total,
-                    } => {
-                        if Some(written) != total
-                            && written.saturating_sub(last_media) < PROGRESS_EVERY_BYTES
-                        {
-                            return;
-                        }
-                        last_media = written;
-                        Progress::Model {
+            let installed = on_tokio(handle, async move {
+                engines
+                    .install(&config, |event| match event {
+                        InstallEvent::TextModel {
                             file,
                             written,
                             total,
+                        } => {
+                            if Some(written) != total
+                                && written.saturating_sub(last_text) < PROGRESS_EVERY_BYTES
+                            {
+                                return;
+                            }
+                            last_text = written;
+                            let _ = progress_output.try_send(Message::Progress {
+                                stage: Stage::Text,
+                                progress: Progress::Model {
+                                    file,
+                                    written,
+                                    total,
+                                },
+                            });
                         }
-                    }
-                };
-                let _ = media_output.try_send(Message::Progress {
-                    stage: Stage::Media,
-                    progress,
-                });
-            };
-
-            let provision_settings = settings.clone();
-            let provisioned = on_tokio(handle.clone(), async move {
-                start_provisioning(&provision_settings, text_callback, media_callback).await
+                        InstallEvent::MediaDependencies => {
+                            let _ = progress_output.try_send(Message::Progress {
+                                stage: Stage::Media,
+                                progress: Progress::InstallingDeps,
+                            });
+                        }
+                        InstallEvent::MediaModel {
+                            file,
+                            written,
+                            total,
+                        } => {
+                            if Some(written) != total
+                                && written.saturating_sub(last_media) < PROGRESS_EVERY_BYTES
+                            {
+                                return;
+                            }
+                            last_media = written;
+                            let _ = progress_output.try_send(Message::Progress {
+                                stage: Stage::Media,
+                                progress: Progress::Model {
+                                    file,
+                                    written,
+                                    total,
+                                },
+                            });
+                        }
+                    })
+                    .await
+                    .map_err(|err| err.to_string())
             })
             .await
             .unwrap_or_else(|| Err("install task was cancelled".to_string()));
 
-            if let Err(err) = provisioned {
-                let _ = done_output.try_send(Message::Failed(err));
-                return;
+            match installed {
+                Ok(()) => {
+                    let _ = done_output.try_send(Message::Provisioned);
+                }
+                Err(err) => {
+                    let _ = done_output.try_send(Message::Failed(err));
+                }
             }
-            let _ = done_output.try_send(Message::Provisioned);
         }),
         |message| message,
     )

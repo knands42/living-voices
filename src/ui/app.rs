@@ -70,7 +70,8 @@ impl<
             ctx.character_manager.clone(),
             handle.clone(),
         );
-        let (setup, setup_task) = setup::State::boot(config.clone(), gpu, handle.clone());
+        let (setup, setup_task) =
+            setup::State::boot(ctx.engines.clone(), config.clone(), gpu, handle.clone());
 
         let page = if open_setup || setup.needs_answer() {
             Page::Setup

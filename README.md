@@ -179,10 +179,5 @@ runs on your machine only. Mobile might come later, but there are no plans.
 
 ## AI usage in this project
 
-No vibecoding: any bug this project has is my fault. AI is used deliberately for:
-
-- Getting unstuck on specific implementations (still learning Rust)
-- Troubleshooting the UI wiring and state management on both front-ends
-- Writing and improving tests
-- UI layouts (iced and ratatui are fun, but make me feel like a trainee again)
-- Boilerplate, especially the AI integrations
+I am a developer, and I'm using AI to help me, not to plan for me. 
+Any bug this project has is my fault. AI is used deliberately for:
