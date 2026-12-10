@@ -1,17 +1,16 @@
 use crate::ui::pages::main_hub::{Message, State};
-use crate::ui::{common, theme};
-use iced::widget::{button, column, container, row, text, text_input};
-use iced::{Alignment, Element, Length};
+use crate::ui::{assets, common, theme};
+use iced::widget::{button, column, container, image, row, text, text_input};
+use iced::{Alignment, ContentFit, Element, Length};
 
 const SIDE: f32 = 320.0;
 
 pub fn header(home_state: &State) -> Element<'_, Message> {
-    let mark = container(
-        text("LV")
-            .size(13.0)
-            .color(theme::alpha(theme::TEXT_LIGHT, 0.92))
-            .font(common::brand()),
-    );
+    let mark = image(assets::logo())
+        .width(Length::Fixed(40.0))
+        .height(Length::Fixed(40.0))
+        .content_fit(ContentFit::Contain)
+        .border_radius(9);
 
     let identity = row![
         mark,

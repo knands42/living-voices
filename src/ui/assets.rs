@@ -4,6 +4,15 @@ use std::sync::{Mutex, OnceLock};
 use iced::widget::image::Handle;
 
 static HANDLES: OnceLock<Mutex<HashMap<String, Handle>>> = OnceLock::new();
+static LOGO: OnceLock<Handle> = OnceLock::new();
+
+/// The release mark, embedded so a shipped build needs no asset directory.
+pub fn logo() -> Handle {
+    LOGO.get_or_init(|| {
+        Handle::from_bytes(include_bytes!("../../assets/living-voices.png").to_vec())
+    })
+    .clone()
+}
 
 /// The handle for an asset. Cheap to call: it clones an id, not the pixels.
 pub fn asset_handle(file_path: &str) -> Handle {

@@ -221,7 +221,7 @@ fn cast_card(member: &PreviewCast) -> Element<'_, Message> {
 fn footer(adventure: &Adventure) -> Element<'_, Message> {
     let action = match adventure.status {
         AdventureStatus::Draft => "Continue building",
-        _ => "Enter the story",
+        _ => "Enter the adventure",
     };
 
     let tone = if adventure.tone.trim().is_empty() {
