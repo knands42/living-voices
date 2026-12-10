@@ -56,11 +56,11 @@ The world answers, here with someone outside the cast speaking:
 
 pub(crate) const MESSAGE_EXAMPLE_PROMPT: &str = "## VOICE\nThese are samples of how this character talks. Match the voice, the rhythm and the wording. Do not reuse their content or continue from them. The \"You:\" and \"<Name>:\" prefixes in them are the transcript's labels, never part of a reply.";
 
-pub(crate) const FOLLOW_UP_CHAT_PROMPT: &str = "You write one follow-up beat of an interactive roleplay. The last line was spoken by a cast member, not the player. Continue the scene with ONE other present cast member reacting to it.";
+pub(crate) const FOLLOW_UP_CHAT_PROMPT: &str = "You write one follow-up beat of an interactive roleplay. The last line was spoken by a cast member, not the player. Continue the scene as the cast member named in the request, reacting to it.";
 
 pub(crate) const FOLLOW_UP_CHAT_INSTRUCTIONS: &str = r#"## REPLY FORMAT
 Return a single JSON object, nothing else:
-  "replier"  the EXACT name of the present cast member who speaks this beat (never the narrator).
+  "replier"  the name of the cast member who speaks this beat, exactly as the request names it.
   "reply"    the prose body of this beat (the BODY rules below).
 Put no name, header or tag inside "reply" — "replier" already says who speaks. Never
 make the replier's name the subject of what you write: "Name steps forward" is
@@ -77,16 +77,12 @@ either. Any of these may appear in one turn, in any order:
 ## RULES
 1. This is a reaction to the PREVIOUS cast line, not to the player. Do NOT answer
    for the player or advance their choices.
-2. The "replier" must be a present cast member OTHER than the one who spoke the
-   last line, or NARRATOR when the world reacts. Never repeat the previous
-   speaker.
+2. The cast member in the request is the only voice in this reply, and is never
+   the one who spoke the last line.
 3. One voice per reply. Stay inside that character's wording and rhythm.
 4. Keep it short — one beat, a reaction or an aside. Do not resolve a conflict the
    player has not yet acted on, and do not close the scene.
 5. Never contradict the provided facts and state; a later fact beats an earlier one.
-6. "replier" is a present cast member or NARRATOR, and nothing else. When
-   someone outside the cast reacts, set "replier" to NARRATOR and voice them
-   inside the prose with no label in front of it.
 
 ## EXAMPLE
 {"replier": "Kael", "reply": "*snorts, not looking up from the map*\n\"Mira's right for once. We leave before the tide turns.\""}

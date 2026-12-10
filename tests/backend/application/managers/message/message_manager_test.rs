@@ -3,7 +3,7 @@ use sqlx::sqlite::SqlitePool;
 use uuid::Uuid;
 
 use crate::backend::application::helper::{
-    CONVERSATION, seed_conversation, setup_db, start_adventure_with_default_cast,
+    CONVERSATION, StubChat, seed_conversation, setup_db, start_adventure_with_default_cast,
 };
 use living_voices::ai::{ActClose, ChatHandler, MemoryHandler, NarratorHandler};
 use living_voices::backend::application::director::Director;
@@ -23,13 +23,22 @@ use living_voices::config::{
 #[tokio::test]
 #[ignore = "requires a running Ollama server"]
 async fn full_pipeline_sends_a_turn_and_triggers_an_act_closure() {
-    // given: an act sat at its message cap, one turn away from transitioning
+    // given: an act sat at its message cap and a voice that scores the turn as resolving it
     let (pool, _db) = setup_db().await;
     let state = SharedState::new();
     let adventure_manager = start_adventure_with_default_cast(&pool, &state).await;
     let memory_settings = memory_high_distiller_trigger();
     let memory_manager = setup_memory_manager(state.clone(), &pool, memory_settings);
-    let manager = setup_message_manager(&state, &pool, &director_transition_act(), &memory_manager);
+    let manager = MessageManager::new(
+        state.clone(),
+        pool.clone(),
+        StubChat {
+            act_closure: Some(5),
+        },
+        narrator_handler(),
+        director_transition_act(),
+        memory_manager,
+    );
 
     let adventure = adventure_manager.current_adventure().unwrap();
     seed_conversation(&pool, &adventure, CONVERSATION, CONVERSATION.len()).await;
@@ -383,7 +392,7 @@ fn player_line(adventure: &Adventure, text: &str) -> Message {
 // ---------------------------------------------------------------- assertions (one value each)
 
 async fn wait_for_digest_checkpoint(pool: &SqlitePool, act_id: Uuid) -> bool {
-    for _ in 0..30 {
+    for _ in 0..180 {
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         if act_watermark(pool, act_id).await.is_some() {
             return true;

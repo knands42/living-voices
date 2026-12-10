@@ -2,6 +2,9 @@ use living_voices::ai::ChatHandler;
 use living_voices::backend::application::adventure_manager::AdventureManager;
 use living_voices::backend::application::character_manager::CharacterManager;
 use living_voices::backend::application::gallery::character_gallery::CharacterGallery;
+use living_voices::backend::application::port::chat_port::{
+    ChatPort, ChatReply, ChatResponseError, PromptTurn,
+};
 use living_voices::backend::application::port::image_port::{ImageError, ImagePort};
 use living_voices::backend::application::state::SharedState;
 use living_voices::backend::domain::adventure::Adventure;
@@ -21,6 +24,49 @@ impl Drop for TempDb {
         let base = self.0.to_string_lossy().into_owned();
         for suffix in ["", "-wal", "-shm"] {
             let _ = std::fs::remove_file(format!("{base}{suffix}"));
+        }
+    }
+}
+
+/// A chat voice whose reply is decided by the test, so a model judgement the
+/// scenario needs to control (the act closure score) never comes from a live model.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct StubChat {
+    pub act_closure: Option<u8>,
+}
+
+impl ChatPort for StubChat {
+    async fn character_respond(
+        &self,
+        _context: &[PromptTurn],
+        replier: &str,
+    ) -> Result<ChatReply, ChatResponseError> {
+        Ok(self.reply(replier))
+    }
+
+    async fn autonomous_respond(
+        &self,
+        _context: &[PromptTurn],
+        repliers: &[&str],
+    ) -> Result<ChatReply, ChatResponseError> {
+        Ok(self.reply(repliers[0]))
+    }
+
+    async fn follow_up_respond(
+        &self,
+        _context: &[PromptTurn],
+        replier: &str,
+    ) -> Result<ChatReply, ChatResponseError> {
+        Ok(self.reply(replier))
+    }
+}
+
+impl StubChat {
+    fn reply(&self, replier: &str) -> ChatReply {
+        ChatReply {
+            replier: replier.to_string(),
+            reply: "The door swings open on a frozen harbour.".to_string(),
+            act_closure: self.act_closure,
         }
     }
 }

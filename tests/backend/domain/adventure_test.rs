@@ -148,9 +148,14 @@ fn find_character_returns_none_for_unknown_name() {
 
 #[test]
 fn active_characters_returns_only_present_names() {
-    // Given an adventure with three cast members
+    // Given an adventure with three cast members and the player
     let mut adventure = new_adventure();
-    for name in ["Mira", "Kael", "Otho"] {
+    for (name, is_player) in [
+        ("Mira", false),
+        ("Kael", false),
+        ("Otho", false),
+        ("You", true),
+    ] {
         let character = Character::new(
             Uuid::new_v4(),
             name.to_string(),
@@ -159,16 +164,16 @@ fn active_characters_returns_only_present_names() {
             "A diver",
             "",
             CharacterStatus::Present,
-            false,
+            is_player,
         );
         adventure.add_character(character);
     }
 
-    // When filtering to two present names
-    let present = vec!["Mira".to_string(), "Otho".to_string()];
+    // When filtering to three present names, the player's own among them
+    let present = vec!["Mira".to_string(), "Otho".to_string(), "You".to_string()];
     let active = adventure.active_characters(&present);
 
-    // Then only the present cast members come back
+    // Then only the present cast members come back, never the player
     let names: Vec<&str> = active.iter().map(|c| c.name.as_str()).collect();
     assert_eq!(names, vec!["Mira", "Otho"]);
 }

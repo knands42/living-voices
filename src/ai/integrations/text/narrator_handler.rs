@@ -6,6 +6,7 @@ use crate::ai::types::ChatMessage;
 use crate::backend::application::port::chat_port::{
     ChatReply, ChatResponseError, NarratorPort, PromptTurn,
 };
+use crate::backend::domain::message::Message;
 use crate::config::{ConfigHandle, TextModel};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -69,7 +70,7 @@ impl NarratorPort for NarratorHandler {
             .collect::<Vec<ChatMessage>>();
 
         let format = ResponseFormat::JsonSchema {
-            json_schema: &chat_reply_schema(),
+            json_schema: &chat_reply_schema(&[Message::NARRATOR_SPEAKER_NAME]),
         };
 
         let raw = client

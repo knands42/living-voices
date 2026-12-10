@@ -190,6 +190,7 @@ impl Adventure {
     pub fn active_characters(&self, present_names: &[String]) -> Vec<&Character> {
         self.characters
             .iter()
+            .filter(|c| !c.is_player)
             .filter(|c| present_names.iter().any(|name| name == &c.name))
             .collect()
     }

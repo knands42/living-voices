@@ -90,11 +90,12 @@ impl ContextBuilder {
         turns
     }
 
-    /// An NPC-to-NPC follow-up beat.
+    /// An NPC-to-NPC follow-up beat, spoken by `replier`.
     pub fn build_follow_up_prompt(
         adventure: &Adventure,
         data: &ContextData,
         messages: &[Message],
+        replier: &str,
     ) -> Vec<PromptTurn> {
         let head = [
             FOLLOW_UP_CHAT_PROMPT.to_string(),
@@ -111,12 +112,9 @@ impl ContextBuilder {
             HistoryFor::TargetCharacterChat,
         ));
 
-        if let Some(last) = messages.last() {
-            let previous_speaker = adventure.speaker_name(last);
-            turns.push(PromptTurn::player(format!(
-                "Continue the scene with one present cast member other than {previous_speaker}. Do not repeat a line from the history."
-            )));
-        }
+        turns.push(PromptTurn::player(format!(
+            "Continue the scene as {replier}. Do not repeat a line from the history."
+        )));
 
         turns
     }

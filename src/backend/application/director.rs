@@ -63,6 +63,24 @@ impl Director {
         // TODO: pick among multiple candidates without targets (CPU embedding)
     }
 
+    pub fn pick_follow_up_speaker<'a>(
+        &self,
+        candidates: &[&'a Character],
+        previous_speaker: &str,
+    ) -> Option<&'a Character> {
+        let others: Vec<&'a Character> = candidates
+            .iter()
+            .copied()
+            .filter(|character| character.name != previous_speaker)
+            .collect();
+
+        if others.is_empty() {
+            return None;
+        }
+
+        Some(others[rand::random_range(0..others.len())])
+    }
+
     pub fn should_a_conversation_follow_up(
         &self,
         candidates: &[&Character],

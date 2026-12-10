@@ -87,7 +87,10 @@ impl<
                 character,
                 uncovered_messages,
             );
-            let mut reply = self.chat_handler.character_respond(&context).await?;
+            let mut reply = self
+                .chat_handler
+                .character_respond(&context, &character.name)
+                .await?;
             if reply.replier.trim().is_empty() {
                 log::warn!(
                     "character reply had an empty speaker, defaulting to {}",
@@ -106,8 +109,12 @@ impl<
             uncovered_messages,
         );
 
+        let repliers = repliers_with_narrator(active_characters);
         log::info!("autonomous will reply");
-        let reply = self.chat_handler.autonomous_respond(&context).await?;
+        let reply = self
+            .chat_handler
+            .autonomous_respond(&context, &repliers)
+            .await?;
         Ok(reply)
     }
 
@@ -134,4 +141,12 @@ impl<
 
         Ok((stored_reply, act_closed))
     }
+}
+
+fn repliers_with_narrator<'a>(active_characters: &[&'a Character]) -> Vec<&'a str> {
+    active_characters
+        .iter()
+        .map(|character| character.name.as_str())
+        .chain(std::iter::once(Message::NARRATOR_SPEAKER_NAME))
+        .collect()
 }

@@ -33,6 +33,15 @@ impl<
                 return Ok(());
             }
 
+            let previous_speaker = input.adventure.speaker_name(&last_message);
+            let Some(replier) = self
+                .director
+                .pick_follow_up_speaker(&candidates, previous_speaker)
+            else {
+                log::debug!("no other present cast member to follow up");
+                return Ok(());
+            };
+
             let data = {
                 let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
                 ContextData::load(&mut conn, input.adventure.id).await?
@@ -41,13 +50,12 @@ impl<
                 &input.adventure,
                 &data,
                 &input.uncovered_messages,
+                &replier.name,
             );
-            let reply = self.chat_handler.follow_up_respond(&prompt).await?;
-
-            if reply.replier == Message::NARRATOR_SPEAKER_NAME {
-                log::debug!("message follow-up skipped for speaker {}", reply.replier);
-                return Ok(());
-            }
+            let reply = self
+                .chat_handler
+                .follow_up_respond(&prompt, &replier.name)
+                .await?;
 
             let Some(message) = input
                 .adventure

@@ -53,18 +53,21 @@ pub trait ChatPort: Send + Sync {
     fn character_respond(
         &self,
         context: &[PromptTurn],
+        replier: &str,
     ) -> impl Future<Output = Result<ChatReply, ChatResponseError>> + Send;
 
     fn autonomous_respond(
         &self,
         context: &[PromptTurn],
+        repliers: &[&str],
     ) -> impl Future<Output = Result<ChatReply, ChatResponseError>> + Send;
 
-    /// One NPC-to-NPC follow-up beat. The model picks which present cast member
-    /// speaks; `act_closure` is always `None` since a follow-up never judges closure.
+    /// One NPC-to-NPC follow-up beat, spoken by the one cast member the caller
+    /// picked; `act_closure` is always `None` since a follow-up never judges closure.
     fn follow_up_respond(
         &self,
         context: &[PromptTurn],
+        replier: &str,
     ) -> impl Future<Output = Result<ChatReply, ChatResponseError>> + Send;
 }
 

@@ -30,13 +30,13 @@ impl ChatCompletion {
     }
 }
 
-pub fn chat_reply_schema() -> JsonSchema {
+pub fn chat_reply_schema(repliers: &[&str]) -> JsonSchema {
     JsonSchema {
         name: "chat_reply".to_string(),
         schema: json!({
             "type": "object",
             "properties": {
-                "replier": { "type": "string" },
+                "replier": replier_property(repliers),
                 "reply": { "type": "string" },
                 "act_closure": { "type": ["integer", "null"], "minimum": 0, "maximum": 5 }
             },
@@ -46,19 +46,28 @@ pub fn chat_reply_schema() -> JsonSchema {
     }
 }
 
-pub fn character_reply_schema() -> JsonSchema {
+pub fn character_reply_schema(repliers: &[&str]) -> JsonSchema {
     JsonSchema {
         name: "character_reply".to_string(),
         schema: json!({
             "type": "object",
             "properties": {
-                "replier": { "type": "string" },
+                "replier": replier_property(repliers),
                 "reply": { "type": "string" }
             },
             "required": ["replier", "reply"],
             "additionalProperties": false
         }),
     }
+}
+
+/// The grammar only lets the model name a voice the caller already approved.
+fn replier_property(repliers: &[&str]) -> serde_json::Value {
+    if repliers.is_empty() {
+        return json!({ "type": "string" });
+    }
+
+    json!({ "type": "string", "enum": repliers })
 }
 
 impl ChatHandler {
@@ -83,6 +92,7 @@ impl ChatPort for ChatHandler {
     async fn character_respond(
         &self,
         context: &[PromptTurn],
+        replier: &str,
     ) -> Result<ChatReply, ChatResponseError> {
         let client = self.client()?;
         let prompt = context
@@ -92,7 +102,7 @@ impl ChatPort for ChatHandler {
             .collect::<Vec<ChatMessage>>();
 
         let format = ResponseFormat::JsonSchema {
-            json_schema: &character_reply_schema(),
+            json_schema: &character_reply_schema(&[replier]),
         };
 
         let raw = client
@@ -118,6 +128,7 @@ impl ChatPort for ChatHandler {
     async fn autonomous_respond(
         &self,
         context: &[PromptTurn],
+        repliers: &[&str],
     ) -> Result<ChatReply, ChatResponseError> {
         let client = self.client()?;
         let prompt = context
@@ -127,7 +138,7 @@ impl ChatPort for ChatHandler {
             .collect::<Vec<ChatMessage>>();
 
         let format = ResponseFormat::JsonSchema {
-            json_schema: &chat_reply_schema(),
+            json_schema: &chat_reply_schema(repliers),
         };
 
         let raw = client
@@ -153,6 +164,7 @@ impl ChatPort for ChatHandler {
     async fn follow_up_respond(
         &self,
         context: &[PromptTurn],
+        replier: &str,
     ) -> Result<ChatReply, ChatResponseError> {
         let client = self.client()?;
         let prompt = context
@@ -162,7 +174,7 @@ impl ChatPort for ChatHandler {
             .collect::<Vec<ChatMessage>>();
 
         let format = ResponseFormat::JsonSchema {
-            json_schema: &character_reply_schema(),
+            json_schema: &character_reply_schema(&[replier]),
         };
 
         let raw = client
