@@ -188,11 +188,14 @@ impl ConfigHandle {
     pub fn set_text_endpoints(&self, chat_base_url: &str, memory_base_url: &str) {
         let mut config = self.write();
         retarget_text_endpoint(&mut config.settings.models.cast, chat_base_url);
+        retarget_text_endpoint(&mut config.settings.models.persona, chat_base_url);
         retarget_text_endpoint(&mut config.settings.models.memory, memory_base_url);
     }
 
     pub fn set_chat_endpoint(&self, chat_base_url: &str) {
-        retarget_text_endpoint(&mut self.write().settings.models.cast, chat_base_url);
+        let mut config = self.write();
+        retarget_text_endpoint(&mut config.settings.models.cast, chat_base_url);
+        retarget_text_endpoint(&mut config.settings.models.persona, chat_base_url);
     }
 
     pub fn set_narrator_endpoint(&self, narrator_base_url: &str) {

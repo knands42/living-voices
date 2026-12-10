@@ -4,7 +4,7 @@ use thiserror::Error;
 use tokio::sync::Mutex;
 
 use crate::backend::domain::lora::Lora;
-use crate::config::ConfigHandle;
+use crate::config::{ConfigHandle, TextRole};
 use crate::provision::{RunningEngines, start_engines};
 
 #[derive(Error, Debug)]
@@ -37,9 +37,10 @@ impl EnginesHandle {
 
         let mut guard = shared.lock().await;
 
+        let text_role = config.text_role();
         if guard
             .as_mut()
-            .is_some_and(|engines| engines.should_keep_same_server(loras))
+            .is_some_and(|engines| engines.should_keep_same_server(loras, text_role))
         {
             return Ok(());
         }
@@ -53,6 +54,7 @@ impl EnginesHandle {
         *guard = Some(Engines {
             engines,
             loras: loras.to_vec(),
+            text_role,
         });
 
         Ok(())
@@ -63,10 +65,11 @@ impl EnginesHandle {
 struct Engines {
     engines: RunningEngines,
     loras: Vec<Lora>,
+    text_role: TextRole,
 }
 
 impl Engines {
-    fn should_keep_same_server(&mut self, loras: &[Lora]) -> bool {
-        self.engines.text.chat.is_running() && self.loras == loras
+    fn should_keep_same_server(&mut self, loras: &[Lora], text_role: TextRole) -> bool {
+        self.engines.text.chat.is_running() && self.loras == loras && self.text_role == text_role
     }
 }

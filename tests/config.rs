@@ -156,6 +156,7 @@ fn a_published_endpoint_reaches_every_holder() {
 
     // then every holder reads the new endpoint on its next call, not its next rebuild
     assert_eq!(chat_handler.cast().base_url, "http://127.0.0.1:11435/v1");
+    assert_eq!(chat_handler.persona().base_url, "http://127.0.0.1:11435/v1");
     assert_eq!(chat_handler.memory().base_url, "http://127.0.0.1:11436/v1");
     assert_eq!(
         chat_handler.narrator().base_url,
@@ -200,7 +201,7 @@ fn a_solo_adventure_answers_with_the_persona_voice() {
     assert_eq!(handle.text().temperature, 0.9);
     assert_eq!(
         handle.text().base_url,
-        "http://localhost:11434/v1",
+        "http://localhost:11435/v1",
         "one engine, whichever role is on it"
     );
 

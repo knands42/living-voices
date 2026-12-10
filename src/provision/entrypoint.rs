@@ -1,7 +1,7 @@
 use super::comfy::layout::{comfy_bundle, comfy_dir, comfy_main};
 use super::llama::layout::{
     CHAT_MODEL_ALIAS, CHAT_MODEL_FILE, MEMORY_MODEL_ALIAS, MEMORY_MODEL_FILE, NARRATOR_MODEL_ALIAS,
-    NARRATOR_MODEL_FILE, PERSONA_MODEL_FILE, llama_models_dir,
+    NARRATOR_MODEL_FILE, PERSONA_MODEL_ALIAS, PERSONA_MODEL_FILE, llama_models_dir,
 };
 use crate::backend::domain::lora::Lora;
 use crate::config::{ConfigHandle, Settings, TextRole};
@@ -132,6 +132,8 @@ where
     F: FnMut(String, u64, Option<u64>),
 {
     model::ensure_cast_model(&mut *on_progress).await?;
+    // At most one of cast and persona runs at a time, so both ship and the role picks.
+    model::ensure_persona_model(&mut *on_progress).await?;
     if settings.models.narrator.enabled {
         model::ensure_narrator_model(&mut *on_progress).await?;
     }
@@ -194,8 +196,8 @@ async fn start_persona_engine(loras: &[Lora]) -> Result<LlamaServer, String> {
     let persona_model = llama_models_dir().join(PERSONA_MODEL_FILE);
     let mut persona = LlamaServer::spawn(
         &persona_model,
-        MEMORY_MODEL_ALIAS,
-        MEMORY_PORT,
+        PERSONA_MODEL_ALIAS,
+        CHAT_PORT,
         &EngineProfile::persona(),
         loras,
     )?;

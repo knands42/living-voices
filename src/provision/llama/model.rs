@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use super::layout::{
     CHAT_MODEL_FILE, CHAT_MODEL_URL, MEMORY_MODEL_FILE, MEMORY_MODEL_URL, NARRATOR_MODEL_FILE,
-    NARRATOR_MODEL_URL, llama_models_dir,
+    NARRATOR_MODEL_URL, PERSONA_MODEL_FILE, PERSONA_MODEL_URL, llama_models_dir,
 };
 use crate::provision::fetch;
 
@@ -45,6 +45,13 @@ where
     F: FnMut(String, u64, Option<u64>),
 {
     ensure(NARRATOR_MODEL_FILE, NARRATOR_MODEL_URL, on_progress).await
+}
+
+pub async fn ensure_persona_model<F>(on_progress: F) -> Result<PathBuf, String>
+where
+    F: FnMut(String, u64, Option<u64>),
+{
+    ensure(PERSONA_MODEL_FILE, PERSONA_MODEL_URL, on_progress).await
 }
 
 pub async fn ensure_memory_model<F>(on_progress: F) -> Result<PathBuf, String>
