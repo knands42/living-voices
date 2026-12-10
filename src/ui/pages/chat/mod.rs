@@ -8,8 +8,6 @@ mod meta;
 mod top;
 mod transcript;
 
-use std::sync::Arc;
-
 use iced::futures::SinkExt;
 use iced::futures::channel::mpsc::Sender;
 use iced::widget::image;
@@ -28,10 +26,6 @@ use crate::backend::domain::adventure::Adventure;
 use crate::backend::domain::memory::{Act, Fact, State as SceneState};
 use crate::backend::domain::message::Message as MessageLine;
 use crate::config::{ConfigHandle, TextRole};
-use crate::provision::llama::llama_server::LlamaServer;
-use crate::provision::{
-    configure_chat_engine, configure_narrator_engine, start_chat_engine, start_narrator_engine,
-};
 use crate::ui::common;
 use crate::ui::pages::chat::header::header;
 use crate::ui::pages::chat::meta::meta_rail;
@@ -80,8 +74,6 @@ enum Turn {
 pub struct Opened {
     snapshot: MemorySnapshot,
     messages: Vec<MessageLine>,
-    engine: Option<Arc<LlamaServer>>,
-    narrator: Option<Arc<LlamaServer>>,
 }
 
 impl Opened {
@@ -182,9 +174,7 @@ pub struct State<
     config: ConfigHandle,
     cast: cast::State,
     scene: Option<OngoingAdventure>,
-    // Dropping the engine kills the process, so it lives as long as the open adventure.
-    _engine: Option<Arc<LlamaServer>>,
-    _narrator: Option<Arc<LlamaServer>>,
+    open_error: Option<String>,
     open_token: u64,
     spinner: f32,
     window_width: f32,
@@ -215,8 +205,7 @@ impl<
                 config,
                 cast: cast::State::default(),
                 scene: None,
-                _engine: None,
-                _narrator: None,
+                open_error: None,
                 open_token: 0,
                 spinner: 0.0,
                 window_width: layout::DEFAULT_WINDOW.width,
@@ -243,13 +232,11 @@ impl<
         self.open_token += 1;
         let token = self.open_token;
         self.scene = None;
+        self.open_error = None;
         self.cast = cast::State::default();
         self.toggle_revealed = None;
-        self._engine = None;
-        self._narrator = None;
 
         let adventure_manager = self.adventure_manager.clone();
-        let config = self.config.clone();
         Task::perform(
             on_tokio(self.handle.clone(), async move {
                 adventure_manager.start_adventure(adventure_id).await?;
@@ -257,27 +244,8 @@ impl<
                 let messages = adventure_manager
                     .get_messages(adventure_id, HISTORY_LIMIT)
                     .await?;
-                let engine = match snapshot.current_adventure.as_ref() {
-                    Some(adventure) => start_chat_engine(&adventure.loras())
-                        .await
-                        .inspect_err(|err| log::warn!("chat engine unavailable: {err}"))
-                        .ok()
-                        .map(Arc::new),
-                    None => None,
-                };
-                let narrator = start_narrator_engine(&config)
-                    .await
-                    .inspect_err(|err| log::warn!("narrator engine unavailable: {err}"))
-                    .ok()
-                    .flatten()
-                    .map(Arc::new);
 
-                Ok::<_, AdventureManagerError>(Opened {
-                    snapshot,
-                    messages,
-                    engine,
-                    narrator,
-                })
+                Ok::<_, AdventureManagerError>(Opened { snapshot, messages })
             }),
             move |result| Message::Opened {
                 token,
@@ -398,7 +366,6 @@ impl<
         match message {
             Message::BackRequested => {
                 self.open_token += 1;
-                self._engine = None;
                 return (Task::none(), Event::Show(Page::MainHub));
             }
             Message::InputMessageChanged(value) => {
@@ -475,15 +442,14 @@ impl<
                     return (Task::none(), Event::None);
                 }
 
-                let mut opened = match result {
+                let opened = match result {
                     Ok(opened) => opened,
                     Err(err) => {
                         log::error!("could not open adventure: {err}");
+                        self.open_error = Some(err);
                         return (Task::none(), Event::None);
                     }
                 };
-                let engine = opened.engine.take();
-                let narrator = opened.narrator.take();
 
                 let scene = opened.into_scene();
                 self.lore_image = None;
@@ -505,14 +471,6 @@ impl<
                             None => Task::none(),
                         };
 
-                        self._engine = engine.map(|engine| {
-                            configure_chat_engine(&self.config, &engine);
-                            engine
-                        });
-                        self._narrator = narrator.map(|narrator| {
-                            configure_narrator_engine(&self.config, &narrator);
-                            narrator
-                        });
                         self.scene = Some(scene);
                         return (task, Event::None);
                     }
@@ -526,7 +484,7 @@ impl<
 
     pub fn view(&self) -> Element<'_, Message> {
         let Some(scene) = self.scene.as_ref() else {
-            return opening(self.spinner);
+            return opening(self.spinner, self.open_error.as_deref());
         };
 
         let layout_fit = layout::chat_layout(self.window_width);
@@ -628,21 +586,34 @@ fn sheet<'a>(
     row.width(Length::Fill).height(Length::Fill).into()
 }
 
-fn opening(spinner: f32) -> Element<'static, Message> {
-    let centre = column![
-        common::spinner(
-            spinner,
-            34.0,
-            theme::AMBER,
-            theme::alpha(theme::BRONZE_DIM, 0.5),
-        ),
-        text("Opening the story and warming its text engine.")
-            .size(14.5)
-            .color(theme::TEXT_MUTED)
-            .font(common::italic()),
-    ]
-    .spacing(14.0)
-    .align_x(Alignment::Center);
+fn opening<'a>(spinner: f32, error: Option<&'a str>) -> Element<'a, Message> {
+    let centre = match error {
+        Some(err) => column![
+            text("The story could not open.")
+                .size(15.0)
+                .color(theme::TEXT_LIGHT),
+            text(err.to_string())
+                .size(13.5)
+                .color(theme::TEXT_MUTED)
+                .font(common::italic()),
+        ]
+        .spacing(10.0)
+        .align_x(Alignment::Center),
+        None => column![
+            common::spinner(
+                spinner,
+                34.0,
+                theme::AMBER,
+                theme::alpha(theme::BRONZE_DIM, 0.5),
+            ),
+            text("Opening the story and warming its text engine.")
+                .size(14.5)
+                .color(theme::TEXT_MUTED)
+                .font(common::italic()),
+        ]
+        .spacing(14.0)
+        .align_x(Alignment::Center),
+    };
 
     container(
         column![

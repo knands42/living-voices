@@ -170,7 +170,7 @@ async fn start_text_engine(config: &ConfigHandle, loras: &[Lora]) -> Result<Text
 }
 
 /// The engine that follows the open adventure, so its adapter set can change with it.
-pub async fn start_chat_engine(loras: &[Lora]) -> Result<LlamaServer, String> {
+async fn start_chat_engine(loras: &[Lora]) -> Result<LlamaServer, String> {
     let chat_model = llama_models_dir().join(CHAT_MODEL_FILE);
     let mut chat = LlamaServer::spawn(
         &chat_model,
@@ -186,7 +186,7 @@ pub async fn start_chat_engine(loras: &[Lora]) -> Result<LlamaServer, String> {
     Ok(chat)
 }
 
-pub async fn start_narrator_engine(config: &ConfigHandle) -> Result<Option<LlamaServer>, String> {
+async fn start_narrator_engine(config: &ConfigHandle) -> Result<Option<LlamaServer>, String> {
     if !config.runs_narrator_engine() {
         return Ok(None);
     }
@@ -207,7 +207,7 @@ pub async fn start_narrator_engine(config: &ConfigHandle) -> Result<Option<Llama
 }
 
 /// The distiller is app-wide, so it is spawned once and outlives every adventure.
-pub async fn start_memory_engine() -> Result<LlamaServer, String> {
+async fn start_memory_engine() -> Result<LlamaServer, String> {
     let memory_model = llama_models_dir().join(MEMORY_MODEL_FILE);
     let mut memory = LlamaServer::spawn(
         &memory_model,
@@ -221,19 +221,6 @@ pub async fn start_memory_engine() -> Result<LlamaServer, String> {
     log::info!("memory engine answering on {}", memory.base_url());
 
     Ok(memory)
-}
-
-/// Publish only a server the caller keeps alive: a discarded child must not leave its port behind.
-pub fn configure_chat_engine(config: &ConfigHandle, chat: &LlamaServer) {
-    config.set_chat_endpoint(chat.base_url());
-}
-
-pub fn configure_narrator_engine(config: &ConfigHandle, narrator: &LlamaServer) {
-    config.set_narrator_endpoint(narrator.base_url());
-}
-
-pub fn configure_memory_engine(config: &ConfigHandle, memory: &LlamaServer) {
-    config.set_memory_endpoint(memory.base_url());
 }
 
 async fn start_media_engine() -> Result<MediaEngine, String> {
@@ -254,7 +241,7 @@ pub struct RunningEngines {
 
 impl RunningEngines {
     // Both servers search for a free port, so the real endpoints only exist after spawn.
-    pub fn stamp(&self, config: &crate::config::ConfigHandle) {
+    pub fn stamp(&self, config: &ConfigHandle) {
         config.set_text_endpoints(self.text.chat_url(), self.text.memory_url());
         config.set_narrator_endpoint(self.text.narrator_url().unwrap_or(self.text.chat_url()));
 

@@ -1,3 +1,4 @@
+use crate::backend::application::engines::{EnginesError, EnginesHandle};
 use crate::backend::domain::adventure::{AdventureStatus, OngoingAdventure};
 use crate::backend::domain::character::Character;
 use crate::backend::domain::memory::{Act, ActStatus, Fact, State};
@@ -28,6 +29,7 @@ use crate::backend::{
         narrator_persistence::insert_default_narrator,
     },
 };
+use crate::config::ConfigHandle;
 use sqlx::{Acquire, SqlitePool};
 use thiserror::Error;
 use uuid::Uuid;
@@ -42,17 +44,31 @@ pub enum AdventureManagerError {
     AdventureIncomplete(String),
     #[error("the adventure is not a draft: {0}")]
     NotDraft(String),
+    #[error("could not bring the engines up: {0}")]
+    FailureWithEngines(#[from] EnginesError),
 }
 
 #[derive(Clone, Debug)]
 pub struct AdventureManager {
     state: SharedState,
     pool: SqlitePool,
+    config: ConfigHandle,
+    engines: EnginesHandle,
 }
 
 impl AdventureManager {
-    pub fn new(state: SharedState, pool: SqlitePool) -> Self {
-        Self { state, pool }
+    pub fn new(
+        state: SharedState,
+        pool: SqlitePool,
+        config: ConfigHandle,
+        engines: EnginesHandle,
+    ) -> Self {
+        Self {
+            state,
+            pool,
+            config,
+            engines,
+        }
     }
 
     pub async fn create_adventure(
@@ -234,7 +250,7 @@ impl AdventureManager {
     pub async fn start_adventure(&self, adventure_id: Uuid) -> Result<(), AdventureManagerError> {
         log::debug!("starting adventure {adventure_id}");
         self.validate_adventure_before_start(adventure_id).await?;
-
+        let adventure = self.get_adventure(adventure_id).await?;
         {
             let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
             if get_active_act(&mut conn, adventure_id).await?.is_none() {
@@ -243,7 +259,9 @@ impl AdventureManager {
         }
 
         self.load_adventure(adventure_id).await?;
-
+        self.engines
+            .ensure(&self.config, &adventure.loras())
+            .await?;
         Ok(())
     }
 

@@ -1,7 +1,7 @@
 use living_voices::backend::application::port::image_port::ImageError;
 use living_voices::cli;
 use living_voices::provision::{
-    default_media_progress_logger, default_text_progress_logger, start_engines, start_provisioning,
+    default_media_progress_logger, default_text_progress_logger, start_provisioning,
 };
 use living_voices::startup::{self, StartupError};
 
@@ -42,9 +42,10 @@ async fn run() -> Result<(), CliError> {
     )
     .await
     .map_err(CliError::Engines)?;
-    let _engines = start_engines(&config, &[])
+    app.engines()
+        .ensure(&config, &[])
         .await
-        .map_err(CliError::Engines)?;
+        .map_err(|err| CliError::Engines(err.to_string()))?;
 
     let ctx = app.context_for(config)?;
     tokio::task::block_in_place(|| cli::run(&ctx)).map_err(CliError::Cli)

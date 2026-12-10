@@ -11,7 +11,7 @@ use crate::backend::application::port::memory_port::{ActCloserPort, MemoryDistil
 use crate::{
     backend::application::{
         adventure_manager::AdventureManager, character_manager::CharacterManager,
-        memory_manager::MemoryManager, state::SharedState,
+        engines::EnginesHandle, memory_manager::MemoryManager, state::SharedState,
     },
     config::ConfigHandle,
     provision::Gpu,
@@ -39,19 +39,35 @@ pub type DefaultContext =
 pub struct App {
     pool: SqlitePool,
     state: SharedState,
+    engines: EnginesHandle,
     ctx: DefaultContext,
 }
 
 impl App {
     pub fn new(pool: SqlitePool, config: ConfigHandle) -> Result<Self, ImageError> {
         let state = SharedState::new();
-        let ctx = build_context(pool.clone(), state.clone(), config)?;
+        let engines = EnginesHandle::local();
+        let ctx = build_context(pool.clone(), state.clone(), config, engines.clone())?;
 
-        Ok(Self { pool, state, ctx })
+        Ok(Self {
+            pool,
+            state,
+            engines,
+            ctx,
+        })
     }
 
     pub fn context_for(&self, config: ConfigHandle) -> Result<DefaultContext, ImageError> {
-        build_context(self.pool.clone(), self.state.clone(), config)
+        build_context(
+            self.pool.clone(),
+            self.state.clone(),
+            config,
+            self.engines.clone(),
+        )
+    }
+
+    pub fn engines(&self) -> &EnginesHandle {
+        &self.engines
     }
 
     pub fn ctx(&self) -> &DefaultContext {
@@ -67,6 +83,7 @@ fn build_context(
     pool: SqlitePool,
     state: SharedState,
     config: ConfigHandle,
+    engines: EnginesHandle,
 ) -> Result<DefaultContext, ImageError> {
     let settings = config.settings();
     let image_model = settings.models.image.clone();
@@ -80,7 +97,7 @@ fn build_context(
 
     let director = Director::new(settings.director.clone());
 
-    let adventures = AdventureManager::new(state.clone(), pool.clone());
+    let adventures = AdventureManager::new(state.clone(), pool.clone(), config.clone(), engines);
     let gallery_root = image_model.output_dir;
     let characters = CharacterManager::new(
         state.clone(),

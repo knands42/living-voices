@@ -1,6 +1,7 @@
 use living_voices::ai::ChatHandler;
 use living_voices::backend::application::adventure_manager::AdventureManager;
 use living_voices::backend::application::character_manager::CharacterManager;
+use living_voices::backend::application::engines::EnginesHandle;
 use living_voices::backend::application::gallery::character_gallery::CharacterGallery;
 use living_voices::backend::application::port::chat_port::{
     ChatPort, ChatReply, ChatResponseError, PromptTurn,
@@ -102,6 +103,17 @@ impl ImagePort for StubImage {
     }
 }
 
+/// A manager that never spawns a server: `start_adventure` asks the handle for
+/// engines, and a test must stay offline.
+pub fn detached_adventure_manager(state: &SharedState, pool: &SqlitePool) -> AdventureManager {
+    AdventureManager::new(
+        state.clone(),
+        pool.clone(),
+        ConfigHandle::default(),
+        EnginesHandle::detached(),
+    )
+}
+
 pub async fn setup_db() -> (SqlitePool, TempDb) {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join(format!("living_voices_memory_test_{}.db", Uuid::new_v4()));
@@ -122,7 +134,7 @@ pub async fn start_adventure_with_default_cast(
     pool: &SqlitePool,
     state: &SharedState,
 ) -> AdventureManager {
-    let adventure_mgr = AdventureManager::new(state.clone(), pool.clone());
+    let adventure_mgr = detached_adventure_manager(state, pool);
     let adventure = adventure_mgr
         .create_adventure(
             "Test adventure".into(),

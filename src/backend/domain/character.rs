@@ -74,7 +74,7 @@ pub struct Character {
     pub backstory: String,
     pub is_player: bool,
     pub lore: String,
-    pub loras: Vec<Lora>,
+    pub loras: Vec<Lora>,       // TODO: Why an array for a single character?
     pub traits: Vec<String>,    // Speaks only in tidal registers, ...
     pub tags: Vec<String>,      // Protagonist, Brave ...
     pub relations: Vec<String>, // Son of Dragoon

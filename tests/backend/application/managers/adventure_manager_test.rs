@@ -1,7 +1,6 @@
-use crate::backend::application::helper::setup_db;
+use crate::backend::application::helper::{detached_adventure_manager, setup_db};
 use living_voices::backend::application::{
-    adventure_manager::{AdventureManager, AdventureManagerError},
-    state::SharedState,
+    adventure_manager::AdventureManagerError, state::SharedState,
 };
 use living_voices::backend::domain::adventure::AdventureStatus;
 use living_voices::backend::domain::memory::{Act, ActStatus, Fact};
@@ -16,7 +15,7 @@ async fn create_adventure_creates_default_entities_and_initial_shared_state() {
     // when: creating an adventure
     let (pool, _db) = setup_db().await;
     let state = SharedState::new();
-    let adventure_manager = AdventureManager::new(state.clone(), pool.clone());
+    let adventure_manager = detached_adventure_manager(&state, &pool);
     let adventure = adventure_manager
         .create_adventure(
             "Test adventure".into(),
@@ -100,7 +99,7 @@ async fn start_a_new_adventure_should_also_update_shared_state() {
     // given: creating an adventure
     let (pool, _db) = setup_db().await;
     let state = SharedState::new();
-    let adventure_manager = AdventureManager::new(state.clone(), pool.clone());
+    let adventure_manager = detached_adventure_manager(&state, &pool);
     let adventure = adventure_manager
         .create_adventure(
             "Test adventure".into(),
@@ -156,7 +155,7 @@ async fn start_a_new_adventure_should_also_update_shared_state() {
 async fn create_adventure_starts_as_a_draft() {
     let (pool, _db) = setup_db().await;
     let state = SharedState::new();
-    let adventure_manager = AdventureManager::new(state.clone(), pool.clone());
+    let adventure_manager = detached_adventure_manager(&state, &pool);
 
     let adventure = adventure_manager
         .create_adventure("Draft".into(), "A new tale".into(), "tense".into())
@@ -171,7 +170,7 @@ async fn update_status_persists_and_refreshes_shared_state() {
     // given: a freshly created draft adventure held in shared state
     let (pool, _db) = setup_db().await;
     let state = SharedState::new();
-    let adventure_manager = AdventureManager::new(state.clone(), pool.clone());
+    let adventure_manager = detached_adventure_manager(&state, &pool);
     let adventure = adventure_manager
         .create_adventure("Draft".into(), "A new tale".into(), "tense".into())
         .await
@@ -206,7 +205,7 @@ async fn update_adventure_overwrites_fields_narrator_and_lore() {
     // given: a draft adventure with its default narrator and empty lore
     let (pool, _db) = setup_db().await;
     let state = SharedState::new();
-    let adventure_manager = AdventureManager::new(state.clone(), pool.clone());
+    let adventure_manager = detached_adventure_manager(&state, &pool);
     let mut adventure = adventure_manager
         .create_adventure("Old title".into(), "Old headline".into(), "calm".into())
         .await
@@ -249,14 +248,14 @@ async fn update_adventure_overwrites_fields_narrator_and_lore() {
 async fn load_adventure_fills_shared_state_without_starting_the_adventure() {
     // given: a draft whose only act still has the placeholder goal
     let (pool, _db) = setup_db().await;
-    let adventure_manager = AdventureManager::new(SharedState::new(), pool.clone());
+    let adventure_manager = detached_adventure_manager(&SharedState::new(), &pool);
     let adventure = adventure_manager
         .create_adventure("Draft".into(), "A new tale".into(), "tense".into())
         .await
         .expect("create adventure");
 
     // when: loading it into a fresh manager's state
-    let other_manager = AdventureManager::new(SharedState::new(), pool.clone());
+    let other_manager = detached_adventure_manager(&SharedState::new(), &pool);
     let snapshot = other_manager
         .load_adventure(adventure.id)
         .await
@@ -281,7 +280,7 @@ async fn load_adventure_fills_shared_state_without_starting_the_adventure() {
 async fn start_adventure_requires_every_act_to_have_a_goal() {
     // given: a draft with a valid first act and a second act left on the placeholder
     let (pool, _db) = setup_db().await;
-    let adventure_manager = AdventureManager::new(SharedState::new(), pool.clone());
+    let adventure_manager = detached_adventure_manager(&SharedState::new(), &pool);
     let adventure = adventure_manager
         .create_adventure("Draft".into(), "A new tale".into(), "tense".into())
         .await
@@ -344,7 +343,7 @@ async fn save_opening_replaces_the_first_lines_and_keeps_who_spoke() {
     // given: an adventure with a narrator and a player
     let (pool, _db) = setup_db().await;
     let state = SharedState::new();
-    let adventure_manager = AdventureManager::new(state.clone(), pool.clone());
+    let adventure_manager = detached_adventure_manager(&state, &pool);
     let adventure = adventure_manager
         .create_adventure(
             "Test adventure".into(),
@@ -419,7 +418,7 @@ async fn saving_the_scene_state_and_facts_refreshes_the_shared_state() {
     // given: an adventure whose state and facts only hold their defaults
     let (pool, _db) = setup_db().await;
     let state = SharedState::new();
-    let adventure_manager = AdventureManager::new(state.clone(), pool.clone());
+    let adventure_manager = detached_adventure_manager(&state, &pool);
     let adventure = adventure_manager
         .create_adventure(
             "Test adventure".into(),
@@ -477,7 +476,7 @@ async fn multiline_lore_reopens_without_breaking_the_cast_query() {
     // given: a draft whose lore the story editor saved across blank lines, quotes included
     let (pool, _db) = setup_db().await;
     let state = SharedState::new();
-    let adventure_manager = AdventureManager::new(state.clone(), pool.clone());
+    let adventure_manager = detached_adventure_manager(&state, &pool);
     let mut adventure = adventure_manager
         .create_adventure(
             "Test adventure".into(),
@@ -507,7 +506,7 @@ async fn multiline_lore_reopens_without_breaking_the_cast_query() {
 async fn delete_act_removes_the_saved_act_and_leaves_the_rest_of_the_draft_alone() {
     // given: a draft with its initial act and a second one the builder added
     let (pool, _db) = setup_db().await;
-    let adventure_manager = AdventureManager::new(SharedState::new(), pool.clone());
+    let adventure_manager = detached_adventure_manager(&SharedState::new(), &pool);
     let adventure = adventure_manager
         .create_adventure("Draft".into(), "A new tale".into(), "tense".into())
         .await

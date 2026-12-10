@@ -116,8 +116,7 @@ impl LlamaServer {
         &self.base_url
     }
 
-    #[cfg(test)]
-    fn is_running(&mut self) -> bool {
+    pub fn is_running(&mut self) -> bool {
         matches!(self.child.try_wait(), Ok(None))
     }
 
