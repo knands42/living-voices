@@ -73,6 +73,7 @@ pub struct State {
     preview: Option<PreviewState>,
     preview_token: u64,
     window_width: f32,
+    window_height: f32,
 }
 
 impl State {
@@ -95,13 +96,15 @@ impl State {
             preview: None,
             preview_token: 0,
             window_width: layout::DEFAULT_WINDOW.width,
+            window_height: layout::DEFAULT_WINDOW.height,
         };
         let task = state.load();
         (state, task)
     }
 
-    pub fn set_window_width(&mut self, window_width: f32) {
+    pub fn set_window_size(&mut self, window_width: f32, window_height: f32) {
         self.window_width = window_width;
+        self.window_height = window_height;
     }
 
     pub fn update(&mut self, message: Message) -> (Task<Message>, Event) {

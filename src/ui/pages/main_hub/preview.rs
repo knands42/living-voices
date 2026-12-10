@@ -9,10 +9,11 @@ use crate::ui::pages::main_hub::{Message, State};
 use crate::ui::{common, theme};
 
 const CARD_WIDTH: f32 = 860.0;
-const CARD_HEIGHT: f32 = 640.0;
+const MIN_CARD_HEIGHT: f32 = 560.0;
+const MAX_CARD_HEIGHT: f32 = 940.0;
 const HEADER_HEIGHT: f32 = 230.0;
 const CAST_COLUMNS: usize = 3;
-const CAST_ART_HEIGHT: f32 = 108.0;
+const CAST_ART_HEIGHT: f32 = 162.0;
 const COMPANION_WIDTH: f32 = 280.0;
 const COMPANION_ART_HEIGHT: f32 = 200.0;
 
@@ -57,9 +58,10 @@ impl std::fmt::Debug for PreviewCast {
 
 pub fn adventure_preview_popup(home_state: &State) -> Element<'_, Message> {
     let card_width = (home_state.window_width - 96.0).clamp(560.0, CARD_WIDTH);
+    let card_height = (home_state.window_height - 72.0).clamp(MIN_CARD_HEIGHT, MAX_CARD_HEIGHT);
 
     let content = match home_state.preview.as_ref() {
-        Some(PreviewState::Ready(preview)) => ready(preview, card_width),
+        Some(PreviewState::Ready(preview)) => ready(preview, card_width, card_height),
         Some(PreviewState::Failed(error)) => failed(error),
         _ => loading(),
     };
@@ -78,7 +80,7 @@ pub fn adventure_preview_popup(home_state: &State) -> Element<'_, Message> {
     .into()
 }
 
-fn ready(preview: &AdventurePreview, width: f32) -> Element<'_, Message> {
+fn ready(preview: &AdventurePreview, width: f32, height: f32) -> Element<'_, Message> {
     let adventure = &preview.adventure;
     let hue = common::title_hue(&adventure.title);
 
@@ -98,7 +100,7 @@ fn ready(preview: &AdventurePreview, width: f32) -> Element<'_, Message> {
         .height(Length::Fill),
     )
     .width(Length::Fixed(width))
-    .height(Length::Fixed(CARD_HEIGHT))
+    .height(Length::Fixed(height))
     .clip(true)
     .style(theme::lightbox_card)
     .into()

@@ -36,6 +36,7 @@ pub struct App<
     auto_scale: f32,
     zoom: f32,
     window_width: f32,
+    window_height: f32,
     ctrl_held: bool,
 }
 
@@ -92,6 +93,7 @@ impl<
             auto_scale: 1.0,
             zoom: 1.0,
             window_width: layout::DEFAULT_WINDOW.width,
+            window_height: layout::DEFAULT_WINDOW.height,
             ctrl_held: false,
         };
 
@@ -149,13 +151,15 @@ impl<
 
     fn resized(&mut self, reported: Size) {
         self.window_width = reported.width * self.scale_factor();
+        self.window_height = reported.height * self.scale_factor();
         self.auto_scale = layout::scale_for(self.window_width);
         self.apply_layout();
     }
 
     fn apply_layout(&mut self) {
         let width = self.window_width / self.scale_factor();
-        self.main_hub.set_window_width(width);
+        let height = self.window_height / self.scale_factor();
+        self.main_hub.set_window_size(width, height);
         self.chat.set_window_width(width);
     }
 
