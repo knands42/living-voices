@@ -261,6 +261,30 @@ async fn full_pipeline_close_current_act_and_activates_the_next_one() {
     )
 }
 
+// ---------------------------------------------------------------- thresholds
+
+#[tokio::test]
+async fn compression_is_needed_only_at_the_configured_threshold() {
+    // given: a manager told to compress after four messages and keep seven recent ones
+    let (pool, _db) = setup_db().await;
+    let manager = MemoryManager::new(
+        SharedState::new(),
+        pool,
+        distiller(),
+        closer(),
+        MemorySettings {
+            compress_after_threshold: 4,
+            compress_last_messages: 7,
+        },
+    );
+
+    // when: asking about a tail below and at the threshold
+    // then: the threshold is inclusive, and the window is what the prompt carries
+    assert!(!manager.needs_compression(3));
+    assert!(manager.needs_compression(4));
+    assert_eq!(manager.recent_messages_window(), 7);
+}
+
 // ---------------------------------------------------------------- helpers
 
 fn memory_model() -> TextModel {

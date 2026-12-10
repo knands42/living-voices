@@ -37,7 +37,10 @@ impl EnginesHandle {
 
         let mut guard = shared.lock().await;
 
-        if guard.as_mut().is_some_and(|engines| engines.should_keep_same_server(loras)) {
+        if guard
+            .as_mut()
+            .is_some_and(|engines| engines.should_keep_same_server(loras))
+        {
             return Ok(());
         }
 

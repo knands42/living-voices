@@ -378,14 +378,14 @@ impl<
                 ),
                 chat_columns(layout_fit, scene, self.toggle_revealed, &self.cast)
             ]
-                .spacing(14.0)
-                .width(Length::Fill)
-                .height(Length::Fill),
-        )
-            .padding([18.0, 22.0])
+            .spacing(14.0)
             .width(Length::Fill)
-            .height(Length::Fill)
-            .style(theme::page);
+            .height(Length::Fill),
+        )
+        .padding([18.0, 22.0])
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(theme::page);
 
         if !scene.lore_open {
             return page.into();

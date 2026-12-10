@@ -1,4 +1,6 @@
-use crate::backend::application::helper::{detached_adventure_manager, setup_db};
+use crate::backend::application::helper::{
+    detached_adventure_manager, setup_db, start_adventure_with_default_cast,
+};
 use living_voices::backend::application::{
     adventure_manager::AdventureManagerError, state::SharedState,
 };
@@ -548,4 +550,93 @@ async fn delete_act_removes_the_saved_act_and_leaves_the_rest_of_the_draft_alone
         .start_adventure(adventure.id, &|_| {})
         .await
         .expect("a draft without the removed act is still startable");
+}
+
+#[tokio::test]
+async fn upsert_act_only_promotes_an_act_once_it_is_active() {
+    // given: a draft whose default act is in shared state and a second act to save
+    let (pool, _db) = setup_db().await;
+    let adventure_manager = detached_adventure_manager(&SharedState::new(), &pool);
+    let adventure = adventure_manager
+        .create_adventure("Draft".into(), "A new tale".into(), "tense".into())
+        .await
+        .expect("create adventure");
+    let first_act_id = adventure_manager
+        .current_snapshot()
+        .current_act
+        .expect("default act")
+        .id;
+    let mut second = Act::new(adventure.id, 1, "Bargain with the still crowd");
+
+    // when: the second act is saved while it is still unstarted
+    adventure_manager
+        .upsert_act(&second)
+        .await
+        .expect("save act");
+
+    // then: the current act stays the first one
+    assert_eq!(
+        adventure_manager
+            .current_snapshot()
+            .current_act
+            .expect("current act")
+            .id,
+        first_act_id
+    );
+
+    // when: the same act becomes active
+    second.status = ActStatus::Active;
+    adventure_manager
+        .upsert_act(&second)
+        .await
+        .expect("activate act");
+
+    // then: it replaces the current act in shared state
+    assert_eq!(
+        adventure_manager
+            .current_snapshot()
+            .current_act
+            .expect("current act")
+            .id,
+        second.id
+    );
+}
+
+#[tokio::test]
+async fn the_hub_lists_every_adventure_and_only_the_ones_underway() {
+    // given: one started adventure and one draft that was never begun
+    let (pool, _db) = setup_db().await;
+    let state = SharedState::new();
+    let adventure_manager = start_adventure_with_default_cast(&pool, &state).await;
+    let underway = adventure_manager
+        .current_adventure()
+        .expect("current adventure");
+    let draft = adventure_manager
+        .create_adventure(
+            "Unstarted draft".into(),
+            "Nobody walked it".into(),
+            "calm".into(),
+        )
+        .await
+        .expect("create draft");
+
+    // when: the hub asks for its lists
+    let summaries = adventure_manager
+        .get_adventures_summaries()
+        .await
+        .expect("summaries");
+    let ongoing = adventure_manager
+        .get_ongoing_adventures()
+        .await
+        .expect("ongoing adventures");
+
+    // then: both adventures are in the summaries
+    assert!(summaries.iter().any(|summary| summary.id == underway.id));
+    assert!(summaries.iter().any(|summary| summary.id == draft.id));
+
+    // and: only the started one is ongoing, with its active act and total count
+    assert_eq!(ongoing.len(), 1);
+    assert_eq!(ongoing[0].adventure.id, underway.id);
+    assert_eq!(ongoing[0].current_act, 0);
+    assert_eq!(ongoing[0].total_acts, 2);
 }

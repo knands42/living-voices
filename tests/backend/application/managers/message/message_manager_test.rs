@@ -7,7 +7,9 @@ use crate::backend::application::helper::{
 };
 use living_voices::ai::{ActClose, ChatHandler, MemoryHandler, NarratorHandler};
 use living_voices::backend::application::director::Director;
-use living_voices::backend::application::managers::message::message_manager::MessageManager;
+use living_voices::backend::application::managers::message::message_manager::{
+    MessageManager, MessageManagerError,
+};
 use living_voices::backend::application::memory_manager::MemoryManager;
 use living_voices::backend::application::port::chat_port::ChatPort;
 use living_voices::backend::application::state::SharedState;
@@ -36,6 +38,7 @@ async fn full_pipeline_sends_a_turn_and_triggers_an_act_closure() {
         pool.clone(),
         StubChat {
             act_closure: Some(5),
+            ..Default::default()
         },
         narrator_handler(),
         director_transition_act(),
@@ -288,6 +291,153 @@ async fn request_new_message_answers_the_pending_line_without_storing_another() 
     assert_eq!(message_count(&pool, adventure.id).await, seeded + 1);
 }
 
+// ---------------------------------------------------------------- 6. an act is kept open
+
+#[tokio::test]
+async fn a_turn_below_the_closure_score_records_it_and_keeps_the_act_open() {
+    // given: an active act far from its cap and a voice that scores the turn a 3
+    let (pool, _db) = setup_db().await;
+    let state = SharedState::new();
+    let adventure_manager = start_adventure_with_default_cast(&pool, &state).await;
+    let memory_manager = setup_memory_manager(state.clone(), &pool, memory_never_compresses());
+    let manager = MessageManager::new(
+        state.clone(),
+        pool.clone(),
+        StubChat {
+            act_closure: Some(3),
+            ..Default::default()
+        },
+        narrator_handler(),
+        director_pick_autonomous(),
+        memory_manager,
+    );
+    let adventure = adventure_manager.current_adventure().unwrap();
+    let act_id = adventure_manager
+        .current_snapshot()
+        .current_act
+        .expect("an active act")
+        .id;
+    seed_conversation(&pool, &adventure, CONVERSATION, 3).await;
+
+    // when: the player sends a turn that does not resolve the act
+    let reply = manager
+        .send_message(player_line(&adventure, "What now?"), &|_| {})
+        .await
+        .expect("send succeeds");
+
+    // then: the reply is stored and the act stays active with the score on it
+    assert!(reply.seq.is_some());
+    assert_eq!(act_status(&pool, act_id).await, "active");
+    assert_eq!(act_closure_score(&pool, act_id).await, 3);
+
+    // and: shared state carries the refreshed act
+    assert_eq!(
+        adventure_manager
+            .current_snapshot()
+            .current_act
+            .expect("current act")
+            .id,
+        act_id
+    );
+}
+
+// ---------------------------------------------------------------- 7. follow-ups
+
+#[tokio::test]
+async fn a_turn_chains_one_follow_up_from_another_voice() {
+    // given: two present cast members and a director that chains exactly one
+    let (pool, _db) = setup_db().await;
+    let state = SharedState::new();
+    let adventure_manager = start_adventure_with_default_cast(&pool, &state).await;
+    let memory_manager = setup_memory_manager(state.clone(), &pool, memory_never_compresses());
+    let manager = MessageManager::new(
+        state.clone(),
+        pool.clone(),
+        StubChat::default(),
+        narrator_handler(),
+        director_chain_one_follow_up(),
+        memory_manager,
+    );
+    let adventure = adventure_manager.current_adventure().unwrap();
+    seed_conversation(&pool, &adventure, CONVERSATION, 3).await;
+    let seeded = message_count(&pool, adventure.id).await;
+
+    // when: the player speaks
+    manager
+        .send_message(player_line(&adventure, "What now?"), &|_| {})
+        .await
+        .expect("send succeeds");
+
+    // then: the reply and one follow-up are stored
+    assert_eq!(message_count(&pool, adventure.id).await, seeded + 3);
+
+    // and: the last two beats come from two different cast members
+    let speakers = last_two_speakers(&pool, adventure.id).await;
+    assert_eq!(speakers.len(), 2);
+    assert!(speakers.iter().all(|speaker| speaker.is_some()));
+    assert_ne!(speakers[0], speakers[1]);
+}
+
+// ---------------------------------------------------------------- 8. refusals
+
+#[tokio::test]
+async fn an_empty_reply_is_retried_and_then_refused() {
+    // given: an adventure with seeded lines and a voice that answers with nothing
+    let (pool, _db) = setup_db().await;
+    let state = SharedState::new();
+    let adventure_manager = start_adventure_with_default_cast(&pool, &state).await;
+    let memory_manager = setup_memory_manager(state.clone(), &pool, memory_never_compresses());
+    let manager = MessageManager::new(
+        state.clone(),
+        pool.clone(),
+        StubChat {
+            empty_reply: true,
+            ..Default::default()
+        },
+        narrator_handler(),
+        director_pick_autonomous(),
+        memory_manager,
+    );
+    let adventure = adventure_manager.current_adventure().unwrap();
+    seed_conversation(&pool, &adventure, CONVERSATION, 3).await;
+    let seeded = message_count(&pool, adventure.id).await;
+
+    // when: the player speaks
+    let error = manager
+        .send_message(player_line(&adventure, "What now?"), &|_| {})
+        .await
+        .expect_err("an empty reply must not be stored");
+
+    // then: the turn is refused after the retries, with the player's line kept
+    assert!(matches!(error, MessageManagerError::EmptyReply));
+    assert_eq!(message_count(&pool, adventure.id).await, seeded + 1);
+}
+
+#[tokio::test]
+async fn requesting_a_message_without_a_loaded_adventure_is_refused() {
+    // given: a migrated database and nothing loaded in shared state
+    let (pool, _db) = setup_db().await;
+    let state = SharedState::new();
+    let memory_manager = setup_memory_manager(state.clone(), &pool, memory_never_compresses());
+    let manager = MessageManager::new(
+        state.clone(),
+        pool.clone(),
+        StubChat::default(),
+        narrator_handler(),
+        director_pick_autonomous(),
+        memory_manager,
+    );
+
+    // when: a turn is requested
+    let error = manager
+        .request_new_message(&|_| {})
+        .await
+        .expect_err("no adventure means no turn");
+
+    // then: the manager says so instead of guessing
+    assert!(matches!(error, MessageManagerError::NoAdventure));
+}
+
 // ---------------------------------------------------------------- handler wiring (real models)
 
 fn chat_model() -> TextModel {
@@ -304,6 +454,13 @@ fn narrator_handler() -> NarratorHandler {
 
 fn memory_high_distiller_trigger() -> MemorySettings {
     Config::new().expect("load config").settings.memory
+}
+
+fn memory_never_compresses() -> MemorySettings {
+    MemorySettings {
+        compress_after_threshold: u8::MAX,
+        compress_last_messages: 50,
+    }
 }
 
 fn memory_low_distiller_trigger() -> MemorySettings {
@@ -350,6 +507,21 @@ fn director_pick_autonomous() -> Director {
         narrator_change_if_ooc: 0.0,
         act_max_messages: 10_000,
         follow_up_chance: 0.0,
+        narrator_pick_chance_after_message_threshold_range: MessageThresholdRange {
+            min: 255,
+            max: 255,
+        },
+        ..Default::default()
+    })
+}
+
+fn director_chain_one_follow_up() -> Director {
+    Director::new(DirectorSettings {
+        targeted_pick_chance: 1.0,
+        narrator_change_if_ooc: 0.0,
+        act_max_messages: 10_000,
+        follow_up_chance: 1.0,
+        follow_up_max_chain: 1,
         narrator_pick_chance_after_message_threshold_range: MessageThresholdRange {
             min: 255,
             max: 255,
@@ -452,6 +624,26 @@ async fn act_digest(pool: &SqlitePool, act_id: Uuid) -> String {
         .fetch_one(&mut *conn)
         .await
         .expect("read digest")
+}
+
+async fn act_closure_score(pool: &SqlitePool, act_id: Uuid) -> i64 {
+    let mut conn = pool.acquire().await.expect("acquire");
+    query_scalar("SELECT last_closure_score FROM act WHERE id = ?1")
+        .bind(act_id.to_string())
+        .fetch_one(&mut *conn)
+        .await
+        .expect("read closure score")
+}
+
+async fn last_two_speakers(pool: &SqlitePool, adventure_id: Uuid) -> Vec<Option<String>> {
+    let mut conn = pool.acquire().await.expect("acquire");
+    query_scalar(
+        "SELECT character_id FROM message WHERE adventure_id = ?1 ORDER BY seq DESC LIMIT 2",
+    )
+    .bind(adventure_id.to_string())
+    .fetch_all(&mut *conn)
+    .await
+    .expect("read speakers")
 }
 
 async fn act_from_seq(pool: &SqlitePool, act_id: Uuid) -> i64 {

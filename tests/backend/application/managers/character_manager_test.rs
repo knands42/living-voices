@@ -458,6 +458,47 @@ async fn delete_character_removes_it_from_the_cast_the_database_and_the_present_
     ));
 }
 
+#[tokio::test]
+async fn create_draft_persists_the_placeholder_so_the_page_never_reads_it_back() {
+    // given: an adventure under way
+    let (pool, _db) = setup_db().await;
+    let state = SharedState::new();
+    let character_manager = setup_character_manager(pool.clone(), state.clone());
+    let adventure_manager = start_adventure_with_default_cast(&pool, &state).await;
+    let adventure = adventure_manager
+        .current_adventure()
+        .expect("current adventure");
+
+    // when: the builder opens a new character page
+    let draft = character_manager
+        .create_draft(adventure.id)
+        .await
+        .expect("create draft");
+
+    // then: the returned character is the empty placeholder the page fills in
+    assert!(draft.is_placeholder());
+    assert_eq!(draft.name, Character::PLACEHOLDER_NAME);
+    assert!(draft.headline.is_empty());
+    assert!(draft.backstory.is_empty());
+
+    // and: it is already a row, so every field saves on its own
+    let (name, adventure_id): (String, String) =
+        sqlx::query_as("SELECT name, adventure_id FROM character WHERE id = ?1")
+            .bind(draft.id.to_string())
+            .fetch_one(&pool)
+            .await
+            .expect("query character");
+    assert_eq!(name, Character::PLACEHOLDER_NAME);
+    assert_eq!(adventure_id, adventure.id.to_string());
+
+    // and: the cast held in shared state has it too
+    assert!(
+        stored_npcs(&state)
+            .iter()
+            .any(|stored| stored.id == draft.id)
+    );
+}
+
 /// The non-player cast currently held in shared state.
 fn stored_npcs(state: &SharedState) -> Vec<Character> {
     state

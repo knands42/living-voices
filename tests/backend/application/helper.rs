@@ -34,6 +34,7 @@ impl Drop for TempDb {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct StubChat {
     pub act_closure: Option<u8>,
+    pub empty_reply: bool,
 }
 
 impl ChatPort for StubChat {
@@ -66,7 +67,11 @@ impl StubChat {
     fn reply(&self, replier: &str) -> ChatReply {
         ChatReply {
             replier: replier.to_string(),
-            reply: "The door swings open on a frozen harbour.".to_string(),
+            reply: if self.empty_reply {
+                String::new()
+            } else {
+                "The door swings open on a frozen harbour.".to_string()
+            },
             act_closure: self.act_closure,
         }
     }
