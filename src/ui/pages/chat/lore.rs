@@ -1,65 +1,74 @@
+use iced::widget::image;
 use iced::widget::text::Wrapping;
-use iced::widget::{Space, button, column, container, image, mouse_area, row, scrollable, text};
-use iced::{Alignment, ContentFit, Element, Length};
+use iced::widget::{Space, button, column, container, mouse_area, row, scrollable, text};
+use iced::{Alignment, Element, Length};
 
 use crate::ui::pages::chat::{Message, OngoingAdventure};
 use crate::ui::{common, theme};
 
-const CARD_WIDTH: f32 = 560.0;
-const CARD_HEIGHT: f32 = 520.0;
-const IMAGE_HEIGHT: f32 = 220.0;
+const CARD_WIDTH: f32 = 760.0;
+const CARD_HEIGHT: f32 = 560.0;
+const HEADER_HEIGHT: f32 = 210.0;
 
 pub fn lightbox<'a>(
     scene: &'a OngoingAdventure,
     art: Option<&'a image::Handle>,
 ) -> Element<'a, Message> {
-    let mut body = column![
-        common::eyebrow("what this world is"),
-        text(scene.adventure.title.as_str())
-            .size(23.0)
-            .color(theme::GOLD)
-            .font(common::brand()),
-    ]
-    .spacing(6.0)
-    .width(Length::Fill);
+    let adventure = &scene.adventure;
+    let hue = common::title_hue(&adventure.title);
 
-    if let Some(handle) = art {
-        body = body.push(
-            image(handle.clone())
-                .width(Length::Fill)
-                .height(Length::Fixed(IMAGE_HEIGHT))
-                .content_fit(ContentFit::Cover)
-                .border_radius(12.0),
-        );
-    }
+    let words = if adventure.lore.text.trim().is_empty() {
+        "No lore has been written yet."
+    } else {
+        adventure.lore.text.as_str()
+    };
 
-    body = body.push(
-        text(scene.adventure.lore.text.as_str())
-            .size(14.0)
+    let body = column![
+        common::subheading("The world"),
+        text(words)
+            .size(13.5)
             .color(theme::TEXT_LIGHT)
             .width(Length::Fill)
             .wrapping(Wrapping::Word),
-    );
-
-    let close = row![
-        Space::new().width(Length::Fill),
-        button(text("Close").size(12.5).font(common::semibold()))
-            .padding([9.0, 18.0])
-            .style(theme::back_button)
-            .on_press(Message::CloseLore),
     ]
-    .width(Length::Fill)
-    .align_y(Alignment::Center);
+    .spacing(8.0)
+    .width(Length::Fill);
 
-    // a fixed card height is what lets the scrollable own the leftover space
-    let card = container(
-        column![scrollable(body).height(Length::Fill), close]
-            .spacing(16.0)
-            .height(Length::Fill),
+    let footer = container(
+        row![
+            Space::new().width(Length::Fill),
+            button(text("Close").size(12.5).font(common::semibold()))
+                .padding([9.0, 18.0])
+                .style(theme::back_button)
+                .on_press(Message::CloseLore),
+        ]
+        .width(Length::Fill)
+        .align_y(Alignment::Center),
     )
-    .padding(24.0)
+    .padding([12.0, 22.0])
+    .width(Length::Fill);
+
+    let card = container(
+        column![
+            common::banner(
+                art,
+                hue,
+                common::eyebrow("what this world is"),
+                adventure.title.as_str(),
+                adventure.headline.as_str(),
+                HEADER_HEIGHT,
+            ),
+            scrollable(container(body).padding([16.0, 22.0]).width(Length::Fill))
+                .height(Length::Fill),
+            common::divider(),
+            footer,
+        ]
+        .width(Length::Fill)
+        .height(Length::Fill),
+    )
     .width(Length::Fixed(CARD_WIDTH))
     .height(Length::Fixed(CARD_HEIGHT))
+    .clip(true)
     .style(theme::lightbox_card);
 
     let card = mouse_area(card).on_press(Message::Noop);

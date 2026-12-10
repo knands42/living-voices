@@ -124,6 +124,15 @@ pub fn rail(_theme: &Theme) -> container::Style {
         })
 }
 
+/// A bottom-heavy scrim for text laid over a picture.
+pub fn scrim(_theme: &Theme) -> container::Style {
+    container::Style::default().background(vertical(&[
+        (0.0, alpha(BG_DEEPEST, 0.94)),
+        (0.55, alpha(BG_DEEPEST, 0.45)),
+        (1.0, alpha(BG_DEEPEST, 0.0)),
+    ]))
+}
+
 /// A quieter inset surface, for sections inside a panel.
 pub fn inset(_theme: &Theme) -> container::Style {
     container::Style::default()

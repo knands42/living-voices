@@ -60,7 +60,7 @@ fn featured(home_state: &State) -> Element<'_, Message> {
         return empty_state();
     };
 
-    let hue = hue_of(&newest.title);
+    let hue = common::title_hue(&newest.title);
     let accent = theme::hsv(hue, 0.45, 0.82);
 
     let plate = container(
@@ -120,7 +120,7 @@ fn featured(home_state: &State) -> Element<'_, Message> {
             button(text("Begin the story").size(13.0))
                 .padding([11.0, 20.0])
                 .style(theme::send_button)
-                .on_press(Message::ChatRequested),
+                .on_press(Message::OpenAdventurePreview(newest.id)),
             Space::new().width(Length::Fill),
         ]
         .spacing(12.0)
@@ -176,7 +176,7 @@ fn shelf(home_state: &State) -> Element<'_, Message> {
 
 fn shelf_card(entry: &OngoingAdventure) -> Element<'_, Message> {
     let adventure = &entry.adventure;
-    let hue = hue_of(&adventure.title);
+    let hue = common::title_hue(&adventure.title);
     let accent = theme::hsv(hue, 0.42, 0.80);
     let progress = if entry.total_acts > 0 {
         entry.current_act as f32 / entry.total_acts as f32
@@ -242,7 +242,7 @@ fn shelf_card(entry: &OngoingAdventure) -> Element<'_, Message> {
             .height(Length::Fixed(SHELF_CARD_HEIGHT))
             .style(theme::shelf_card(hue, 0.0)),
     )
-    .on_press(Message::OpenAdventure(adventure.id))
+    .on_press(Message::OpenAdventurePreview(adventure.id))
     .into()
 }
 
@@ -324,7 +324,7 @@ fn grid<'a>(adventures: &[&'a AdventureSummary], columns: usize) -> Element<'a, 
 }
 
 fn grid_card(adventure: &AdventureSummary) -> Element<'_, Message> {
-    let hue = hue_of(&adventure.title);
+    let hue = common::title_hue(&adventure.title);
 
     let cover = container(
         text(monogram(&adventure.title))
@@ -377,7 +377,7 @@ fn grid_card(adventure: &AdventureSummary) -> Element<'_, Message> {
             .clip(true)
             .style(theme::shelf_card(hue, 0.0)),
     )
-    .on_press(Message::OpenAdventure(adventure.id))
+    .on_press(Message::OpenAdventurePreview(adventure.id))
     .into()
 }
 
@@ -571,7 +571,7 @@ pub fn new_adventure_popup(home_state: &State) -> Element<'_, Message> {
 
 // --- small things ---------------------------------------------------------
 
-fn status_badge(status: AdventureStatus) -> Element<'static, Message> {
+pub(super) fn status_badge(status: AdventureStatus) -> Element<'static, Message> {
     let (label, color) = match status {
         AdventureStatus::Draft => ("draft", theme::TEXT_DIM),
         AdventureStatus::Private => ("private", theme::SEA),
@@ -637,12 +637,4 @@ fn meta_line(adventure: &AdventureSummary) -> String {
     } else {
         format!("{} · updated {updated}", adventure.tags.join(" · "))
     }
-}
-
-fn hue_of(title: &str) -> f32 {
-    let mut sum: u32 = 0;
-    for byte in title.bytes() {
-        sum = sum.wrapping_mul(31).wrapping_add(byte as u32);
-    }
-    (sum % 360) as f32
 }

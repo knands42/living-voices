@@ -3,7 +3,8 @@ use std::hash::{Hash, Hasher};
 
 use crate::backend::domain::character::Character;
 use crate::ui::{assets, theme};
-use iced::widget::{Container, Space, canvas, container, image, progress_bar, text};
+use iced::widget::text::Wrapping;
+use iced::widget::{Container, Space, canvas, column, container, image, progress_bar, stack, text};
 use iced::{Alignment, ContentFit, Element, Font, Length};
 
 // Typography
@@ -46,6 +47,15 @@ pub fn name_hue(name: &str) -> f32 {
     (hasher.finish() % 360) as f32
 }
 
+/// A stable hue for a story title, so its plate matches wherever it appears.
+pub fn title_hue(title: &str) -> f32 {
+    let mut sum: u32 = 0;
+    for byte in title.bytes() {
+        sum = sum.wrapping_mul(31).wrapping_add(byte as u32);
+    }
+    (sum % 360) as f32
+}
+
 /// A panel title, e.g. "Cast".
 pub fn heading<Message: 'static>(label: &str) -> Element<'_, Message> {
     text(label)
@@ -70,6 +80,65 @@ pub fn panel<'a, Message: 'static>(
     padding: f32,
 ) -> Container<'a, Message> {
     container(content).padding(padding).style(theme::panel)
+}
+
+/// A full-width picture with a scrim and three lines laid over it, or a
+/// hue-tinted plate when the story has no art yet.
+pub fn banner<'a, Message: 'static>(
+    art: Option<&'a image::Handle>,
+    hue: f32,
+    kicker: Element<'a, Message>,
+    title: &'a str,
+    subtitle: &'a str,
+    height: f32,
+) -> Element<'a, Message> {
+    let plate: Element<'a, Message> = match art {
+        Some(handle) => image(handle.clone())
+            .width(Length::Fill)
+            .height(Length::Fixed(height))
+            .content_fit(ContentFit::Cover)
+            .into(),
+        None => container(
+            text(title.chars().next().unwrap_or('✦').to_string())
+                .size(height * 0.24)
+                .color(theme::alpha(theme::TEXT_LIGHT, 0.32))
+                .font(brand()),
+        )
+        .width(Length::Fill)
+        .height(Length::Fixed(height))
+        .align_x(Alignment::Center)
+        .align_y(Alignment::Center)
+        .style(theme::cover(hue))
+        .into(),
+    };
+
+    let words = column![
+        kicker,
+        text(title)
+            .size(30.0)
+            .color(theme::GOLD)
+            .font(brand())
+            .wrapping(Wrapping::Word),
+        text(subtitle)
+            .size(13.5)
+            .color(theme::alpha(theme::TEXT_LIGHT, 0.86))
+            .width(Length::Fill)
+            .wrapping(Wrapping::Word),
+    ]
+    .spacing(7.0)
+    .width(Length::Fill);
+
+    let overlay = container(words)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .padding([18.0, 24.0])
+        .align_y(Alignment::End)
+        .style(theme::scrim);
+
+    container(stack([plate, overlay.into()]))
+        .width(Length::Fill)
+        .height(Length::Fixed(height))
+        .into()
 }
 
 /// A tiny all-caps label, the kind that sits above a number.

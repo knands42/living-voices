@@ -18,10 +18,12 @@ pub fn meta_rail(chat_state: &OngoingAdventure) -> Element<'_, Message> {
         .collect();
 
     let threads = scene.open_threads.clone();
+    let thread_count = threads.len();
 
     let head = row![
         common::heading("What's going on"),
         Space::new().width(Length::Fill),
+        thread_badge(thread_count),
     ]
     .align_y(Alignment::Center);
 

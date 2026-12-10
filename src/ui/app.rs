@@ -63,8 +63,12 @@ impl<
             config.clone(),
             handle.clone(),
         );
-        let (main_hub, hub_task) =
-            main_hub::State::boot(ctx.adventure_manager.clone(), handle.clone());
+        let (main_hub, hub_task) = main_hub::State::boot(
+            ctx.adventure_manager.clone(),
+            ctx.adventure_gallery.clone(),
+            ctx.character_manager.gallery().clone(),
+            handle.clone(),
+        );
         let (builder, _builder_task) = builder::State::boot(
             ctx.adventure_manager.clone(),
             ctx.character_manager.clone(),
