@@ -16,13 +16,19 @@ pub fn header(
     revealed: Option<layout::Rail>,
     lore_open: bool,
 ) -> Element<'_, Message> {
-    row![
-        leading(fit, revealed),
-        title_block(adventure, fit.adventure_headline),
-        trailing(fit, revealed, lore_open),
-    ]
-    .spacing(14.0)
-    .align_y(Alignment::Center)
+    container(
+        row![
+            leading(fit, revealed),
+            title_block(adventure, fit.adventure_headline),
+            trailing(fit, revealed, lore_open),
+        ]
+        .spacing(14.0)
+        .width(Length::Fill)
+        .align_y(Alignment::Center),
+    )
+    .padding([10.0, 14.0])
+    .width(Length::Fill)
+    .style(theme::header_bar)
     .into()
 }
 

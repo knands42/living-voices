@@ -1,6 +1,6 @@
 use iced::widget::text::Wrapping;
-use iced::widget::{Space, column, container, scrollable, text};
-use iced::{Element, Length};
+use iced::widget::{Space, column, container, row, scrollable, text};
+use iced::{Alignment, Element, Length};
 
 use crate::backend::domain::memory::{CharacterCondition, Fact, State as SceneState};
 use crate::ui::pages::chat::{Message, OngoingAdventure};
@@ -19,8 +19,14 @@ pub fn meta_rail(chat_state: &OngoingAdventure) -> Element<'_, Message> {
 
     let threads = scene.open_threads.clone();
 
-    let mut notes = column![common::heading("What's going on")]
-        .spacing(14.0)
+    let head = row![
+        common::heading("What's going on"),
+        Space::new().width(Length::Fill),
+    ]
+    .align_y(Alignment::Center);
+
+    let mut notes = column![head, common::divider()]
+        .spacing(12.0)
         .width(Length::Fill);
 
     notes = notes.push(note_card("Conditions", conditions));
@@ -43,31 +49,50 @@ pub fn meta_rail(chat_state: &OngoingAdventure) -> Element<'_, Message> {
     .spacing(14.0)
     .width(Length::Fill);
 
-    common::panel(rail, 14.0)
+    container(rail)
+        .padding(16.0)
         .width(Length::Fixed(META_LENGTH))
         .height(Length::Fill)
+        .style(theme::rail)
         .into()
+}
+
+fn thread_badge(count: usize) -> Element<'static, Message> {
+    container(
+        text(format!("{count} open"))
+            .size(10.0)
+            .color(theme::AMBER)
+            .font(common::semibold()),
+    )
+    .padding([2.0, 8.0])
+    .style(theme::badge(theme::AMBER))
+    .into()
 }
 
 fn time_and_place(scene_state: &SceneState) -> Element<'_, Message> {
     let card = column![
+        common::eyebrow("scene"),
         text(scene_state.place.as_str())
-            .size(15.5)
+            .size(16.5)
             .color(theme::TEXT_LIGHT)
+            .font(common::semibold())
             .wrapping(Wrapping::Word),
-        text(scene_state.day.as_str())
-            .size(13.0)
-            .color(theme::TEXT_MUTED)
-            .width(Length::Fill)
-            .wrapping(Wrapping::Word),
-        Space::new().height(Length::Fixed(3.0)),
-        Space::new().height(Length::Fixed(3.0)),
+        row![
+            common::dot(4.0, theme::alpha(theme::GOLD, 0.85)),
+            text(scene_state.day.as_str())
+                .size(12.5)
+                .color(theme::TEXT_MUTED)
+                .width(Length::Fill)
+                .wrapping(Wrapping::Word),
+        ]
+        .spacing(7.0)
+        .align_y(Alignment::Center),
     ]
     .spacing(6.0)
     .width(Length::Fill);
 
     container(card)
-        .padding([11.0, 13.0])
+        .padding([12.0, 14.0])
         .width(Length::Fill)
         .style(theme::inset)
         .into()
@@ -78,20 +103,30 @@ fn note_card(title: &str, items: Vec<String>) -> Element<'_, Message> {
         return Space::new().into();
     }
 
-    let mut rows = column![].spacing(4.0);
+    let mut rows = column![].spacing(6.0);
 
     for item in items {
         rows = rows.push(
-            text(format!("· {item}"))
-                .size(13.5)
-                .color(theme::TEXT_MUTED)
-                .width(Length::Fill)
-                .wrapping(Wrapping::Word),
+            row![
+                container(
+                    Space::new()
+                        .width(Length::Fixed(4.0))
+                        .height(Length::Fixed(4.0)),
+                )
+                .style(|_theme| theme::accent(theme::AMBER, 0.75)),
+                text(item)
+                    .size(13.5)
+                    .color(theme::TEXT_MUTED)
+                    .width(Length::Fill)
+                    .wrapping(Wrapping::Word),
+            ]
+            .spacing(8.0)
+            .align_y(Alignment::Start),
         );
     }
 
     let card = container(rows)
-        .padding([8.0, 10.0])
+        .padding([10.0, 12.0])
         .width(Length::Fill)
         .style(theme::inset);
 
@@ -99,21 +134,28 @@ fn note_card(title: &str, items: Vec<String>) -> Element<'_, Message> {
 }
 
 fn fact_row(fact: &Fact) -> Element<'_, Message> {
+    let spine = container(Space::new().width(Length::Fixed(3.0)).height(Length::Fill))
+        .style(|_theme| theme::accent(theme::BRONZE, 0.85));
+
     container(
-        column![
-            text(fact.subject.as_str())
-                .size(13.5)
-                .color(theme::BRONZE)
-                .font(common::semibold()),
-            text(fact.fact.as_str())
-                .size(13.5)
-                .color(theme::TEXT_MUTED)
-                .width(Length::Fill)
-                .wrapping(Wrapping::Word),
+        row![
+            spine,
+            column![
+                text(fact.subject.as_str())
+                    .size(13.5)
+                    .color(theme::BRONZE)
+                    .font(common::semibold()),
+                text(fact.fact.as_str())
+                    .size(13.5)
+                    .color(theme::TEXT_MUTED)
+                    .width(Length::Fill)
+                    .wrapping(Wrapping::Word),
+            ]
+            .spacing(3.0),
         ]
-        .spacing(3.0),
+        .spacing(10.0),
     )
-    .padding([8.0, 10.0])
+    .padding([9.0, 11.0])
     .width(Length::Fill)
     .style(theme::inset)
     .into()

@@ -8,12 +8,12 @@ use crate::ui::{common, theme};
 const PREVIEW_SIZE: f32 = 13.5;
 
 pub fn composer(chat_state: &OngoingAdventure) -> Element<'_, Message> {
-    let can_send = !chat_state.input_message.trim().is_empty()
-        && !chat_state.awaiting_reply
-        && !chat_state.warming;
+    let ready = !chat_state.warming;
+    let can_send =
+        ready && !chat_state.input_message.trim().is_empty() && !chat_state.awaiting_reply;
 
-    let input = text_input("Speak, or do something…", chat_state.input_message.as_str())
-        .on_input(Message::InputMessageChanged)
+    let input = text_input(placeholder(chat_state), chat_state.input_message.as_str())
+        .on_input_maybe(ready.then_some(Message::InputMessageChanged))
         .on_submit(Message::Send)
         .padding([13.0, 15.0])
         .size(14.5)
@@ -34,13 +34,27 @@ pub fn composer(chat_state: &OngoingAdventure) -> Element<'_, Message> {
         Space::new().into()
     });
 
-    stack
-        .push(
-            row![input.width(Length::Fill), send]
-                .spacing(9.0)
-                .align_y(Alignment::Center),
-        )
-        .into()
+    container(
+        stack
+            .push(
+                row![input.width(Length::Fill), send]
+                    .spacing(9.0)
+                    .align_y(Alignment::Center),
+            )
+            .width(Length::Fill),
+    )
+    .padding([10.0, 11.0])
+    .width(Length::Fill)
+    .style(theme::composer_bar)
+    .into()
+}
+
+fn placeholder(chat_state: &OngoingAdventure) -> &'static str {
+    if chat_state.warming {
+        "Waiting for the text engine…"
+    } else {
+        "Speak, or do something…"
+    }
 }
 
 fn preview(draft: &str) -> Element<'_, Message> {

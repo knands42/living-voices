@@ -102,6 +102,28 @@ pub fn panel(_theme: &Theme) -> container::Style {
         })
 }
 
+/// A side rail: deeper than the transcript so the three columns read as a
+/// room instead of one flat sheet.
+pub fn rail(_theme: &Theme) -> container::Style {
+    container::Style::default()
+        .background(vertical(&[
+            (0.0, Color::from_rgb8(0x1f, 0x1a, 0x16)),
+            (0.55, BG_PANEL),
+            (1.0, Color::from_rgb8(0x15, 0x11, 0x0e)),
+        ]))
+        .border(
+            Border::default()
+                .rounded(20.0)
+                .width(1.0)
+                .color(alpha(BRONZE, 0.26)),
+        )
+        .shadow(Shadow {
+            color: alpha(BG_DEEPEST, 0.55),
+            offset: Vector::new(0.0, 12.0),
+            blur_radius: 28.0,
+        })
+}
+
 /// A quieter inset surface, for sections inside a panel.
 pub fn inset(_theme: &Theme) -> container::Style {
     container::Style::default()
@@ -114,7 +136,6 @@ pub fn inset(_theme: &Theme) -> container::Style {
         )
 }
 
-/// The dimmed card the player sits in, at the top of the cast list.
 /// The chat header: a strip raised off the page, because a control on a flat
 /// gradient reads as a label instead of a button.
 pub fn header_bar(_theme: &Theme) -> container::Style {
@@ -136,6 +157,7 @@ pub fn header_bar(_theme: &Theme) -> container::Style {
         })
 }
 
+/// The dimmed card the player sits in, at the top of the cast list.
 pub fn player_card(_theme: &Theme) -> container::Style {
     container::Style::default()
         .background(alpha(BRONZE, 0.07))
@@ -237,19 +259,29 @@ pub fn bubble(hue: f32, is_player: bool, a: f32) -> container::Style {
             ]))
             .border(
                 Border::default()
-                    .rounded(16.0)
+                    .rounded(18.0)
                     .width(1.0)
                     .color(alpha(hsv(hue, 0.44, 0.50), a)),
             )
+            .shadow(Shadow {
+                color: alpha(BG_DEEPEST, 0.28 * a),
+                offset: Vector::new(0.0, 3.0),
+                blur_radius: 10.0,
+            })
     } else {
         container::Style::default()
             .background(alpha(BG_PANEL_ALT, a))
             .border(
                 Border::default()
-                    .rounded(16.0)
+                    .rounded(18.0)
                     .width(1.0)
                     .color(alpha(BRONZE_DIM, a)),
             )
+            .shadow(Shadow {
+                color: alpha(BG_DEEPEST, 0.24 * a),
+                offset: Vector::new(0.0, 3.0),
+                blur_radius: 10.0,
+            })
     }
 }
 
@@ -325,22 +357,43 @@ pub fn send_button(_theme: &Theme, status: button::Status) -> button::Style {
 
 pub fn composer(_theme: &Theme, status: text_input::Status) -> text_input::Style {
     let focused = matches!(status, text_input::Status::Focused { .. });
+    let disabled = matches!(status, text_input::Status::Disabled);
 
     text_input::Style {
-        background: Background::Color(alpha(BG_SUNK, 0.92)),
+        background: Background::Color(alpha(BG_SUNK, if disabled { 0.5 } else { 0.92 })),
         border: Border::default()
             .rounded(14.0)
             .width(1.0)
-            .color(if focused {
-                alpha(GOLD, 0.55)
-            } else {
-                BRONZE_DIM
+            .color(match (focused, disabled) {
+                (_, true) => alpha(BRONZE_DIM, 0.45),
+                (true, false) => alpha(GOLD, 0.55),
+                (false, false) => BRONZE_DIM,
             }),
         icon: TEXT_MUTED,
-        placeholder: TEXT_DIM,
-        value: TEXT_LIGHT,
+        placeholder: if disabled {
+            alpha(TEXT_DIM, 0.7)
+        } else {
+            TEXT_DIM
+        },
+        value: if disabled {
+            alpha(TEXT_MUTED, 0.8)
+        } else {
+            TEXT_LIGHT
+        },
         selection: alpha(BRONZE, 0.85),
     }
+}
+
+/// The sunken strip the composer floats in, so the input reads as one control.
+pub fn composer_bar(_theme: &Theme) -> container::Style {
+    container::Style::default()
+        .background(alpha(BG_SUNK, 0.55))
+        .border(
+            Border::default()
+                .rounded(18.0)
+                .width(1.0)
+                .color(alpha(BRONZE_DIM, 0.65)),
+        )
 }
 
 // --- bars -----------------------------------------------------------------

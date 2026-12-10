@@ -12,10 +12,10 @@ use crate::ui::pages::setup::view::{specs, verdict};
 use crate::ui::pages::setup::working::working;
 use crate::ui::pages::{Event, Page};
 use crate::ui::task::on_tokio;
-use crate::ui::theme;
+use crate::ui::{common, theme};
 use iced::futures::SinkExt;
 use iced::futures::channel::mpsc::Sender;
-use iced::widget::{container, scrollable};
+use iced::widget::{Space, button, column, container, row, scrollable, text};
 use iced::{Alignment, Element, Length, Task};
 
 const PROGRESS_EVERY_BYTES: u64 = 64 * 1024 * 1024;
@@ -26,6 +26,7 @@ pub enum Message {
     NarratorToggled(bool),
     MediaToggled(bool),
     Confirmed,
+    Reconfigure,
     BackRequested,
     Progress { stage: Stage, progress: Progress },
     Provisioned,
@@ -207,6 +208,15 @@ impl State {
 
                 return (self.start(), Event::None);
             }
+            Message::Reconfigure => {
+                self.narrator_engine = self.config.settings().models.narrator.enabled;
+                self.media_engine = self.config.settings().models.image.enabled;
+                self.phase = Phase::Asking;
+                self.stage = Stage::Text;
+                self.progress = None;
+                self.notice =
+                    Some("Change what runs beside the story. Installed weights are kept.");
+            }
             Message::BackRequested => return (Task::none(), Event::Show(Page::MainHub)),
             Message::Progress { stage, progress } => {
                 self.stage = stage;
@@ -239,7 +249,12 @@ impl State {
                 self.progress.as_ref(),
                 self.spinner,
             ),
-            Phase::Provisioned => working("Setup complete", self.stage, steps, None, self.spinner),
+            Phase::Provisioned => column![
+                working("Setup complete", self.stage, steps, None, self.spinner),
+                reconfigure(),
+            ]
+            .spacing(10.0)
+            .into(),
             Phase::Asking | Phase::Failed(_) => question(self),
         };
 
@@ -294,6 +309,24 @@ impl State {
             self.handle.clone(),
         )
     }
+}
+
+fn reconfigure() -> Element<'static, Message> {
+    row![
+        text("Change the engines, or turn images on.")
+            .size(11.5)
+            .color(theme::TEXT_DIM)
+            .font(common::italic()),
+        Space::new().width(Length::Fill),
+        button(text("Reconfigure").size(12.5).font(common::semibold()))
+            .padding([8.0, 16.0])
+            .style(theme::back_button)
+            .on_press(Message::Reconfigure),
+    ]
+    .spacing(12.0)
+    .align_y(Alignment::Center)
+    .width(Length::Fill)
+    .into()
 }
 
 fn ticker_stream() -> impl iced::futures::Stream<Item = Message> {
