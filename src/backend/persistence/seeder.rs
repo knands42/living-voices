@@ -79,188 +79,6 @@ pub struct SeedAdventure {
 
 pub const SEED_ADVENTURES: &[SeedAdventure] = &[
     SeedAdventure {
-        title: "The Salt Lantern",
-        description: "A lighthouse keeper's apprentice works a night shift with a broken \
-                      radio, an overdue ship and a logbook that has to be correct.",
-        genre: Some("drama"),
-        tone: Some("calm"),
-        tags: &["drama", "calm", "slice-of-life"],
-        lore: "Ambrey Point lighthouse runs three shifts a day. The logbook records every \
-               ship sighted, every lamp failure and every radio call. Keepers write each \
-               entry when it happens. A late entry is treated the same as a missing one.",
-        characters: &[
-            SeedCharacter {
-                name: "Wren Ilverine",
-                genre: "female",
-                description: "Apprentice at the lighthouse, third month on the job.",
-                backstory: "Wren took the post because it came with housing. She is still \
-                            learning the logbook rules and does not like the night shift \
-                            on her own.",
-                identity_prompt: "young woman in her early twenties, sun-weathered \
-                                  freckled skin, copper hair braided tight, sharp grey \
-                                  eyes, wiry build, painterly illustration, warm lamplight",
-                current_outfit: "tarred sou'wester hat over the braid, oversized oilskin \
-                                 coat two sizes too big, hem frayed and salt-stained, \
-                                 stub of pencil tucked behind one ear",
-                status: "active",
-                traits: &[
-                    "Writes everything down",
-                    "Does not like being alone at night",
-                ],
-                tags: &["protagonist", "grounded"],
-                relations: &[("Corrant Vey", "Apprenticed to")],
-                message_example: r#"You: "The radio is dead."
-
-Wren: *turns the dial twice, then opens the logbook* "Dead since 22:10. I turned it off and on again. It stayed dead."
-
-You: "Did you check the battery?"
-
-Wren: "There is no battery. The holder is empty." *writes the time in the margin* "That is two problems, and I only have one pencil.""#,
-            },
-            SeedCharacter {
-                name: "Corrant Vey",
-                genre: "male",
-                description: "Senior keeper, on the phone from the harbour office.",
-                backstory: "Corrant has run the lighthouse for eleven years. He is at the \
-                            harbour office tonight and cannot leave until the weather clears.",
-                identity_prompt: "gaunt old man, long grey beard, face lined like \
-                                  driftwood, storm-grey eyes, weathered skin, stooped \
-                                  build, painterly illustration, dim lamplight",
-                current_outfit: "heavy wool coat worn over a lamplighter's leather apron, \
-                                 worn leather gloves",
-                status: "active",
-                traits: &["Checks the logbook first", "Speaks in short sentences"],
-                tags: &["mentor", "mature"],
-                relations: &[("Wren Ilverine", "Apprentice of")],
-                message_example: r#"You: "The radio is dead."
-
-Corrant: "Did you write down the time?"
-
-You: "22:10."
-
-Corrant: "Good. Now check the battery holder. If it is empty, we have a problem, not an excuse." *the phone clicks as he moves it to the other ear* "Read the entry back to me exactly as you wrote it.""#,
-            },
-            SeedCharacter {
-                name: "Mistress Obal",
-                genre: "female",
-                description: "Harbour clerk. Keeps the keys to the supply cabinet.",
-                backstory: "Obal has worked at the harbour office for forty years. She signs \
-                            out the lighthouse supplies and knows where everything is kept.",
-                identity_prompt: "stout elderly clerk, steel-grey bun, round lined face, \
-                                  wire spectacles pushed up into her hair, ink-stained \
-                                  fingers, painterly illustration",
-                current_outfit: "high-collared dark dress, a ledger tucked under one arm",
-                status: "active",
-                traits: &[
-                    "Keeps the keys",
-                    "Does not lend supplies without a signature",
-                ],
-                tags: &["ally"],
-                relations: &[("Wren Ilverine", "Signs out her supplies")],
-                message_example: r#"You: "We need a new radio battery."
-
-Obal: "Sign for it. Date, time and initials."
-
-You: "Can I sign without the form?"
-
-Obal: *slides the form across the desk and taps the first line* "No. Fill it in and I can sign out the battery." ((the form is one line long))"#,
-            },
-        ],
-        acts: &[
-            SeedAct {
-                goal: "Get the radio working before the next ship calls the lighthouse.",
-                trigger: Some("The radio dies at the start of the night shift."),
-                status: ActStatus::Active,
-            },
-            SeedAct {
-                goal: "Record the ship Halvard as overdue once the radio works again.",
-                trigger: Some("The radio comes back and the Halvard has not called."),
-                status: ActStatus::Unstarted,
-            },
-            SeedAct {
-                goal: "Decide who signs the logbook for the night shift.",
-                trigger: Some("Corrant cannot get back before morning."),
-                status: ActStatus::Unstarted,
-            },
-        ],
-        state: SeedState {
-            day: "Night shift, 22:10",
-            place: "Lamp room, Ambrey Point lighthouse",
-            open_threads: &[
-                "The radio died at 22:10 and the battery holder is empty",
-                "The ship Halvard is due at 22:30 and has not called",
-            ],
-            character_conditions: &[("Wren Ilverine", "cold hands, third hour without a break")],
-        },
-        facts: &[
-            SeedFact {
-                subject: "The radio",
-                fact: "Is dead because the battery holder is empty.",
-            },
-            SeedFact {
-                subject: "The ship Halvard",
-                fact: "Is due at 22:30 and has not made its radio call.",
-            },
-            SeedFact {
-                subject: "The lighthouse logbook",
-                fact: "Records every ship, lamp failure and radio call with the exact time.",
-            },
-        ],
-        messages: &[
-            SeedMessage {
-                speaker: None,
-                text: "The lamp room is warm and the lamp is lit. The clock on the wall \
-                       reads 22:10. The radio makes one short burst of static and then \
-                       goes quiet.",
-            },
-            SeedMessage {
-                speaker: Some("Wren Ilverine"),
-                text: "*turns the volume dial twice* The radio is dead. Not quiet, dead.",
-            },
-            SeedMessage {
-                speaker: None,
-                text: "Wren writes the time in the logbook. She holds the pencil over the \
-                       page and waits for the next thing to happen.",
-            },
-            SeedMessage {
-                speaker: Some("Corrant Vey"),
-                text: "*on the phone from the harbour office* Read me the logbook entry \
-                       first. Then tell me what the radio is doing, in that order.",
-            },
-            SeedMessage {
-                speaker: Some("Wren Ilverine"),
-                text: "22:10, radio dead. 22:12, turned the dial, no sound. 22:14, checked \
-                       the battery holder, it is empty.",
-            },
-            SeedMessage {
-                speaker: Some("Corrant Vey"),
-                text: "Call Obal at the harbour office. The spare battery is in the supply \
-                       cabinet. Sign for it and bring it back.",
-            },
-            SeedMessage {
-                speaker: Some("Mistress Obal"),
-                text: "*on the phone* I can sign out one battery. I need the time, your \
-                       initials and the word urgent on the line.",
-            },
-            SeedMessage {
-                speaker: Some("Wren Ilverine"),
-                text: "The clock says 22:40. The Halvard should have called at 22:30. It \
-                       has not called.",
-            },
-            SeedMessage {
-                speaker: None,
-                text: "Obal comes up to the lamp room with the battery. The radio comes \
-                       back on at 22:55. The first call it picks up is the Halvard, \
-                       twenty-five minutes late.",
-            },
-            SeedMessage {
-                speaker: Some("Corrant Vey"),
-                text: "Write the call down with the real time and the real reason. Late \
-                       call, late entry, both in the book.",
-            },
-        ],
-    },
-    SeedAdventure {
         title: "The Ghost Light",
         description: "A harbour keeper and a salvage captain row out to a ship that sank \
                       ten years ago. They carry one rusted candle that has to be lit on \
@@ -449,143 +267,131 @@ Tam: "Turn the candle a quarter turn. Then light it and I can go." ((please))"#,
         ],
     },
     SeedAdventure {
-        title: "The Ledger of Ashes",
-        description: "Two brothers go to court over a family debt. The court only accepts \
-                      a debt that has been read aloud.",
-        genre: Some("historical"),
-        tone: Some("dark"),
-        tags: &["historical", "dark", "political", "mature"],
-        lore: "The Tribunal of the Ninth Reading keeps one ledger of debts. A debt is valid \
-               only after it has been read aloud in court. A debt read three times cannot \
-               be struck from the ledger.",
-        characters: &[
-            SeedCharacter {
-                name: "Aleksei Varn",
-                genre: "male",
-                description: "Elder brother. Wants the court to strike the debt.",
-                backstory: "Aleksei has spent eight years trying to have the debt struck. \
-                            He cannot read aloud in court, so Mira has to read for him.",
-                identity_prompt: "tall stooped man in his late thirties, black hair swept \
-                                  back from hollow cheeks, pale watchful eyes, long drawn \
-                                  face, dark historical painterly illustration",
-                current_outfit: "charcoal-grey coat with ash on the cuffs, dark gloves",
-                status: "active",
-                traits: &["Will not read aloud", "Keeps a copy of every court entry"],
-                tags: &["protagonist", "political"],
-                relations: &[("Mira Varn", "Brother of")],
-                message_example: r#"You: "They will read it out again."
+        title: "The Last Crossing",
+        description: "A river ferry keeper has one crossing left before the season closes. \
+                      She will not say who the bell on the far bank is ringing for.",
+        genre: Some("drama"),
+        tone: Some("tense"),
+        tags: &["drama", "tense", "solo"],
+        lore: "The ferry at Hallow Ford runs one crossing at dusk and closes when the \
+               river ices. The keeper rows alone and takes one passenger at a time. A bell \
+               on the far bank rings when a crossing is expected. It has not rung since \
+               the spring flood, when the keeper lost her brother on the water.",
+        characters: &[SeedCharacter {
+            name: "Sable Quint",
+            genre: "female",
+            description: "Ferry keeper at Hallow Ford, alone on the water since spring.",
+            backstory: "Sable has run the ferry for nineteen years. Her brother took the \
+                            oar the night of the spring flood and did not come back. She has \
+                            not let anyone else row since.",
+            identity_prompt: "woman in her fifties, cropped iron-grey hair, deep \
+                                  weather lines, broad hands, dark green oilskin, painterly \
+                                  illustration, dusk river light",
+            current_outfit: "dark green oilskin coat, wool scarf wound twice, one oar \
+                                 held across her knees",
+            status: "active",
+            traits: &["Rows alone", "Answers a question with a question"],
+            tags: &["companion", "grounded"],
+            relations: &[],
+            message_example: r#"You: "Who is the second oar for?"
 
-Aleksei: "They will. And I will sit through the third reading, and the fourth, and not one of them will have said it right."
+Sable: *looks at the empty seat, then at the water* "Nobody. It balances the boat."
 
-You: "Then read it yourself and be done with it."
+You: "It is a spare, then."
 
-Aleksei: *a long pause, then quieter than before* "I cannot. Eight years, and I still cannot put the words in the order they are written.""#,
-            },
-            SeedCharacter {
-                name: "Mira Varn",
-                genre: "male",
-                description: "Younger brother. Wants the debt paid, not struck.",
-                backstory: "Mira believes the family should pay what their father owed. He \
-                            has read the entry aloud twice already.",
-                identity_prompt: "broad-shouldered young man, shaved head, burn scar \
-                                  running up one forearm, unwavering pale eyes, square jaw, \
-                                  dark historical painterly illustration",
-                current_outfit: "dark wool coat, bare hands",
-                status: "active",
-                traits: &["Reads aloud in court", "Keeps the debt record"],
-                tags: &["protagonist", "action-heavy"],
-                relations: &[("Aleksei Varn", "Brother of")],
-                message_example: r#"You: "Aleksei cannot say it. You can."
-
-Mira: *opens the entry and reads without stopping* "And the house of Varn was found owing." *looks up* "There. It has been said in the room and they cannot pretend otherwise."
-
-You: "That is not honouring it."
-
-Mira: "Four hundred and six entries. I have counted them." *closes the book* "I will count them again tomorrow, and the debt will still be the only thing we own.""#,
-            },
-            SeedCharacter {
-                name: "Clerk Ilm",
-                genre: "androgynous",
-                description: "Court clerk. Records every reading.",
-                backstory: "Ilm has recorded every court reading for eleven years. They do \
-                            not speak for the Tribunal.",
-                identity_prompt: "androgynous figure of indeterminate age, face smudged \
-                                  with soot, one eye clouded white, gaunt build, dark \
-                                  historical painterly illustration",
-                current_outfit: "ash-grey robes, ledger pressed flat against the chest",
-                status: "inactive",
-                traits: &["Records the readings", "Answers in short sentences"],
-                tags: &["mentor"],
-                relations: &[("Mira Varn", "Records for")],
-                message_example: r#"You: "Do you speak for the Tribunal?"
-
-Clerk Ilm: *keeps writing, one clouded eye on the page and the other somewhere else* "I record for it. Speaking is a different office."
-
-You: "Then who do I ask about the Varn entry?"
-
-Clerk Ilm: "You ask the room, and the room gets read to you." *presses the ledger flat against the chest* "I was present for nine readings. I can name everyone else who was. I cannot tell you what it means.""#,
-            },
-        ],
+Sable: "It is a spare." *sets the oar down where it was* "Ask me something else, and ask it before the bell rings.""#,
+        }],
         acts: &[
             SeedAct {
-                goal: "Hear the third reading and decide whether the debt is struck or paid.",
-                trigger: Some("The court calls the third reading of the Varn debt."),
+                goal: "Take the last crossing of the season before the river closes.",
+                trigger: Some(
+                    "Sable unties the ferry at dusk and will not wait for another passenger.",
+                ),
                 status: ActStatus::Active,
             },
             SeedAct {
-                goal: "Find out which clerk can change the ledger before the third reading ends.",
-                trigger: Some("Aleksei learns the debt can only be struck between readings."),
+                goal: "Find out who the bell on the far bank is ringing for.",
+                trigger: Some("Halfway across, the far bank bell rings once."),
                 status: ActStatus::Unstarted,
             },
             SeedAct {
-                goal: "Choose between the brothers how the debt ends.",
-                trigger: Some("Mira offers to be read aloud in place of the debt."),
+                goal: "Decide whether to take the oar when Sable offers it.",
+                trigger: Some("Sable lets go of the oar and lets the current take the boat."),
                 status: ActStatus::Unstarted,
             },
         ],
         state: SeedState {
-            day: "Morning of the third reading",
-            place: "Antechamber of the Tribunal",
+            day: "Dusk, the last ferry of the season",
+            place: "North dock at Hallow Ford",
             open_threads: &[
-                "The third reading of the Varn debt is about to be called",
-                "Aleksei wants the debt struck and Mira wants it paid",
+                "The ferry runs once more before the river ices",
+                "Sable has not let anyone else row since the spring flood",
             ],
-            character_conditions: &[("Aleksei Varn", "will not look at his brother")],
+            character_conditions: &[(
+                "Sable Quint",
+                "has not slept through a night since the flood",
+            )],
         },
         facts: &[
             SeedFact {
-                subject: "The Tribunal ledger",
-                fact: "Records every debt in the city. A debt is valid once read aloud and \
-                       permanent after three readings.",
+                subject: "The Hallow Ford ferry",
+                fact: "Runs one crossing at dusk and closes until the spring thaw.",
             },
             SeedFact {
-                subject: "The Varn debt",
-                fact: "Was entered under the brothers' father and has been read aloud twice.",
+                subject: "Sable Quint",
+                fact: "Lost her brother on the water in the spring flood and rows alone since.",
             },
             SeedFact {
-                subject: "Clerk Ilm",
-                fact: "Has recorded every reading for eleven years and can name who was in \
-                       court for each.",
+                subject: "The far bank bell",
+                fact: "Rings only when a crossing is expected. It has not rung since the flood.",
             },
         ],
         messages: &[
             SeedMessage {
                 speaker: None,
-                text: "The antechamber is cold and quiet. Through the curtain the court \
-                       ledger is open on its stand. The Varn entry has been read aloud \
-                       twice. A clerk clears their throat and the room goes quiet.",
+                text: "The north dock is grey with rain. The ferry is tied up with a rope \
+                       already dark with water, and the river runs high and quiet past it.",
             },
             SeedMessage {
-                speaker: Some("Aleksei Varn"),
-                text: "If the entry is read a third time, the debt becomes permanent and \
-                       no one can strike it. We have until the curtain opens. I cannot \
-                       read it aloud, Mira. Stay silent.",
+                speaker: Some("Sable Quint"),
+                text: "One crossing. Then the river closes and you walk back the way you \
+                       came.",
             },
             SeedMessage {
-                speaker: Some("Mira Varn"),
-                text: "The debt is the last thing our family owns. I will read it a third \
-                       time and pay it. If the court lets me read it in father's place, \
-                       the debt is paid and the name stays clean.",
+                speaker: Some("You"),
+                text: "I need to be on the far bank before dark.",
+            },
+            SeedMessage {
+                speaker: Some("Sable Quint"),
+                text: "*checks the rope, not the passenger* Then get in and keep your \
+                       hands where I can see them. The river is not the only thing out \
+                       here tonight.",
+            },
+            SeedMessage {
+                speaker: None,
+                text: "The ferry slides out from the dock. The oar creaks once and then \
+                       finds its rhythm. There is a second oar lying in the boat, dry, and \
+                       no one sitting where it could be used.",
+            },
+            SeedMessage {
+                speaker: Some("You"),
+                text: "Who is the second oar for?",
+            },
+            SeedMessage {
+                speaker: Some("Sable Quint"),
+                text: "*does not look away from the water* It balances the boat. Ask me \
+                       something else, and ask it before the bell rings.",
+            },
+            SeedMessage {
+                speaker: None,
+                text: "Halfway across, the far bank is only a darker line. A bell rings \
+                       once from somewhere on the other side, clear across the water. \
+                       Sable's hands stop on the oar.",
+            },
+            SeedMessage {
+                speaker: Some("Sable Quint"),
+                text: "That bell has not rung since the flood. Sit still and let me think \
+                       about who is expecting us.",
             },
         ],
     },
