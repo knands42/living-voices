@@ -10,7 +10,8 @@ const DEFAULT_CHAT_MEMORY_URL: &str = "http://localhost:11434/v1";
 const DEFAULT_IMAGE_MODEL_URL: &str = "http://localhost:8188";
 const DEFAULT_IMAGE_OUTPUT_DIR: &str = "comfyui/output";
 
-const DEFAULT_CHAT_TEMPERATURE: f32 = 0.5;
+const DEFAULT_CHAT_TEMPERATURE: f32 = 0.85;
+const DEFAULT_NARRATOR_TEMPERATURE: f32 = 0.7;
 const DEFAULT_MEMORY_TEMPERATURE: f32 = 0.1;
 const DEFAULT_REQUEST_TIMEOUT_SECS: u16 = 120;
 const DEFAULT_KEEP_ALIVE: &str = "5m";
@@ -27,6 +28,7 @@ pub enum SupportedModel {
 #[serde(default)]
 pub struct Models {
     pub chat: TextModel,
+    pub narrator: TextModel,
     pub memory: TextModel,
     pub image: ImageModel,
 }
@@ -35,6 +37,7 @@ impl Default for Models {
     fn default() -> Self {
         Self {
             chat: TextModel::chat_default(),
+            narrator: TextModel::narrator_default(),
             memory: TextModel::memory_default(),
             image: ImageModel::default(),
         }
@@ -45,6 +48,7 @@ impl Default for Models {
 #[serde(default)]
 pub struct TextModel {
     /// Fallback endpoint. A provisioned text engine replaces it through
+    pub enabled: bool,
     pub base_url: String,
     pub model: String,
     pub temperature: f32,
@@ -57,6 +61,14 @@ impl TextModel {
     pub fn chat_default() -> Self {
         Self {
             temperature: DEFAULT_CHAT_TEMPERATURE,
+            ..Self::default()
+        }
+    }
+
+    pub fn narrator_default() -> Self {
+        Self {
+            temperature: DEFAULT_NARRATOR_TEMPERATURE,
+            enabled: false,
             ..Self::default()
         }
     }
@@ -86,6 +98,7 @@ impl TextModel {
 impl Default for TextModel {
     fn default() -> Self {
         Self {
+            enabled: true,
             base_url: DEFAULT_CHAT_MODEL_URL.to_string(),
             model: String::new(),
             temperature: DEFAULT_CHAT_TEMPERATURE,

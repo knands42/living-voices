@@ -22,6 +22,7 @@ const COLUMN_LENGTH: f32 = 620.0;
 
 #[derive(Debug, Clone)]
 pub enum Message {
+    NarratorToggled(bool),
     MediaToggled(bool),
     Confirmed,
     BackRequested,
@@ -128,6 +129,7 @@ pub struct State {
     gpu: Gpu,
     handle: tokio::runtime::Handle,
     recommendation: MediaRecommendation,
+    narrator_engine: bool,
     media_engine: bool,
     phase: Phase,
     stage: Stage,
@@ -143,10 +145,17 @@ impl State {
         handle: tokio::runtime::Handle,
     ) -> (Self, Task<Message>) {
         let recommendation = gpu.media_recommendation();
-        let media_engine = if config.needs_setup() {
-            recommendation.suggests_midia_engine()
+
+        let (narrator_engine, media_engine) = if config.needs_setup() {
+            (
+                recommendation.suggests_narrator_engine(),
+                recommendation.suggests_media_engine(),
+            )
         } else {
-            config.settings().models.image.enabled
+            (
+                config.settings().models.narrator.enabled,
+                config.settings().models.image.enabled,
+            )
         };
 
         let mut state = Self {
@@ -154,6 +163,7 @@ impl State {
             gpu,
             handle,
             recommendation,
+            narrator_engine,
             media_engine,
             phase: Phase::Asking,
             stage: Stage::Text,
@@ -174,12 +184,19 @@ impl State {
 
     pub fn update(&mut self, message: Message) -> (Task<Message>, Event) {
         match message {
+            Message::NarratorToggled(enabled) => {
+                self.narrator_engine = enabled;
+                self.notice = None;
+            }
             Message::MediaToggled(enabled) => {
                 self.media_engine = enabled;
                 self.notice = None;
             }
             Message::Confirmed => {
-                if let Err(err) = self.config.set_custom_config(self.media_engine) {
+                if let Err(err) = self
+                    .config
+                    .set_custom_config(self.narrator_engine, self.media_engine)
+                {
                     log::warn!("could not write the answer into config.toml: {err}");
                 }
 

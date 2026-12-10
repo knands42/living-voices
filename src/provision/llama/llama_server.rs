@@ -12,6 +12,7 @@ use std::time::Duration;
 /// Each role binds its own port so a respawn keeps the same URL.
 pub const CHAT_PORT: u16 = 11_435;
 pub const MEMORY_PORT: u16 = 11_436;
+pub const NARRATOR_PORT: u16 = 11_437;
 const PORT_SEARCH_LIMIT: u16 = 10;
 
 const READY_TIMEOUT: Duration = Duration::from_secs(45);

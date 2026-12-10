@@ -16,6 +16,10 @@ impl EngineProfile {
         }
     }
 
+    pub fn narrator() -> Self {
+        Self::chat()
+    }
+
     pub fn memory() -> Self {
         Self {
             ctx: 8_192,

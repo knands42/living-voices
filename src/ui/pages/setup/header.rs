@@ -16,7 +16,7 @@ pub fn header(setup_state: &State) -> Element<'_, Message> {
             .size(30.0)
             .color(theme::GOLD)
             .font(common::brand()),
-        text("Before the story starts, a word about images")
+        text("Before the story starts, a word about what runs beside it")
             .size(13.0)
             .color(theme::TEXT_MUTED),
         text("one-time setup").size(11.0).color(theme::TEXT_DIM),

@@ -82,5 +82,4 @@ impl AdventureGallery {
             .join(LOCATIONS_DIR)
             .join(slug(scene))
     }
-
 }

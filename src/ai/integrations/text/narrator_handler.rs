@@ -16,7 +16,7 @@ pub struct NarratorHandler {
 
 impl NarratorHandler {
     fn config(&self) -> TextModel {
-        self.config.chat()
+        self.config.narrator()
     }
 
     pub fn new(config: ConfigHandle) -> Self {

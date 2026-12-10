@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
 use super::{CONFIG_FILE, DB_FILE, ImageModel, Settings, TextModel, base_dir, load_settings};
+use crate::provision::llama::layout::narrator_has_own_weights;
 
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -44,8 +45,17 @@ impl Config {
         !self.settings.setup.prompted_gate
     }
 
-    pub fn set_custom_config(&mut self, image_engine: bool) -> Result<(), IoError> {
+    fn narrator_answers_for_itself(&self) -> bool {
+        self.settings.models.narrator.enabled && !self.needs_setup() && narrator_has_own_weights()
+    }
+
+    pub fn set_custom_config(
+        &mut self,
+        narrator_engine: bool,
+        image_engine: bool,
+    ) -> Result<(), IoError> {
         self.settings.setup.prompted_gate = true;
+        self.settings.models.narrator.enabled = narrator_engine;
         self.settings.models.image.enabled = image_engine;
         self.settings.update_file(&self.config_file)
     }
@@ -95,6 +105,22 @@ impl ConfigHandle {
         self.read().settings.models.chat.clone()
     }
 
+    pub fn narrator(&self) -> TextModel {
+        let config = self.read();
+        let mut narrator = config.settings.models.narrator.clone();
+
+        if !config.narrator_answers_for_itself() {
+            narrator.base_url = config.settings.models.chat.base_url.clone();
+            narrator.model = config.settings.models.chat.model.clone();
+        }
+
+        narrator
+    }
+
+    pub fn runs_narrator_engine(&self) -> bool {
+        self.read().narrator_answers_for_itself()
+    }
+
     pub fn memory(&self) -> TextModel {
         self.read().settings.models.memory.clone()
     }
@@ -115,9 +141,13 @@ impl ConfigHandle {
         self.read().needs_setup()
     }
 
-    pub fn set_custom_config(&self, image_engine: bool) -> Result<(), IoError> {
+    pub fn set_custom_config(
+        &self,
+        narrator_engine: bool,
+        image_engine: bool,
+    ) -> Result<(), IoError> {
         let mut config = self.write();
-        config.set_custom_config(image_engine)
+        config.set_custom_config(narrator_engine, image_engine)
     }
 
     pub fn set_text_endpoints(&self, chat_base_url: &str, memory_base_url: &str) {
@@ -128,6 +158,13 @@ impl ConfigHandle {
 
     pub fn set_chat_endpoint(&self, chat_base_url: &str) {
         retarget_text_endpoint(&mut self.write().settings.models.chat, chat_base_url);
+    }
+
+    pub fn set_narrator_endpoint(&self, narrator_base_url: &str) {
+        retarget_text_endpoint(
+            &mut self.write().settings.models.narrator,
+            narrator_base_url,
+        );
     }
 
     pub fn set_memory_endpoint(&self, memory_base_url: &str) {

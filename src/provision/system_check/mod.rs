@@ -24,8 +24,12 @@ impl Gpu {
 }
 
 impl MediaRecommendation {
-    pub fn suggests_midia_engine(self) -> bool {
+    pub fn suggests_media_engine(self) -> bool {
         !matches!(self, Self::Limited)
+    }
+
+    pub fn suggests_narrator_engine(self) -> bool {
+        matches!(self, Self::Comfortable)
     }
 }
 
@@ -49,7 +53,7 @@ mod test {
 
         // then
         assert_eq!(recommendation, MediaRecommendation::Comfortable);
-        assert!(recommendation.suggests_midia_engine());
+        assert!(recommendation.suggests_media_engine());
     }
 
     #[test]
@@ -60,7 +64,7 @@ mod test {
         for vram_mb in [8192, 12288] {
             let recommendation = gpu_with(Some(vram_mb)).media_recommendation();
             assert_eq!(recommendation, MediaRecommendation::Tight);
-            assert!(recommendation.suggests_midia_engine());
+            assert!(recommendation.suggests_media_engine());
         }
     }
 
@@ -72,7 +76,7 @@ mod test {
         for vram_mb in [Some(4096), Some(0), None] {
             let recommendation = gpu_with(vram_mb).media_recommendation();
             assert_eq!(recommendation, MediaRecommendation::Limited);
-            assert!(!recommendation.suggests_midia_engine());
+            assert!(!recommendation.suggests_media_engine());
         }
     }
 }

@@ -34,3 +34,17 @@ pub fn image_config(image: ImageModel) -> ConfigHandle {
         db_path: PathBuf::new(),
     })
 }
+
+pub fn narrator_config(mut narrator: TextModel) -> ConfigHandle {
+    narrator.enabled = true;
+
+    let mut settings = Settings::default();
+    settings.models.narrator = narrator;
+
+    ConfigHandle::new(Config {
+        settings,
+        config_dir: PathBuf::new(),
+        config_file: PathBuf::new(),
+        db_path: PathBuf::new(),
+    })
+}

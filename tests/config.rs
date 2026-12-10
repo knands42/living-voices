@@ -61,6 +61,7 @@ fn the_code_defaults_still_ask_the_gate() {
     // then
     assert!(config.needs_setup());
     assert!(config.settings.models.image.enabled);
+    assert!(!config.settings.models.narrator.enabled);
 }
 
 #[test]
@@ -71,18 +72,22 @@ fn the_gate_answer_is_written_into_config_toml() {
     config.config_file = dir.join("config.toml");
     assert!(config.needs_setup());
 
-    // when the player turns the media engine off
-    config.set_custom_config(false).expect("write config.toml");
+    // when the player turns the narrator engine on and the media engine off
+    config
+        .set_custom_config(true, false)
+        .expect("write config.toml");
 
     let written = std::fs::read_to_string(dir.join("config.toml")).expect("read config.toml");
     let reloaded: Settings = toml::from_str(&written).expect("parse config.toml");
     std::fs::remove_dir_all(&dir).expect("clean up");
 
-    // then the answer is a setting in that one file, not a second config
+    // then each answer is a setting in that one file, not a second config
+    assert!(reloaded.models.narrator.enabled);
     assert!(!reloaded.models.image.enabled);
     assert!(reloaded.setup.prompted_gate);
 
     // and the running config agrees with it
+    assert!(config.settings.models.narrator.enabled);
     assert!(!config.settings.models.image.enabled);
     assert!(!config.needs_setup());
 }
@@ -140,20 +145,44 @@ fn a_published_endpoint_reaches_every_holder() {
     // given a handle that more than one holder cloned while the fallback still stood
     let handle = ConfigHandle::new(blank_config());
     let chat_handler = handle.clone();
-    let narrator = handle.clone();
+    let narrator_role = handle.clone();
     assert_eq!(
-        narrator.chat().base_url,
+        chat_handler.chat().base_url,
         "http://localhost:11434/v1",
         "a holder starts on the fallback endpoint"
+    );
+    assert_eq!(
+        narrator_role.narrator().base_url,
+        "http://localhost:11434/v1",
+        "a role with no weights of its own rides the cast engine"
     );
 
     // when the spawned engine publishes the ports it actually bound
     handle.set_text_endpoints("http://127.0.0.1:11435/", "http://127.0.0.1:11436/");
+    handle.set_narrator_endpoint("http://127.0.0.1:11437/");
 
     // then every holder reads the new endpoint on its next call, not its next rebuild
     assert_eq!(chat_handler.chat().base_url, "http://127.0.0.1:11435/v1");
     assert_eq!(chat_handler.memory().base_url, "http://127.0.0.1:11436/v1");
-    assert_eq!(narrator.chat().base_url, "http://127.0.0.1:11435/v1");
+    assert_eq!(
+        chat_handler.narrator().base_url,
+        "http://127.0.0.1:11435/v1"
+    );
+
+    // and a narrator given its own weights answers from its own engine
+    let mut split = blank_config();
+    split.settings.models.narrator.enabled = true;
+    split.settings.setup.prompted_gate = true;
+    let split = ConfigHandle::new(split);
+    split.set_text_endpoints("http://127.0.0.1:11435/", "http://127.0.0.1:11436/");
+    split.set_narrator_endpoint("http://127.0.0.1:11437/");
+
+    // then this build, which ships the role the cast weights, keeps it on the cast
+    // engine and still gives it the temperature written for the narrating eyes
+    assert!(!split.runs_narrator_engine());
+    assert_eq!(split.narrator().base_url, "http://127.0.0.1:11435/v1");
+    assert_eq!(split.narrator().temperature, 0.7);
+    assert_eq!(split.chat().base_url, "http://127.0.0.1:11435/v1");
 }
 
 #[test]

@@ -29,7 +29,9 @@ use crate::backend::domain::memory::{Act, Fact, State as SceneState};
 use crate::backend::domain::message::Message as MessageLine;
 use crate::config::ConfigHandle;
 use crate::provision::llama::llama_server::LlamaServer;
-use crate::provision::{configure_chat_engine, start_chat_engine};
+use crate::provision::{
+    configure_chat_engine, configure_narrator_engine, start_chat_engine, start_narrator_engine,
+};
 use crate::ui::common;
 use crate::ui::pages::chat::header::header;
 use crate::ui::pages::chat::meta::meta_rail;
@@ -79,6 +81,7 @@ pub struct Opened {
     snapshot: MemorySnapshot,
     messages: Vec<MessageLine>,
     engine: Option<Arc<LlamaServer>>,
+    narrator: Option<Arc<LlamaServer>>,
 }
 
 impl Opened {
@@ -181,6 +184,7 @@ pub struct State<
     scene: Option<OngoingAdventure>,
     // Dropping the engine kills the process, so it lives as long as the open adventure.
     _engine: Option<Arc<LlamaServer>>,
+    _narrator: Option<Arc<LlamaServer>>,
     open_token: u64,
     spinner: f32,
     window_width: f32,
@@ -212,6 +216,7 @@ impl<
                 cast: cast::State::default(),
                 scene: None,
                 _engine: None,
+                _narrator: None,
                 open_token: 0,
                 spinner: 0.0,
                 window_width: layout::DEFAULT_WINDOW.width,
@@ -241,8 +246,10 @@ impl<
         self.cast = cast::State::default();
         self.toggle_revealed = None;
         self._engine = None;
+        self._narrator = None;
 
         let adventure_manager = self.adventure_manager.clone();
+        let config = self.config.clone();
         Task::perform(
             on_tokio(self.handle.clone(), async move {
                 adventure_manager.start_adventure(adventure_id).await?;
@@ -258,11 +265,18 @@ impl<
                         .map(Arc::new),
                     None => None,
                 };
+                let narrator = start_narrator_engine(&config)
+                    .await
+                    .inspect_err(|err| log::warn!("narrator engine unavailable: {err}"))
+                    .ok()
+                    .flatten()
+                    .map(Arc::new);
 
                 Ok::<_, AdventureManagerError>(Opened {
                     snapshot,
                     messages,
                     engine,
+                    narrator,
                 })
             }),
             move |result| Message::Opened {
@@ -469,6 +483,7 @@ impl<
                     }
                 };
                 let engine = opened.engine.take();
+                let narrator = opened.narrator.take();
 
                 let scene = opened.into_scene();
                 self.lore_image = None;
@@ -498,6 +513,10 @@ impl<
                         self._engine = engine.map(|engine| {
                             configure_chat_engine(&self.config, &engine);
                             engine
+                        });
+                        self._narrator = narrator.map(|narrator| {
+                            configure_narrator_engine(&self.config, &narrator);
+                            narrator
                         });
                         self.scene = Some(scene);
                         return (task, Event::None);

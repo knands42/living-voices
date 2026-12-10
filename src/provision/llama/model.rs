@@ -1,7 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use super::layout::{
-    MEMORY_MODEL_FILE, MEMORY_MODEL_URL, TEXT_MODEL_FILE, TEXT_MODEL_URL, llama_models_dir,
+    CHAT_MODEL_FILE, CHAT_MODEL_URL, MEMORY_MODEL_FILE, MEMORY_MODEL_URL, NARRATOR_MODEL_FILE,
+    NARRATOR_MODEL_URL, llama_models_dir,
 };
 use crate::provision::fetch;
 
@@ -32,14 +33,21 @@ where
     Ok(path)
 }
 
-pub async fn ensure_chat<F>(on_progress: F) -> Result<PathBuf, String>
+pub async fn ensure_cast_model<F>(on_progress: F) -> Result<PathBuf, String>
 where
     F: FnMut(String, u64, Option<u64>),
 {
-    ensure(TEXT_MODEL_FILE, TEXT_MODEL_URL, on_progress).await
+    ensure(CHAT_MODEL_FILE, CHAT_MODEL_URL, on_progress).await
 }
 
-pub async fn ensure_memory<F>(on_progress: F) -> Result<PathBuf, String>
+pub async fn ensure_narrator_model<F>(on_progress: F) -> Result<PathBuf, String>
+where
+    F: FnMut(String, u64, Option<u64>),
+{
+    ensure(NARRATOR_MODEL_FILE, NARRATOR_MODEL_URL, on_progress).await
+}
+
+pub async fn ensure_memory_model<F>(on_progress: F) -> Result<PathBuf, String>
 where
     F: FnMut(String, u64, Option<u64>),
 {

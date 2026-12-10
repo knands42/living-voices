@@ -1,7 +1,15 @@
 [models.chat]
 base_url = "http://localhost:11434/v1"
-model = "L3-8B-Stheno-v3.2-Q5_K_M"
-temperature = 0.5
+model = "hf.co/bartowski/Llama-3.1-8B-Stheno-v3.4-GGUF:Q5_K_M"
+temperature = 0.85
+request_timeout_secs = 120
+keep_alive = "1h"
+
+[models.narrator]
+enabled = false
+base_url = "http://localhost:11434/v1"
+model = "hf.co/bartowski/Llama-3.1-8B-Stheno-v3.4-GGUF:Q5_K_M"
+temperature = 0.7
 request_timeout_secs = 120
 keep_alive = "1h"
 

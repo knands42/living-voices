@@ -4,33 +4,20 @@ use iced::widget::{Space, button, column, container, row, text};
 use iced::{Alignment, Element, Length};
 
 pub fn question(setup_state: &State) -> Element<'_, Message> {
-    let active = setup_state.media_engine;
     let failed = matches!(&setup_state.phase, Phase::Failed(_));
 
-    // A settings row rather than a bare toggler: the whole row is the target,
-    // and the knob is drawn from containers so it carries the palette.
-    let switch = button(
-        row![
-            column![
-                text("Media engine (ComfyUI)")
-                    .size(13.5)
-                    .color(theme::TEXT_LIGHT)
-                    .font(common::semibold()),
-                text("ComfyUI renders the pictures the narrator describes")
-                    .size(11.0)
-                    .color(theme::TEXT_DIM),
-            ]
-            .spacing(3.0)
-            .width(Length::Fill),
-            knob(active),
-        ]
-        .spacing(14.0)
-        .align_y(Alignment::Center),
-    )
-    .padding([11.0, 13.0])
-    .width(Length::Fill)
-    .style(move |t, status| theme::switch_row(active, t, status))
-    .on_press(Message::MediaToggled(!active));
+    let narrator = switch_row(
+        "Narrator engine",
+        "A second model for the world's prose, when one is installed",
+        setup_state.narrator_engine,
+        Message::NarratorToggled,
+    );
+    let media = switch_row(
+        "Media engine (ComfyUI)",
+        "ComfyUI renders the pictures the narrator describes",
+        setup_state.media_engine,
+        Message::MediaToggled,
+    );
 
     let action = button(text(action_label(setup_state)).size(13.5))
         .padding([10.0, 20.0])
@@ -38,7 +25,7 @@ pub fn question(setup_state: &State) -> Element<'_, Message> {
         .on_press(Message::Confirmed);
 
     let top = row![
-        common::subheading("The media engine"),
+        common::subheading("The engines that share the card"),
         Space::new().width(Length::Fill),
         text("you can change this later")
             .size(10.5)
@@ -55,7 +42,8 @@ pub fn question(setup_state: &State) -> Element<'_, Message> {
     container(
         column![
             top,
-            switch,
+            narrator,
+            media,
             row![footer, action]
                 .spacing(16.0)
                 .align_y(Alignment::Center),
@@ -69,14 +57,42 @@ pub fn question(setup_state: &State) -> Element<'_, Message> {
     .into()
 }
 
+/// A settings row rather than a bare toggler: the whole row is the target,
+/// and the knob is drawn from containers so it carries the palette.
+fn switch_row(
+    label: &'static str,
+    description: &'static str,
+    active: bool,
+    on_toggle: fn(bool) -> Message,
+) -> Element<'static, Message> {
+    button(
+        row![
+            column![
+                text(label)
+                    .size(13.5)
+                    .color(theme::TEXT_LIGHT)
+                    .font(common::semibold()),
+                text(description).size(11.0).color(theme::TEXT_DIM),
+            ]
+            .spacing(3.0)
+            .width(Length::Fill),
+            knob(active),
+        ]
+        .spacing(14.0)
+        .align_y(Alignment::Center),
+    )
+    .padding([11.0, 13.0])
+    .width(Length::Fill)
+    .style(move |t, status| theme::switch_row(active, t, status))
+    .on_press(on_toggle(!active))
+    .into()
+}
+
 fn action_label(setup_state: &State) -> &'static str {
     if matches!(&setup_state.phase, Phase::Failed(_)) {
-        return "Try again";
-    }
-    if setup_state.media_engine {
-        "Use images"
+        "Try again"
     } else {
-        "Go without images"
+        "Continue"
     }
 }
 

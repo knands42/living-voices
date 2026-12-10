@@ -7,6 +7,7 @@ const CHAT_MODEL: &str = "llama3.1:8b";
 
 fn chat() -> ChatHandler {
     ChatHandler::new(crate::support::chat_config(TextModel {
+        enabled: true,
         base_url: OLLAMA_URL.to_string(),
         model: CHAT_MODEL.to_string(),
         temperature: 0.5,
