@@ -74,6 +74,15 @@ pub fn subheading<Message: 'static>(label: &str) -> Element<'_, Message> {
         .into()
 }
 
+/// The heading over a story's lore, named for the shape of its cast.
+pub fn lore_heading(solo: bool) -> &'static str {
+    if solo {
+        "The world you share"
+    } else {
+        "Adventure Lore"
+    }
+}
+
 /// A bordered, shadowed surface.
 pub fn panel<'a, Message: 'static>(
     content: impl Into<Element<'a, Message>>,

@@ -24,7 +24,7 @@ pub fn lightbox<'a>(
     };
 
     let body = column![
-        common::subheading("The world"),
+        common::subheading(common::lore_heading(adventure.solo_companion().is_some())),
         text(words)
             .size(13.5)
             .color(theme::TEXT_LIGHT)

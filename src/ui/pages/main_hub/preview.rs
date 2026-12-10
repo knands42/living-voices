@@ -13,6 +13,8 @@ const CARD_HEIGHT: f32 = 640.0;
 const HEADER_HEIGHT: f32 = 230.0;
 const CAST_COLUMNS: usize = 3;
 const CAST_ART_HEIGHT: f32 = 108.0;
+const COMPANION_WIDTH: f32 = 280.0;
+const COMPANION_ART_HEIGHT: f32 = 200.0;
 
 #[derive(Clone)]
 pub struct AdventurePreview {
@@ -84,13 +86,9 @@ fn ready(preview: &AdventurePreview, width: f32) -> Element<'_, Message> {
         column![
             header(preview, hue),
             scrollable(
-                container(
-                    column![lore(adventure), common::divider(), cast_grid(preview)]
-                        .spacing(16.0)
-                        .width(Length::Fill),
-                )
-                .padding([16.0, 22.0])
-                .width(Length::Fill),
+                container(body(preview))
+                    .padding([16.0, 22.0])
+                    .width(Length::Fill),
             )
             .height(Length::Fill),
             common::divider(),
@@ -119,7 +117,7 @@ fn header(preview: &AdventurePreview, hue: f32) -> Element<'_, Message> {
     )
 }
 
-fn lore(adventure: &Adventure) -> Element<'_, Message> {
+fn lore<'a>(adventure: &'a Adventure, heading: &'a str) -> Element<'a, Message> {
     let words = if adventure.lore.text.trim().is_empty() {
         "No lore has been written yet."
     } else {
@@ -127,7 +125,7 @@ fn lore(adventure: &Adventure) -> Element<'_, Message> {
     };
 
     column![
-        common::subheading("The world"),
+        common::subheading(heading),
         text(words)
             .size(13.5)
             .color(theme::TEXT_LIGHT)
@@ -136,6 +134,72 @@ fn lore(adventure: &Adventure) -> Element<'_, Message> {
     ]
     .spacing(8.0)
     .width(Length::Fill)
+    .into()
+}
+
+fn body(preview: &AdventurePreview) -> Element<'_, Message> {
+    let adventure = &preview.adventure;
+
+    match preview.cast.as_slice() {
+        [] => lore(adventure, common::lore_heading(false)),
+        [companion] => solo_body(adventure, companion),
+        _ => group_body(adventure, preview),
+    }
+}
+
+fn group_body<'a>(adventure: &'a Adventure, preview: &'a AdventurePreview) -> Element<'a, Message> {
+    column![
+        lore(adventure, common::lore_heading(false)),
+        common::divider(),
+        cast_grid(preview),
+    ]
+    .spacing(16.0)
+    .width(Length::Fill)
+    .into()
+}
+
+/// One companion is a two-hander: the lone voice gets a spotlight beside the world.
+fn solo_body<'a>(adventure: &'a Adventure, companion: &'a PreviewCast) -> Element<'a, Message> {
+    row![
+        companion_spotlight(companion),
+        column![lore(adventure, common::lore_heading(true))].width(Length::Fill),
+    ]
+    .spacing(18.0)
+    .align_y(Alignment::Start)
+    .width(Length::Fill)
+    .into()
+}
+
+fn companion_spotlight(companion: &PreviewCast) -> Element<'_, Message> {
+    let hue = common::name_hue(&companion.name);
+
+    container(
+        column![
+            common::eyebrow("your companion"),
+            portrait_art(companion, COMPANION_ART_HEIGHT),
+            text(companion.name.as_str())
+                .size(19.0)
+                .color(theme::hsv(hue, 0.45, 0.95))
+                .font(common::semibold())
+                .width(Length::Fill)
+                .wrapping(Wrapping::Word),
+            text(companion.headline.as_str())
+                .size(12.5)
+                .color(theme::TEXT_MUTED)
+                .width(Length::Fill)
+                .wrapping(Wrapping::Word),
+            Space::new().height(Length::Fixed(2.0)),
+            text("One voice beside yours.")
+                .size(11.0)
+                .color(theme::TEXT_DIM)
+                .font(common::italic()),
+        ]
+        .spacing(9.0)
+        .width(Length::Fill),
+    )
+    .padding(12.0)
+    .width(Length::Fixed(COMPANION_WIDTH))
+    .style(theme::inset)
     .into()
 }
 
@@ -167,27 +231,6 @@ fn cast_grid(preview: &AdventurePreview) -> Element<'_, Message> {
 fn cast_card(member: &PreviewCast) -> Element<'_, Message> {
     let hue = common::name_hue(&member.name);
 
-    let art: Element<'_, Message> = match &member.portrait {
-        Some(handle) => image(handle.clone())
-            .width(Length::Fill)
-            .height(Length::Fixed(CAST_ART_HEIGHT))
-            .content_fit(ContentFit::Cover)
-            .border_radius(10)
-            .into(),
-        None => container(common::initials(
-            &common::initials_of(&member.name),
-            hue,
-            CAST_ART_HEIGHT * 0.52,
-            0.55,
-        ))
-        .width(Length::Fill)
-        .height(Length::Fixed(CAST_ART_HEIGHT))
-        .align_x(Alignment::Center)
-        .align_y(Alignment::Center)
-        .style(theme::cover(hue))
-        .into(),
-    };
-
     let mut name = row![
         text(member.name.as_str())
             .size(13.5)
@@ -201,7 +244,7 @@ fn cast_card(member: &PreviewCast) -> Element<'_, Message> {
 
     container(
         column![
-            art,
+            portrait_art(member, CAST_ART_HEIGHT),
             name.spacing(6.0).align_y(Alignment::Center),
             text(member.headline.as_str())
                 .size(11.0)
@@ -216,6 +259,31 @@ fn cast_card(member: &PreviewCast) -> Element<'_, Message> {
     .width(Length::FillPortion(1))
     .style(theme::inset)
     .into()
+}
+
+fn portrait_art(member: &PreviewCast, height: f32) -> Element<'_, Message> {
+    let hue = common::name_hue(&member.name);
+
+    match &member.portrait {
+        Some(handle) => image(handle.clone())
+            .width(Length::Fill)
+            .height(Length::Fixed(height))
+            .content_fit(ContentFit::Cover)
+            .border_radius(10)
+            .into(),
+        None => container(common::initials(
+            &common::initials_of(&member.name),
+            hue,
+            height * 0.52,
+            0.55,
+        ))
+        .width(Length::Fill)
+        .height(Length::Fixed(height))
+        .align_x(Alignment::Center)
+        .align_y(Alignment::Center)
+        .style(theme::cover(hue))
+        .into(),
+    }
 }
 
 fn footer(adventure: &Adventure) -> Element<'_, Message> {
