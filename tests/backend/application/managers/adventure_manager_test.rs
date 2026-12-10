@@ -135,7 +135,7 @@ async fn start_a_new_adventure_should_also_update_shared_state() {
     let _ = adventure_manager.upsert_act(&updated_act).await;
 
     adventure_manager
-        .start_adventure(adventure.id)
+        .start_adventure(adventure.id, &|_| {})
         .await
         .expect("start adventure");
 
@@ -303,7 +303,7 @@ async fn start_adventure_requires_every_act_to_have_a_goal() {
 
     // when: starting
     let error = adventure_manager
-        .start_adventure(adventure.id)
+        .start_adventure(adventure.id, &|_| {})
         .await
         .expect_err("a placeholder act must block the start");
 
@@ -326,7 +326,7 @@ async fn start_adventure_requires_every_act_to_have_a_goal() {
         .await
         .expect("fix second act");
     adventure_manager
-        .start_adventure(adventure.id)
+        .start_adventure(adventure.id, &|_| {})
         .await
         .expect("start adventure");
 
@@ -545,7 +545,7 @@ async fn delete_act_removes_the_saved_act_and_leaves_the_rest_of_the_draft_alone
         .await
         .expect("save remaining act");
     adventure_manager
-        .start_adventure(adventure.id)
+        .start_adventure(adventure.id, &|_| {})
         .await
         .expect("a draft without the removed act is still startable");
 }

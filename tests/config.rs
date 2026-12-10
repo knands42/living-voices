@@ -187,7 +187,7 @@ fn a_solo_adventure_answers_with_the_persona_voice() {
     config.settings.models.persona.model = "persona-weights".to_string();
     config.settings.models.persona.temperature = 0.9;
     let handle = ConfigHandle::new(config);
-    handle.set_chat_endpoint("http://127.0.0.1:11435/");
+    handle.set_chat_endpoint("http://localhost:11435/");
 
     // then a populated adventure samples with the cast model
     assert_eq!(handle.text_role(), TextRole::Cast);
@@ -200,7 +200,7 @@ fn a_solo_adventure_answers_with_the_persona_voice() {
     assert_eq!(handle.text().temperature, 0.9);
     assert_eq!(
         handle.text().base_url,
-        "http://127.0.0.1:11435/v1",
+        "http://localhost:11434/v1",
         "one engine, whichever role is on it"
     );
 

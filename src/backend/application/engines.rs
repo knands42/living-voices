@@ -35,16 +35,12 @@ impl EnginesHandle {
             return Ok(());
         };
 
-        // Held across the spawn on purpose: a second caller waits here instead of
-        // loading a duplicate server onto the same card.
         let mut guard = shared.lock().await;
 
-        if guard.as_mut().is_some_and(|engines| engines.serves(loras)) {
+        if guard.as_mut().is_some_and(|engines| engines.should_keep_same_server(loras)) {
             return Ok(());
         }
 
-        // A dead server and a new adapter set both free the card before the
-        // replacement loads, and a failed start leaves the handle empty to retry.
         *guard = None;
 
         let engines = start_engines(config, loras)
@@ -67,9 +63,7 @@ struct Engines {
 }
 
 impl Engines {
-    // llama-server bakes `--lora` into its argv, so the adapter set is part of the
-    // identity of a running chat server, not something to reload in place.
-    fn serves(&mut self, loras: &[Lora]) -> bool {
+    fn should_keep_same_server(&mut self, loras: &[Lora]) -> bool {
         self.engines.text.chat.is_running() && self.loras == loras
     }
 }

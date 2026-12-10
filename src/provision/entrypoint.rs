@@ -1,10 +1,10 @@
 use super::comfy::layout::{comfy_bundle, comfy_dir, comfy_main};
 use super::llama::layout::{
     CHAT_MODEL_ALIAS, CHAT_MODEL_FILE, MEMORY_MODEL_ALIAS, MEMORY_MODEL_FILE, NARRATOR_MODEL_ALIAS,
-    NARRATOR_MODEL_FILE, llama_models_dir,
+    NARRATOR_MODEL_FILE, PERSONA_MODEL_FILE, llama_models_dir,
 };
 use crate::backend::domain::lora::Lora;
-use crate::config::{ConfigHandle, Settings};
+use crate::config::{ConfigHandle, Settings, TextRole};
 use crate::provision::comfy::comfy_server::ComfyServer;
 use crate::provision::comfy::setup;
 use crate::provision::llama::llama_server::{
@@ -158,7 +158,11 @@ where
 }
 
 async fn start_text_engine(config: &ConfigHandle, loras: &[Lora]) -> Result<TextEngine, String> {
-    let chat = start_chat_engine(loras).await?;
+    let chat = match config.text_role() {
+        TextRole::Persona => start_persona_engine(loras).await?,
+        _ => start_chat_engine(loras).await?,
+    };
+
     let narrator = start_narrator_engine(config).await?;
     let memory = start_memory_engine().await?;
 
@@ -184,6 +188,22 @@ async fn start_chat_engine(loras: &[Lora]) -> Result<LlamaServer, String> {
     log::info!("chat engine answering on {}", chat.base_url());
 
     Ok(chat)
+}
+
+async fn start_persona_engine(loras: &[Lora]) -> Result<LlamaServer, String> {
+    let persona_model = llama_models_dir().join(PERSONA_MODEL_FILE);
+    let mut persona = LlamaServer::spawn(
+        &persona_model,
+        MEMORY_MODEL_ALIAS,
+        MEMORY_PORT,
+        &EngineProfile::persona(),
+        loras,
+    )?;
+
+    persona.wait_until_ready().await?;
+    log::info!("persona engine answering on {}", persona.base_url());
+
+    Ok(persona)
 }
 
 async fn start_narrator_engine(config: &ConfigHandle) -> Result<Option<LlamaServer>, String> {

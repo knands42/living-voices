@@ -221,7 +221,7 @@ pub async fn start_adventure_with_default_cast(
         .expect("update existing act");
 
     adventure_mgr
-        .start_adventure(adventure.id)
+        .start_adventure(adventure.id, &|_| {})
         .await
         .expect("start adventure");
 

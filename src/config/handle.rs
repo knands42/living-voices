@@ -61,23 +61,6 @@ impl Config {
         !self.settings.setup.prompted_gate
     }
 
-    fn role_model(&self, role: TextRole) -> TextModel {
-        match role {
-            TextRole::Cast => self.settings.models.cast.clone(),
-            TextRole::Persona => self.settings.models.persona.clone(),
-        }
-    }
-
-    fn text(&self) -> TextModel {
-        let mut model = self.role_model(self.text_role);
-        model.base_url = self.settings.models.cast.base_url.clone();
-        model
-    }
-
-    fn narrator_answers_for_itself(&self) -> bool {
-        self.settings.models.narrator.enabled && !self.needs_setup() && narrator_has_own_weights()
-    }
-
     pub fn set_custom_config(
         &mut self,
         narrator_engine: bool,
@@ -87,6 +70,17 @@ impl Config {
         self.settings.models.narrator.enabled = narrator_engine;
         self.settings.models.image.enabled = image_engine;
         self.settings.update_file(&self.config_file)
+    }
+
+    fn text(&self) -> TextModel {
+        match self.text_role {
+            TextRole::Cast => self.settings.models.cast.clone(),
+            TextRole::Persona => self.settings.models.persona.clone(),
+        }
+    }
+
+    fn narrator_answers_for_itself(&self) -> bool {
+        self.settings.models.narrator.enabled && !self.needs_setup() && narrator_has_own_weights()
     }
 }
 

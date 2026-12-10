@@ -29,7 +29,7 @@ use crate::backend::{
         narrator_persistence::insert_default_narrator,
     },
 };
-use crate::config::ConfigHandle;
+use crate::config::{ConfigHandle, TextRole};
 use sqlx::{Acquire, SqlitePool};
 use thiserror::Error;
 use uuid::Uuid;
@@ -47,6 +47,13 @@ pub enum AdventureManagerError {
     #[error("could not bring the engines up: {0}")]
     FailureWithEngines(#[from] EnginesError),
 }
+
+pub enum AdventureStartEvent {
+    AdventureStarted,
+    EnginesStarted,
+}
+
+pub type AdventureStartSink = dyn Fn(AdventureStartEvent) + Send + Sync;
 
 #[derive(Clone, Debug)]
 pub struct AdventureManager {
@@ -247,7 +254,11 @@ impl AdventureManager {
         Ok(self.current_snapshot())
     }
 
-    pub async fn start_adventure(&self, adventure_id: Uuid) -> Result<(), AdventureManagerError> {
+    pub async fn start_adventure(
+        &self,
+        adventure_id: Uuid,
+        sink: &AdventureStartSink,
+    ) -> Result<(), AdventureManagerError> {
         log::debug!("starting adventure {adventure_id}");
         self.validate_adventure_before_start(adventure_id).await?;
         let adventure = self.get_adventure(adventure_id).await?;
@@ -259,9 +270,17 @@ impl AdventureManager {
         }
 
         self.load_adventure(adventure_id).await?;
+        sink(AdventureStartEvent::AdventureStarted);
+
+        self.config.set_text_role(match adventure.solo_companion() {
+            Some(_) => TextRole::Persona,
+            None => TextRole::Cast,
+        });
         self.engines
             .ensure(&self.config, &adventure.loras())
             .await?;
+        sink(AdventureStartEvent::EnginesStarted);
+
         Ok(())
     }
 

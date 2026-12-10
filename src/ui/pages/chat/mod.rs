@@ -16,7 +16,7 @@ use iced::{Alignment, Background, Element, Length, Task};
 use uuid::Uuid;
 
 use crate::backend::application::adventure_manager::{
-    AdventureManager, AdventureManagerError, MemorySnapshot,
+    AdventureManager, AdventureStartEvent, MemorySnapshot,
 };
 use crate::backend::application::gallery::adventure_gallery::AdventureGallery;
 use crate::backend::application::managers::message::message_manager::{MessageManager, TurnEvent};
@@ -25,7 +25,7 @@ use crate::backend::application::port::memory_port::{ActCloserPort, MemoryDistil
 use crate::backend::domain::adventure::Adventure;
 use crate::backend::domain::memory::{Act, Fact, State as SceneState};
 use crate::backend::domain::message::Message as MessageLine;
-use crate::config::{ConfigHandle, TextRole};
+use crate::config::ConfigHandle;
 use crate::ui::common;
 use crate::ui::pages::chat::header::header;
 use crate::ui::pages::chat::meta::meta_rail;
@@ -44,9 +44,20 @@ pub enum Message {
     Cast(cast::Message),
     RevealToggled(layout::Rail),
     RevealClosed,
-    Opened {
+    Started {
         token: u64,
-        result: Result<Opened, String>,
+        snapshot: MemorySnapshot,
+    },
+    Loaded {
+        token: u64,
+        messages: Vec<MessageLine>,
+    },
+    EnginesReady {
+        token: u64,
+    },
+    Failed {
+        token: u64,
+        error: String,
     },
     Tick,
     Replied {
@@ -70,25 +81,8 @@ enum Turn {
     Request,
 }
 
-#[derive(Debug, Clone)]
-pub struct Opened {
-    snapshot: MemorySnapshot,
-    messages: Vec<MessageLine>,
-}
-
-impl Opened {
-    fn into_scene(self) -> Option<OngoingAdventure> {
-        Some(OngoingAdventure::new(
-            self.snapshot.current_adventure?,
-            self.snapshot.current_act?,
-            self.snapshot.current_state?,
-            self.snapshot.current_facts,
-            self.messages,
-        ))
-    }
-}
-
 pub struct OngoingAdventure {
+    pub warming: bool,
     pub adventure: Adventure,
     pub act: Act,
     pub scene_state: SceneState,
@@ -107,8 +101,10 @@ impl OngoingAdventure {
         scene_state: SceneState,
         facts: Vec<Fact>,
         messages: Vec<MessageLine>,
+        warming: bool,
     ) -> Self {
         Self {
+            warming,
             adventure,
             act,
             scene_state,
@@ -127,7 +123,7 @@ impl OngoingAdventure {
 
     fn take_outgoing(&mut self) -> Option<MessageLine> {
         let text = self.input_message.trim().to_string();
-        if text.is_empty() || self.awaiting_reply {
+        if text.is_empty() || self.awaiting_reply || self.warming {
             return None;
         }
 
@@ -174,6 +170,7 @@ pub struct State<
     config: ConfigHandle,
     cast: cast::State,
     scene: Option<OngoingAdventure>,
+    engines_ready: bool,
     open_error: Option<String>,
     open_token: u64,
     spinner: f32,
@@ -205,6 +202,7 @@ impl<
                 config,
                 cast: cast::State::default(),
                 scene: None,
+                engines_ready: false,
                 open_error: None,
                 open_token: 0,
                 spinner: 0.0,
@@ -213,153 +211,6 @@ impl<
             },
             Task::none(),
         )
-    }
-
-    pub fn set_window_width(&mut self, window_width: f32) {
-        self.window_width = window_width;
-
-        let laid_out = layout::chat_layout(window_width);
-        let revealed_is_docked = self
-            .toggle_revealed
-            .is_some_and(|rail| laid_out.placement(rail) == layout::Placement::Docked);
-
-        if revealed_is_docked {
-            self.toggle_revealed = None;
-        }
-    }
-
-    pub fn open(&mut self, adventure_id: Uuid) -> Task<Message> {
-        self.open_token += 1;
-        let token = self.open_token;
-        self.scene = None;
-        self.open_error = None;
-        self.cast = cast::State::default();
-        self.toggle_revealed = None;
-
-        let adventure_manager = self.adventure_manager.clone();
-        Task::perform(
-            on_tokio(self.handle.clone(), async move {
-                adventure_manager.start_adventure(adventure_id).await?;
-                let snapshot = adventure_manager.current_snapshot();
-                let messages = adventure_manager
-                    .get_messages(adventure_id, HISTORY_LIMIT)
-                    .await?;
-
-                Ok::<_, AdventureManagerError>(Opened { snapshot, messages })
-            }),
-            move |result| Message::Opened {
-                token,
-                result: match result {
-                    Some(Ok(opened)) => Ok(opened),
-                    Some(Err(err)) => Err(err.to_string()),
-                    None => Err("opening the adventure failed".to_string()),
-                },
-            },
-        )
-    }
-
-    pub fn subscription(&self) -> iced::Subscription<Message> {
-        match self.scene {
-            None => iced::Subscription::run(ticker_stream),
-            Some(_) => iced::Subscription::none(),
-        }
-    }
-
-    fn send(&mut self) -> Task<Message> {
-        let Some(line) = self
-            .scene
-            .as_mut()
-            .and_then(OngoingAdventure::take_outgoing)
-        else {
-            return Task::none();
-        };
-
-        let message_manager = self.message_manager.clone();
-        self.run_turn(line.adventure_id, Turn::Send(line), message_manager)
-    }
-
-    fn request_new_message(&mut self) -> Task<Message> {
-        let Some(scene) = self.scene.as_mut() else {
-            return Task::none();
-        };
-        if scene.awaiting_reply {
-            return Task::none();
-        }
-
-        scene.reply_error = None;
-        scene.awaiting_reply = true;
-
-        let adventure_id = scene.adventure_id();
-        let message_manager = self.message_manager.clone();
-        self.run_turn(adventure_id, Turn::Request, message_manager)
-    }
-
-    fn run_turn(
-        &self,
-        adventure_id: Uuid,
-        turn: Turn,
-        message_manager: MessageManager<C, N, M, A>,
-    ) -> Task<Message> {
-        let handle = self.handle.clone();
-        let adventure_manager = self.adventure_manager.clone();
-
-        Task::run(
-            iced::stream::channel(64, move |output: Sender<Message>| async move {
-                let mut send_message_caller_output = output.clone();
-                let sink = {
-                    move |event: TurnEvent| {
-                        let TurnEvent::Beat(message) = event;
-                        let mut output = output.clone();
-                        let _ = output.try_send(Message::Beat {
-                            adventure_id,
-                            message,
-                        });
-                    }
-                };
-
-                let (sent, messages, snapshot) = on_tokio(handle, async move {
-                    let sent = match turn {
-                        Turn::Send(line) => message_manager.send_message(line, &sink).await,
-                        Turn::Request => message_manager.request_new_message(&sink).await,
-                    }
-                    .map(|_| ())
-                    .map_err(|err| err.to_string());
-
-                    let messages = adventure_manager
-                        .get_messages(adventure_id, HISTORY_LIMIT)
-                        .await
-                        .unwrap_or_default();
-                    let snapshot = adventure_manager.current_snapshot();
-
-                    (sent, messages, snapshot)
-                })
-                .await
-                .unwrap_or_else(|| {
-                    (
-                        Err("the turn task failed".to_string()),
-                        Vec::new(),
-                        MemorySnapshot::default(),
-                    )
-                });
-
-                let _ = send_message_caller_output.try_send(Message::Replied {
-                    adventure_id,
-                    sent,
-                    messages,
-                    snapshot,
-                });
-            }),
-            |message| message,
-        )
-    }
-
-    fn perform(&self, effect: cast::Effect) -> Task<Message> {
-        match effect {
-            cast::Effect::LoadGallery(character_id) => {
-                log::debug!("cast gallery requested for {character_id}");
-                Task::none()
-            }
-        }
     }
 
     pub fn update(&mut self, message: Message) -> (Task<Message>, Event) {
@@ -437,45 +288,73 @@ impl<
                 scene.reply_error = sent.err();
                 scene.apply_snapshot(snapshot);
             }
-            Message::Opened { token, result } => {
+            Message::Started { token, snapshot } => {
                 if token != self.open_token {
                     return (Task::none(), Event::None);
                 }
 
-                let opened = match result {
-                    Ok(opened) => opened,
-                    Err(err) => {
-                        log::error!("could not open adventure: {err}");
-                        self.open_error = Some(err);
-                        return (Task::none(), Event::None);
-                    }
+                let Some(adventure) = snapshot.current_adventure else {
+                    log::error!("the adventure opened without an adventure row");
+                    return (Task::none(), Event::None);
+                };
+                let Some(act) = snapshot.current_act else {
+                    log::error!("the adventure opened without an act");
+                    return (Task::none(), Event::None);
+                };
+                let Some(scene_state) = snapshot.current_state else {
+                    log::error!("the adventure opened without a scene state");
+                    return (Task::none(), Event::None);
                 };
 
-                let scene = opened.into_scene();
+                let adventure_id = adventure.id;
+                let companion = adventure.solo_companion().map(|only| only.id);
                 self.lore_image = None;
+                self.scene = Some(OngoingAdventure::new(
+                    adventure,
+                    act,
+                    scene_state,
+                    snapshot.current_facts,
+                    Vec::new(),
+                    !self.engines_ready,
+                ));
 
-                match scene {
-                    Some(scene) => {
-                        let companion = scene.adventure.solo_companion().map(|only| only.id);
+                let picked = match companion {
+                    Some(character_id) => self
+                        .cast
+                        .update(cast::Message::Picked(character_id))
+                        .map_or_else(Task::none, |effect| self.perform(effect)),
+                    None => Task::none(),
+                };
 
-                        self.config.set_text_role(match companion {
-                            Some(_) => TextRole::Persona,
-                            None => TextRole::Cast,
-                        });
-
-                        let task = match companion {
-                            Some(character_id) => self
-                                .cast
-                                .update(cast::Message::Picked(character_id))
-                                .map_or_else(Task::none, |effect| self.perform(effect)),
-                            None => Task::none(),
-                        };
-
-                        self.scene = Some(scene);
-                        return (task, Event::None);
-                    }
-                    None => log::error!("the adventure opened without an act or scene state"),
+                return (
+                    Task::batch([picked, self.load_messages(token, adventure_id)]),
+                    Event::None,
+                );
+            }
+            Message::Loaded { token, messages } => {
+                if token != self.open_token {
+                    return (Task::none(), Event::None);
                 }
+                if let Some(scene) = self.scene.as_mut() {
+                    scene.messages = messages;
+                }
+            }
+            Message::EnginesReady { token } => {
+                if token != self.open_token {
+                    return (Task::none(), Event::None);
+                }
+                self.engines_ready = true;
+                if let Some(scene) = self.scene.as_mut() {
+                    scene.warming = false;
+                }
+            }
+            Message::Failed { token, error } => {
+                if token != self.open_token {
+                    return (Task::none(), Event::None);
+                }
+                log::error!("could not open adventure: {error}");
+                self.scene = None;
+                self.open_error = Some(error);
             }
         }
 
@@ -499,20 +378,212 @@ impl<
                 ),
                 chat_columns(layout_fit, scene, self.toggle_revealed, &self.cast)
             ]
-            .spacing(14.0)
-            .width(Length::Fill)
-            .height(Length::Fill),
+                .spacing(14.0)
+                .width(Length::Fill)
+                .height(Length::Fill),
         )
-        .padding([18.0, 22.0])
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(theme::page);
+            .padding([18.0, 22.0])
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(theme::page);
 
         if !scene.lore_open {
             return page.into();
         }
 
         stack![page, lore::lightbox(scene, self.lore_image.as_ref())].into()
+    }
+
+    pub fn set_window_width(&mut self, window_width: f32) {
+        self.window_width = window_width;
+
+        let laid_out = layout::chat_layout(window_width);
+        let revealed_is_docked = self
+            .toggle_revealed
+            .is_some_and(|rail| laid_out.placement(rail) == layout::Placement::Docked);
+
+        if revealed_is_docked {
+            self.toggle_revealed = None;
+        }
+    }
+
+    pub fn subscription(&self) -> iced::Subscription<Message> {
+        let waiting = self.scene.is_none() && self.open_error.is_none();
+
+        match waiting {
+            true => iced::Subscription::run(ticker_stream),
+            false => iced::Subscription::none(),
+        }
+    }
+
+    pub fn open(&mut self, adventure_id: Uuid) -> Task<Message> {
+        self.open_token += 1;
+        let token = self.open_token;
+        self.scene = None;
+        self.engines_ready = false;
+        self.open_error = None;
+        self.cast = cast::State::default();
+        self.toggle_revealed = None;
+
+        let handle = self.handle.clone();
+        let adventure_manager = self.adventure_manager.clone();
+
+        Task::run(
+            iced::stream::channel(16, move |output: Sender<Message>| async move {
+                let mut outcome_output = output.clone();
+                let event_output = output;
+                let manager = adventure_manager.clone();
+
+                let sink = move |event: AdventureStartEvent| {
+                    let message = match event {
+                        AdventureStartEvent::AdventureStarted => Message::Started {
+                            token,
+                            snapshot: manager.current_snapshot(),
+                        },
+                        AdventureStartEvent::EnginesStarted => Message::EnginesReady { token },
+                    };
+
+                    let mut out = event_output.clone();
+                    if out.try_send(message).is_err() {
+                        log::debug!("the chat page stopped listening while opening");
+                    }
+                };
+
+                let outcome = on_tokio(handle, async move {
+                    adventure_manager.start_adventure(adventure_id, &sink).await
+                })
+                .await;
+
+                if let Some(Err(err)) = outcome {
+                    let _ = outcome_output.try_send(Message::Failed {
+                        token,
+                        error: err.to_string(),
+                    });
+                }
+            }),
+            |message| message,
+        )
+    }
+
+    fn load_messages(&self, token: u64, adventure_id: Uuid) -> Task<Message> {
+        let handle = self.handle.clone();
+        let adventure_manager = self.adventure_manager.clone();
+
+        Task::perform(
+            on_tokio(handle, async move {
+                adventure_manager
+                    .get_messages(adventure_id, HISTORY_LIMIT)
+                    .await
+            }),
+            move |loaded| Message::Loaded {
+                token,
+                messages: match loaded {
+                    Some(Ok(messages)) => messages,
+                    Some(Err(err)) => {
+                        log::warn!("the history did not load: {err}");
+                        Vec::new()
+                    }
+                    None => Vec::new(),
+                },
+            },
+        )
+    }
+
+    fn send(&mut self) -> Task<Message> {
+        let Some(line) = self
+            .scene
+            .as_mut()
+            .and_then(OngoingAdventure::take_outgoing)
+        else {
+            return Task::none();
+        };
+
+        let message_manager = self.message_manager.clone();
+        self.run_turn(line.adventure_id, Turn::Send(line), message_manager)
+    }
+
+    fn request_new_message(&mut self) -> Task<Message> {
+        let Some(scene) = self.scene.as_mut() else {
+            return Task::none();
+        };
+        if scene.awaiting_reply || scene.warming {
+            return Task::none();
+        }
+
+        scene.reply_error = None;
+        scene.awaiting_reply = true;
+
+        let adventure_id = scene.adventure_id();
+        let message_manager = self.message_manager.clone();
+        self.run_turn(adventure_id, Turn::Request, message_manager)
+    }
+
+    fn run_turn(
+        &self,
+        adventure_id: Uuid,
+        turn: Turn,
+        message_manager: MessageManager<C, N, M, A>,
+    ) -> Task<Message> {
+        let handle = self.handle.clone();
+        let adventure_manager = self.adventure_manager.clone();
+
+        Task::run(
+            iced::stream::channel(64, move |output: Sender<Message>| async move {
+                let mut send_message_caller_output = output.clone();
+                let sink = {
+                    move |event: TurnEvent| {
+                        let TurnEvent::Beat(message) = event;
+                        let mut output = output.clone();
+                        let _ = output.try_send(Message::Beat {
+                            adventure_id,
+                            message,
+                        });
+                    }
+                };
+
+                let (sent, messages, snapshot) = on_tokio(handle, async move {
+                    let sent = match turn {
+                        Turn::Send(line) => message_manager.send_message(line, &sink).await,
+                        Turn::Request => message_manager.request_new_message(&sink).await,
+                    }
+                    .map(|_| ())
+                    .map_err(|err| err.to_string());
+
+                    let messages = adventure_manager
+                        .get_messages(adventure_id, HISTORY_LIMIT)
+                        .await
+                        .unwrap_or_default();
+                    let snapshot = adventure_manager.current_snapshot();
+
+                    (sent, messages, snapshot)
+                })
+                .await
+                .unwrap_or_else(|| {
+                    (
+                        Err("the turn task failed".to_string()),
+                        Vec::new(),
+                        MemorySnapshot::default(),
+                    )
+                });
+
+                let _ = send_message_caller_output.try_send(Message::Replied {
+                    adventure_id,
+                    sent,
+                    messages,
+                    snapshot,
+                });
+            }),
+            |message| message,
+        )
+    }
+
+    fn perform(&self, effect: cast::Effect) -> Task<Message> {
+        match effect {
+            cast::Effect::LoadGallery(character_id) => {
+                log::debug!("cast gallery requested for {character_id}");
+                Task::none()
+            }
+        }
     }
 }
 

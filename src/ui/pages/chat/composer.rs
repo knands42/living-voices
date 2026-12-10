@@ -8,7 +8,9 @@ use crate::ui::{common, theme};
 const PREVIEW_SIZE: f32 = 13.5;
 
 pub fn composer(chat_state: &OngoingAdventure) -> Element<'_, Message> {
-    let can_send = !chat_state.input_message.trim().is_empty() && !chat_state.awaiting_reply;
+    let can_send = !chat_state.input_message.trim().is_empty()
+        && !chat_state.awaiting_reply
+        && !chat_state.warming;
 
     let input = text_input("Speak, or do something…", chat_state.input_message.as_str())
         .on_input(Message::InputMessageChanged)

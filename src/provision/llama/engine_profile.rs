@@ -16,6 +16,10 @@ impl EngineProfile {
         }
     }
 
+    pub fn persona() -> Self {
+        Self::chat()
+    }
+
     pub fn narrator() -> Self {
         Self::chat()
     }

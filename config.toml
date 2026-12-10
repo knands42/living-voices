@@ -6,7 +6,7 @@ request_timeout_secs = 120
 keep_alive = "1h"
 
 [models.persona]
-enabled = true
+enabled = false
 base_url = "http://localhost:11434/v1"
 model = "hf.co/NeverSleep/Llama-3-Lumimaid-8B-v0.1-GGUF:q5_k_m"
 temperature = 0.9

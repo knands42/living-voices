@@ -17,7 +17,7 @@ const NARRATOR_SIZE: f32 = 13.2;
 pub fn transcript(chat_state: &OngoingAdventure, show_act: bool) -> Element<'_, Message> {
     let mut lines = column![].spacing(16.0).width(Length::Fill);
 
-    if chat_state.messages.is_empty() && !chat_state.awaiting_reply {
+    if chat_state.messages.is_empty() && !chat_state.awaiting_reply && !chat_state.warming {
         lines = lines.push(blank_page());
     }
 
@@ -25,8 +25,12 @@ pub fn transcript(chat_state: &OngoingAdventure, show_act: bool) -> Element<'_, 
         lines = lines.push(line(chat_state, message));
     }
 
+    if chat_state.warming {
+        lines = lines.push(working("warming the text engine…"));
+    }
+
     if chat_state.awaiting_reply {
-        lines = lines.push(typing());
+        lines = lines.push(working("writing…"));
     }
 
     let history = scrollable(container(lines).padding([4.0, 8.0]))
@@ -52,7 +56,7 @@ pub fn transcript(chat_state: &OngoingAdventure, show_act: bool) -> Element<'_, 
 }
 
 fn retry_prompt(chat_state: &OngoingAdventure) -> Element<'_, Message> {
-    if chat_state.awaiting_reply {
+    if chat_state.awaiting_reply || chat_state.warming {
         return Space::new().into();
     }
 
@@ -195,7 +199,7 @@ fn speech<'a>(chat_state: &'a OngoingAdventure, message: &'a MessageLine) -> Ele
     }
 }
 
-fn typing() -> Element<'static, Message> {
+fn working(label: &'static str) -> Element<'static, Message> {
     let mut dots = row![].spacing(4.0).align_y(Alignment::Center);
 
     for fade in [0.85, 0.55, 0.30] {
@@ -204,7 +208,7 @@ fn typing() -> Element<'static, Message> {
 
     row![
         dots,
-        text("writing…")
+        text(label)
             .size(11)
             .color(theme::TEXT_DIM)
             .font(common::italic()),
