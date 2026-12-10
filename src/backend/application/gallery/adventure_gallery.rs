@@ -20,7 +20,11 @@ impl AdventureGallery {
     }
 
     pub fn lore_image(&self, adventure: &Adventure) -> Option<PathBuf> {
-        let path = self.adventure_dir(adventure).join(LORE_DIR).join(LORE_FILE);
+        self.lore_image_by_title(&adventure.title)
+    }
+
+    pub fn lore_image_by_title(&self, title: &str) -> Option<PathBuf> {
+        let path = self.adventure_dir(title).join(LORE_DIR).join(LORE_FILE);
 
         path.is_file().then_some(path)
     }
@@ -71,14 +75,12 @@ impl AdventureGallery {
             })
     }
 
-    fn adventure_dir(&self, adventure: &Adventure) -> PathBuf {
-        self.root
-            .join(ADVENTURES_DIR)
-            .join(slug(adventure.title.as_str()))
+    fn adventure_dir(&self, title: &str) -> PathBuf {
+        self.root.join(ADVENTURES_DIR).join(slug(title))
     }
 
     fn location_dir(&self, adventure: &Adventure, scene: &str) -> PathBuf {
-        self.adventure_dir(adventure)
+        self.adventure_dir(&adventure.title)
             .join(LOCATIONS_DIR)
             .join(slug(scene))
     }

@@ -1,17 +1,19 @@
 use crate::backend::domain::adventure::{AdventureStatus, AdventureSummary, OngoingAdventure};
-use crate::ui::pages::main_hub::{Message, State};
+use crate::ui::pages::main_hub::{Catalogue, Message, State};
 use crate::ui::{common, theme};
 use iced::widget::text::Wrapping;
 use iced::widget::{
-    Space, button, column, container, mouse_area, row, scrollable, text, text_input,
+    Space, button, column, container, image, mouse_area, row, scrollable, stack, text, text_input,
 };
-use iced::{Alignment, Element, Length};
+use iced::{Alignment, ContentFit, Element, Length};
 
 const RAIL_LENGTH: f32 = 320.0;
 const PLATE_LENGTH: f32 = 292.0;
+const PLATE_ASPECT: f32 = 232.0 / 292.0;
 const SHELF_CARD_WIDTH: f32 = 280.0;
 const SHELF_CARD_HEIGHT: f32 = 92.0;
-const GRID_CARD_HEIGHT: f32 = 196.0;
+const GRID_CARD_HEIGHT: f32 = 272.0;
+const GRID_BANNER_HEIGHT: f32 = 148.0;
 const GRID_CARD_MIN_WIDTH: f32 = 170.0;
 const GRID_SPACING: f32 = 12.0;
 const PAGE_PADDING: f32 = 44.0;
@@ -31,6 +33,13 @@ pub fn body(home_state: &State) -> Element<'_, Message> {
     .spacing(18.0)
     .width(Length::Fill);
 
+    if !rail_shown(home_state.window_width) {
+        return scrollable(main)
+            .height(Length::Fill)
+            .width(Length::Fill)
+            .into();
+    }
+
     let rail = column![create_card(), stats(home_state)]
         .spacing(14.0)
         .width(Length::Fixed(RAIL_LENGTH));
@@ -48,6 +57,25 @@ pub fn body(home_state: &State) -> Element<'_, Message> {
     .into()
 }
 
+fn rail_shown(window_width: f32) -> bool {
+    window_width >= super::RAIL_HIDDEN_BELOW
+}
+
+/// The featured plate shrinks with the page, but stops before it stops reading.
+fn featured_plate(window_width: f32) -> f32 {
+    if window_width >= 1280.0 {
+        PLATE_LENGTH
+    } else if window_width >= 1120.0 {
+        240.0
+    } else if window_width >= 1024.0 {
+        200.0
+    } else if window_width >= 860.0 {
+        170.0
+    } else {
+        140.0
+    }
+}
+
 // --- the story of the week ------------------------------------------------
 
 fn featured(home_state: &State) -> Element<'_, Message> {
@@ -62,6 +90,14 @@ fn featured(home_state: &State) -> Element<'_, Message> {
 
     let hue = common::title_hue(&newest.title);
     let accent = theme::hsv(hue, 0.45, 0.82);
+    let plate_length = featured_plate(home_state.window_width);
+    let title_size = if home_state.window_width < 1024.0 {
+        26.0
+    } else if home_state.window_width < 1200.0 {
+        29.0
+    } else {
+        32.0
+    };
 
     let plate = container(
         column![
@@ -70,7 +106,12 @@ fn featured(home_state: &State) -> Element<'_, Message> {
                 .color(theme::alpha(theme::TEXT_LIGHT, 0.55))
                 .font(common::semibold()),
             Space::new().height(Length::Fill),
-            common::initials(monogram(&newest.title), hue, 56.0, 0.7),
+            common::initials(
+                monogram(&newest.title),
+                hue,
+                (plate_length * 0.19).max(34.0),
+                0.7,
+            ),
             Space::new().height(Length::Fill),
             text(newest.status.as_str().to_uppercase())
                 .size(10.5)
@@ -80,8 +121,8 @@ fn featured(home_state: &State) -> Element<'_, Message> {
         .width(Length::Fill)
         .height(Length::Fill),
     )
-    .width(Length::Fixed(PLATE_LENGTH))
-    .height(Length::Fixed(232.0))
+    .width(Length::Fixed(plate_length))
+    .height(Length::Fixed(plate_length * PLATE_ASPECT))
     .padding(16.0)
     .style(theme::cover(hue));
 
@@ -101,7 +142,7 @@ fn featured(home_state: &State) -> Element<'_, Message> {
     let body = column![
         facts,
         text(newest.title.as_str())
-            .size(32.0)
+            .size(title_size)
             .color(theme::GOLD)
             .font(common::brand()),
         text(newest.headline.as_str())
@@ -277,7 +318,11 @@ fn catalogue(home_state: &State) -> Element<'_, Message> {
     let list = if filtered.is_empty() {
         no_matches()
     } else {
-        grid(&filtered, columns_for(home_state.window_width))
+        grid(
+            &filtered,
+            columns_for(home_state.window_width),
+            &home_state.catalogue,
+        )
     };
 
     if tags.is_empty() {
@@ -298,20 +343,29 @@ fn catalogue(home_state: &State) -> Element<'_, Message> {
 }
 
 fn columns_for(window_width: f32) -> usize {
-    let area = window_width - PAGE_PADDING - RAIL_LENGTH - 14.0;
+    let rail = if rail_shown(window_width) {
+        RAIL_LENGTH + 14.0
+    } else {
+        0.0
+    };
+    let area = window_width - PAGE_PADDING - rail;
     let fitting = ((area + GRID_SPACING) / (GRID_CARD_MIN_WIDTH + GRID_SPACING)) as usize;
 
     fitting.clamp(MIN_COLUMNS, MAX_COLUMNS)
 }
 
-fn grid<'a>(adventures: &[&'a AdventureSummary], columns: usize) -> Element<'a, Message> {
+fn grid<'a>(
+    adventures: &[&'a AdventureSummary],
+    columns: usize,
+    catalogue: &'a Catalogue,
+) -> Element<'a, Message> {
     let mut rows = column![].spacing(GRID_SPACING).width(Length::Fill);
 
     for chunk in adventures.chunks(columns) {
         let mut line = row![].spacing(GRID_SPACING).width(Length::Fill);
 
         for adventure in chunk {
-            line = line.push(grid_card(adventure));
+            line = line.push(grid_card(adventure, catalogue.lore_image(adventure.id)));
         }
         for _ in chunk.len()..columns {
             line = line.push(Space::new().width(Length::FillPortion(1)));
@@ -323,37 +377,57 @@ fn grid<'a>(adventures: &[&'a AdventureSummary], columns: usize) -> Element<'a, 
     rows.into()
 }
 
-fn grid_card(adventure: &AdventureSummary) -> Element<'_, Message> {
+fn grid_card<'a>(
+    adventure: &'a AdventureSummary,
+    lore: Option<&'a image::Handle>,
+) -> Element<'a, Message> {
     let hue = common::title_hue(&adventure.title);
 
-    let cover = container(
-        text(monogram(&adventure.title))
-            .size(20.0)
-            .color(theme::alpha(theme::TEXT_LIGHT, 0.85))
-            .font(common::brand()),
-    )
-    .width(Length::Fixed(44.0))
-    .height(Length::Fixed(44.0))
-    .align_x(Alignment::Center)
-    .align_y(Alignment::Center)
-    .style(theme::cover(hue));
+    let art: Element<'a, Message> = match lore {
+        Some(handle) => image(handle.clone())
+            .width(Length::Fill)
+            .height(Length::Fixed(GRID_BANNER_HEIGHT))
+            .content_fit(ContentFit::Cover)
+            .into(),
+        None => container(
+            text(monogram(&adventure.title))
+                .size(40.0)
+                .color(theme::alpha(theme::TEXT_LIGHT, 0.30))
+                .font(common::brand()),
+        )
+        .width(Length::Fill)
+        .height(Length::Fixed(GRID_BANNER_HEIGHT))
+        .align_x(Alignment::Center)
+        .align_y(Alignment::Center)
+        .style(theme::cover(hue))
+        .into(),
+    };
 
-    let top = row![
-        cover,
-        Space::new().width(Length::Fill),
-        status_badge(adventure.status)
-    ]
-    .align_y(Alignment::Start)
-    .width(Length::Fill);
+    let overlay = container(
+        column![
+            status_badge(adventure.status),
+            Space::new().height(Length::Fill),
+            text(adventure.title.as_str())
+                .size(15.0)
+                .color(theme::TEXT_LIGHT)
+                .font(common::semibold())
+                .width(Length::Fill)
+                .wrapping(Wrapping::Word),
+        ]
+        .spacing(5.0)
+        .width(Length::Fill)
+        .height(Length::Fill),
+    )
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .padding([10.0, 12.0])
+    .style(theme::scrim);
+
+    let banner = container(stack([art, overlay.into()]))
+        .width(Length::Fill)
+        .height(Length::Fixed(GRID_BANNER_HEIGHT));
 
     let body = column![
-        top,
-        text(adventure.title.as_str())
-            .size(14.0)
-            .color(theme::TEXT_LIGHT)
-            .font(common::semibold())
-            .width(Length::Fill)
-            .wrapping(Wrapping::Word),
         text(adventure.headline.as_str())
             .size(11.5)
             .color(theme::TEXT_MUTED)
@@ -366,12 +440,12 @@ fn grid_card(adventure: &AdventureSummary) -> Element<'_, Message> {
             .width(Length::Fill),
     ]
     .spacing(6.0)
+    .padding([10.0, 12.0])
     .width(Length::Fill)
     .height(Length::Fill);
 
     mouse_area(
-        container(body)
-            .padding(12.0)
+        container(column![banner, body])
             .width(Length::FillPortion(1))
             .height(Length::Fixed(GRID_CARD_HEIGHT))
             .clip(true)

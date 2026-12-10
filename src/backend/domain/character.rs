@@ -92,7 +92,7 @@ pub struct Character {
 }
 
 impl Character {
-    pub const DEFAULT_PLAYER_NAME: &'static str = "you";
+    pub const DEFAULT_PLAYER_NAME: &'static str = "Wren Ashby";
     pub const PLACEHOLDER_NAME: &'static str = "new character";
     pub const PLACEHOLDER_GENRE: &'static str = "male";
 

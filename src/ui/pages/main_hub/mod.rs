@@ -2,6 +2,9 @@ mod body;
 mod header;
 mod preview;
 
+use std::collections::HashMap;
+use std::path::PathBuf;
+
 use iced::widget::image;
 use iced::widget::{Stack, column, container};
 use iced::{Element, Length, Task};
@@ -33,7 +36,10 @@ pub struct AdventureCreationDraft {
 #[derive(Debug, Clone)]
 pub enum Message {
     Refresh,
-    AdventuresLoaded(Vec<AdventureSummary>),
+    AdventuresLoaded {
+        adventures: Vec<AdventureSummary>,
+        lore_images: Vec<(Uuid, PathBuf)>,
+    },
     ShelfLoaded(Vec<OngoingAdventure>),
     SetupRequested,
     OpenAdventurePreview(Uuid),
@@ -54,11 +60,21 @@ pub enum Message {
     Noop,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Clone, Default)]
 pub struct Catalogue {
     adventures: Vec<AdventureSummary>,
     shelf: Vec<OngoingAdventure>,
+    lore_images: HashMap<Uuid, image::Handle>,
 }
+
+impl Catalogue {
+    pub(super) fn lore_image(&self, adventure_id: Uuid) -> Option<&image::Handle> {
+        self.lore_images.get(&adventure_id)
+    }
+}
+
+/// Below this the hub drops the side rail and folds its action into the header.
+pub(super) const RAIL_HIDDEN_BELOW: f32 = 1024.0;
 
 pub struct State {
     catalogue: Catalogue,
@@ -110,7 +126,16 @@ impl State {
     pub fn update(&mut self, message: Message) -> (Task<Message>, Event) {
         match message {
             Message::Refresh => return (self.load(), Event::None),
-            Message::AdventuresLoaded(adventures) => self.catalogue.adventures = adventures,
+            Message::AdventuresLoaded {
+                adventures,
+                lore_images,
+            } => {
+                self.catalogue.adventures = adventures;
+                self.catalogue.lore_images = lore_images
+                    .into_iter()
+                    .map(|(id, path)| (id, image::Handle::from_path(path)))
+                    .collect();
+            }
             Message::ShelfLoaded(shelf) => self.catalogue.shelf = shelf,
             Message::SetupRequested => return (Task::none(), Event::Show(Page::Setup)),
             Message::OpenAdventurePreview(adventure_id) => {
@@ -207,14 +232,32 @@ impl State {
     fn load(&self) -> Task<Message> {
         let handle = self.handle.clone();
         let adventure_manager = self.adventure_manager.clone();
+        let adventure_gallery = self.adventure_gallery.clone();
 
         Task::batch([
             Task::perform(
                 on_tokio(handle.clone(), {
                     let adventure_manager = adventure_manager.clone();
-                    async move { adventure_manager.get_adventures_summaries().await }
+                    async move {
+                        let adventures = adventure_manager.get_adventures_summaries().await?;
+                        let lore_images = adventures
+                            .iter()
+                            .filter_map(|adventure| {
+                                adventure_gallery
+                                    .lore_image_by_title(&adventure.title)
+                                    .map(|path| (adventure.id, path))
+                            })
+                            .collect();
+                        Ok((adventures, lore_images))
+                    }
                 }),
-                |result| Message::AdventuresLoaded(loaded(result, "adventure summaries")),
+                |result| {
+                    let (adventures, lore_images) = loaded(result, "adventure summaries");
+                    Message::AdventuresLoaded {
+                        adventures,
+                        lore_images,
+                    }
+                },
             ),
             Task::perform(
                 on_tokio(handle, async move {

@@ -39,6 +39,29 @@ pub struct SeedCharacter {
     pub message_example: &'static str,
 }
 
+pub struct SeedPlayer {
+    pub name: &'static str,
+    pub genre: &'static str,
+    pub headline: &'static str,
+    pub backstory: &'static str,
+    pub identity_prompt: &'static str,
+    pub current_outfit: &'static str,
+}
+
+pub const SEED_PLAYER: SeedPlayer = SeedPlayer {
+    name: Character::DEFAULT_PLAYER_NAME,
+    genre: Character::PLACEHOLDER_GENRE,
+    headline: "Courier, one crossing short of home",
+    backstory: "Carries other people's business across water: parcels, letters, the odd \
+                sealed box. Takes the crossings nobody else will take and does not ask \
+                what is inside.",
+    identity_prompt: "man in his early thirties, short dark hair, unshaven jaw, weathered \
+                      face, canvas travelling coat, painterly illustration, cold river \
+                      light",
+    current_outfit: "salted canvas coat over a wool jumper, scarf wound twice, travel \
+                     satchel across the chest",
+};
+
 pub struct SeedAct {
     pub goal: &'static str,
     pub trigger: Option<&'static str>,
@@ -358,7 +381,7 @@ Sable: "It is a spare." *sets the oar down where it was* "Ask me something else,
                        came.",
             },
             SeedMessage {
-                speaker: Some("You"),
+                speaker: Some(Character::DEFAULT_PLAYER_NAME),
                 text: "I need to be on the far bank before dark.",
             },
             SeedMessage {
@@ -374,7 +397,7 @@ Sable: "It is a spare." *sets the oar down where it was* "Ask me something else,
                        no one sitting where it could be used.",
             },
             SeedMessage {
-                speaker: Some("You"),
+                speaker: Some(Character::DEFAULT_PLAYER_NAME),
                 text: "Who is the second oar for?",
             },
             SeedMessage {
@@ -511,14 +534,16 @@ async fn seed_connection(
 
     let player = Character::new(
         Uuid::new_v4(),
-        Character::DEFAULT_PLAYER_NAME.to_string(),
-        Character::PLACEHOLDER_GENRE.to_string(),
+        SEED_PLAYER.name.to_string(),
+        SEED_PLAYER.genre.to_string(),
         adventure_summary.id,
-        "",
-        "",
+        SEED_PLAYER.headline,
+        SEED_PLAYER.backstory,
         CharacterStatus::Present,
         true,
-    );
+    )
+    .with_appearance(SEED_PLAYER.identity_prompt)
+    .with_appearance_current_outfit(SEED_PLAYER.current_outfit);
     characters.push(player);
 
     // Relations are free text on the character row, so they must be set before the
