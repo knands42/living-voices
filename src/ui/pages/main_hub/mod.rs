@@ -250,7 +250,7 @@ impl State {
                             .iter()
                             .filter_map(|adventure| {
                                 adventure_gallery
-                                    .lore_image_by_title(&adventure.title)
+                                    .presentation_image(&adventure.title)
                                     .map(|path| (adventure.id, path))
                             })
                             .collect();
@@ -309,7 +309,7 @@ impl State {
                     .map_err(|err| err.to_string())?;
 
                 let lore_image = adventure_gallery
-                    .lore_image(&adventure)
+                    .presentation_image(&adventure.title)
                     .map(image::Handle::from_path);
 
                 let cast = common::cast_order(&adventure.characters)

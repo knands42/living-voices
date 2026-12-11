@@ -2,11 +2,10 @@ use std::ffi::OsStr;
 use std::path::PathBuf;
 
 use crate::backend::application::gallery::ADVENTURES_DIR;
-use crate::backend::application::gallery::helper::slug;
+use crate::backend::application::gallery::helper::{ordered_shots, slug};
 use crate::backend::domain::adventure::Adventure;
 
-const LORE_DIR: &str = "lore";
-const LORE_FILE: &str = "main.png";
+const PRESENTATION_DIR: &str = "presentation";
 const LOCATIONS_DIR: &str = "locations";
 
 #[derive(Clone, Debug)]
@@ -19,14 +18,24 @@ impl AdventureGallery {
         Self { root: root.into() }
     }
 
-    pub fn lore_image(&self, adventure: &Adventure) -> Option<PathBuf> {
-        self.lore_image_by_title(&adventure.title)
+    /// Every presentation image of the adventure, ordered.
+    pub fn all_presentation_images(&self, adventure_title: &str) -> Vec<PathBuf> {
+        ordered_shots(self.numbered_shots_for_adventure_presentation(adventure_title))
     }
 
-    pub fn lore_image_by_title(&self, title: &str) -> Option<PathBuf> {
-        let path = self.adventure_dir(title).join(LORE_DIR).join(LORE_FILE);
+    /// The first presentation image: the one the catalogue shows as the cover.
+    pub fn presentation_image(&self, adventure_title: &str) -> Option<PathBuf> {
+        self.all_presentation_images(adventure_title)
+            .into_iter()
+            .next()
+    }
 
-        path.is_file().then_some(path)
+    /// Every location image of the adventure, ordered by scene and then by shot.
+    pub fn all_location_images(&self, adventure: &Adventure) -> Vec<PathBuf> {
+        self.scene_names(adventure)
+            .into_iter()
+            .flat_map(|scene| ordered_shots(self.numbered_shots_for_scene(adventure, &scene)))
+            .collect()
     }
 
     /// The path the next shot of this scene is written to:
@@ -34,7 +43,7 @@ impl AdventureGallery {
     pub fn next_location_prefix(&self, adventure: &Adventure, scene: &str) -> String {
         let name = slug(scene);
         let next = self
-            .numbered_shots(adventure, scene)
+            .numbered_shots_for_scene(adventure, scene)
             .map(|(number, _)| number)
             .max()
             .map_or(0, |last| last + 1);
@@ -46,13 +55,21 @@ impl AdventureGallery {
     }
 
     pub fn latest_location(&self, adventure: &Adventure, scene: &str) -> Option<PathBuf> {
-        self.numbered_shots(adventure, scene)
+        self.numbered_shots_for_scene(adventure, scene)
             .max_by_key(|(number, path)| (*number, path.file_name().map(OsStr::to_owned)))
             .map(|(_, path)| path)
     }
 
+    /// Everything the adventure has on disk: presentation first, then the scenes.
+    pub fn expose_all_gallery(&self, adventure: &Adventure) -> Vec<PathBuf> {
+        let mut all_images = self.all_presentation_images(&adventure.title);
+        all_images.extend(self.all_location_images(adventure));
+
+        all_images
+    }
+
     /// Every shot of one scene already on disk, paired with its number.
-    fn numbered_shots(
+    fn numbered_shots_for_scene(
         &self,
         adventure: &Adventure,
         scene: &str,
@@ -75,8 +92,51 @@ impl AdventureGallery {
             })
     }
 
+    /// Every scene that has a folder on disk, name-ordered so the export and the
+    /// gallery grid agree.
+    fn scene_names(&self, adventure: &Adventure) -> Vec<String> {
+        let directory = self.adventure_dir(&adventure.title).join(LOCATIONS_DIR);
+
+        let mut names: Vec<String> = std::fs::read_dir(directory)
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.path().is_dir())
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .collect();
+        names.sort();
+
+        names
+    }
+
+    fn numbered_shots_for_adventure_presentation(
+        &self,
+        adventure_title: &str,
+    ) -> impl Iterator<Item = (u32, PathBuf)> {
+        let directory = self.adventure_presentation_dir(adventure_title);
+        let head = "presentation_";
+
+        std::fs::read_dir(directory)
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().is_some_and(|extension| extension == "png"))
+            .filter_map(move |path| {
+                let number = crate::backend::application::gallery::helper::trailing_number(
+                    path.file_stem()?,
+                    head,
+                )?;
+                Some((number, path))
+            })
+    }
+
     fn adventure_dir(&self, title: &str) -> PathBuf {
         self.root.join(ADVENTURES_DIR).join(slug(title))
+    }
+
+    fn adventure_presentation_dir(&self, adventure_title: &str) -> PathBuf {
+        self.adventure_dir(adventure_title).join(PRESENTATION_DIR)
     }
 
     fn location_dir(&self, adventure: &Adventure, scene: &str) -> PathBuf {

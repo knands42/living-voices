@@ -49,6 +49,12 @@ impl From<String> for AdventureStatus {
     }
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct Provenance {
+    pub author: String,
+    pub license: Option<String>,
+}
+
 #[derive(Debug, Clone)]
 pub struct AdventureSummary {
     pub id: Uuid,
@@ -56,6 +62,7 @@ pub struct AdventureSummary {
     pub headline: String,
     pub tone: String,
     pub status: AdventureStatus,
+    pub provenance: Provenance,
     pub tags: Vec<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -78,10 +85,16 @@ impl AdventureSummary {
             headline: headline.into(),
             tone: tone.into(),
             status,
+            provenance: Provenance::default(),
             tags,
             created_at,
             updated_at,
         }
+    }
+
+    pub fn with_provenance(mut self, provenance: Provenance) -> Self {
+        self.provenance = provenance;
+        self
     }
 
     pub fn newest(adventure_summaries: &[AdventureSummary]) -> Option<AdventureSummary> {
@@ -126,6 +139,7 @@ pub struct Adventure {
     pub tone: String,
     pub status: AdventureStatus,
     pub characters: Vec<Character>,
+    pub provenance: Provenance,
     pub tags: Vec<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -152,10 +166,16 @@ impl Adventure {
             characters: Vec::new(),
             tone: tone.into(),
             status,
+            provenance: Provenance::default(),
             tags: Vec::new(),
             created_at,
             updated_at,
         }
+    }
+
+    pub fn with_provenance(mut self, provenance: Provenance) -> Self {
+        self.provenance = provenance;
+        self
     }
 
     pub fn add_character(&mut self, character: Character) {

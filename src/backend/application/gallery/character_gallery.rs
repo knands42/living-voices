@@ -1,4 +1,4 @@
-use crate::backend::application::gallery::helper::{slug, trailing_number};
+use crate::backend::application::gallery::helper::{ordered_shots, slug, trailing_number};
 use crate::backend::application::gallery::{ADVENTURES_DIR, CHARACTERS_DIR};
 use crate::backend::domain::character::{Character, ImageFraming};
 use std::ffi::OsStr;
@@ -47,20 +47,50 @@ impl CharacterGallery {
             .map(|(_, path)| path)
     }
 
-    /// List of all ordered shots so far from a character
+    /// List of all ordered shots so far from a character, non-including the portrait
     pub fn gallery(&self, adventure_title: &str, character: &Character) -> Vec<PathBuf> {
-        let mut full_body_result = self
-            .numbered_shots(adventure_title, character, ImageFraming::FullBody)
-            .map(|(_, path)| path)
-            .collect::<Vec<PathBuf>>();
+        let mut shots = self.all_full_body_images(adventure_title, character);
+        shots.extend(self.all_pose_images(adventure_title, character));
 
-        let all_poses = self
-            .numbered_shots(adventure_title, character, ImageFraming::FullBodyPose)
-            .map(|(_, path)| path)
-            .collect::<Vec<PathBuf>>();
+        shots
+    }
 
-        full_body_result.extend(all_poses);
-        full_body_result
+    pub fn all_portrait_images(
+        &self,
+        adventure_title: &str,
+        character: &Character,
+    ) -> Vec<PathBuf> {
+        self.ordered_shots(adventure_title, character, ImageFraming::Portrait)
+    }
+
+    pub fn all_full_body_images(
+        &self,
+        adventure_title: &str,
+        character: &Character,
+    ) -> Vec<PathBuf> {
+        self.ordered_shots(adventure_title, character, ImageFraming::FullBody)
+    }
+
+    pub fn all_pose_images(&self, adventure_title: &str, character: &Character) -> Vec<PathBuf> {
+        self.ordered_shots(adventure_title, character, ImageFraming::FullBodyPose)
+    }
+
+    /// Every shot of the character, portraits first.
+    pub fn expose_all_gallery(&self, adventure_title: &str, character: &Character) -> Vec<PathBuf> {
+        let mut all_images = self.all_portrait_images(adventure_title, character);
+        all_images.extend(self.all_full_body_images(adventure_title, character));
+        all_images.extend(self.all_pose_images(adventure_title, character));
+
+        all_images
+    }
+
+    fn ordered_shots(
+        &self,
+        adventure_title: &str,
+        character: &Character,
+        framing: ImageFraming,
+    ) -> Vec<PathBuf> {
+        ordered_shots(self.numbered_shots(adventure_title, character, framing))
     }
 
     /// Every shot of one framing already on disk, paired with the number `prefix` gave it.

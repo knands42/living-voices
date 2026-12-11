@@ -5,6 +5,8 @@ CREATE TABLE adventure
     title          TEXT NOT NULL,
     headline       TEXT NOT NULL DEFAULT '',
     tone           TEXT,
+    author         TEXT NOT NULL DEFAULT '', -- attribution, empty until the author names themselves
+    license        TEXT,                     -- e.g. "CC BY-NC-SA 4.0", NULL when not chosen
     status         TEXT NOT NULL DEFAULT 'draft',
     created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     updated_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),

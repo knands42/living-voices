@@ -39,11 +39,15 @@ run-debug: build seed-gallery
 comfy_output := "comfyui/output"
 gallery_assets := "tests/assets/adventures"
 
+# Mirror the fixtures into the engine's output dir without wiping it: shots the app
+# generated are numbered apart from the fixtures, so copying over them keeps the art
+# and only the retired lore/ banner has to go.
 seed-gallery:
     #!/usr/bin/env bash
     test -d {{ comfy_output }} || exit 0
     test -d {{ gallery_assets }} || exit 0
     mkdir -p {{ comfy_output }}/adventures
+    rm -rf {{ comfy_output }}/adventures/*/lore
     cp -r {{ gallery_assets }}/. {{ comfy_output }}/adventures/
 
 run-release:

@@ -1,4 +1,6 @@
-use crate::backend::domain::adventure::{AdventureStatus, AdventureSummary, OngoingAdventure};
+use crate::backend::domain::adventure::{
+    AdventureStatus, AdventureSummary, OngoingAdventure, Provenance,
+};
 use crate::backend::domain::character::{Character, CharacterStatus};
 use crate::backend::domain::lora::Lora;
 use crate::backend::domain::lore::Lore;
@@ -21,6 +23,8 @@ struct AdventureRow {
     title: String,
     headline: String,
     tone: String,
+    author: String,
+    license: Option<String>,
     status: String,
     adventure_tags: String,
     created_at: String,
@@ -34,6 +38,8 @@ impl FromRow<'_, SqliteRow> for AdventureRow {
             title: row.get("title"),
             headline: row.get("headline"),
             tone: row.get("tone"),
+            author: row.get("author"),
+            license: row.get("license"),
             status: row.get("status"),
             adventure_tags: row
                 .try_get("adventure_tags")
@@ -94,7 +100,11 @@ impl TryFrom<AdventureRow> for AdventureSummary {
             tags,
             parsed_created_at,
             parsed_updated_at,
-        ))
+        )
+        .with_provenance(Provenance {
+            author: value.author,
+            license: value.license,
+        }))
     }
 }
 
@@ -103,6 +113,8 @@ struct CompleteAdventureRow {
     adventure_title: String,
     adventure_headline: String,
     adventure_tone: String,
+    adventure_author: String,
+    adventure_license: Option<String>,
     adventure_status: String,
     adventure_created_at: String,
     adventure_updated_at: String,
@@ -138,6 +150,8 @@ impl FromRow<'_, SqliteRow> for CompleteAdventureRow {
             adventure_title: row.get("adventure_title"),
             adventure_headline: row.get("adventure_headline"),
             adventure_tone: row.get("adventure_tone"),
+            adventure_author: row.get("adventure_author"),
+            adventure_license: row.get("adventure_license"),
             adventure_status: row.get("adventure_status"),
             adventure_created_at: row.get("adventure_created_at"),
             adventure_updated_at: row.get("adventure_updated_at"),
@@ -250,6 +264,10 @@ impl TryFrom<CompleteAdventureRow> for Adventure {
 
         new_adventure.add_character(character);
         new_adventure.add_tags(adventure_tags);
+        new_adventure = new_adventure.with_provenance(Provenance {
+            author: value.adventure_author,
+            license: value.adventure_license,
+        });
 
         Ok(new_adventure)
     }
@@ -295,6 +313,8 @@ SELECT a.id                      AS adventure_id,
        a.title                   AS adventure_title,
        a.headline             AS adventure_headline,
        a.tone                   AS adventure_tone,
+       a.author                 AS adventure_author,
+       a.license                AS adventure_license,
        a.status                 AS adventure_status,
        a.created_at             AS adventure_created_at,
        a.updated_at             AS adventure_updated_at,
@@ -368,6 +388,8 @@ SELECT a.id,
        a.title,
        a.headline,
        a.tone,
+       a.author,
+       a.license,
        a.status,
        a.created_at,
        a.updated_at,
@@ -402,6 +424,8 @@ SELECT a.id,
        a.title,
        a.headline,
        a.tone,
+       a.author,
+       a.license,
        a.status,
        a.created_at,
        a.updated_at,
@@ -458,12 +482,14 @@ pub async fn update_adventure(
     adventure: &Adventure,
 ) -> Result<(), PersistenceError> {
     sqlx::query(
-        "UPDATE adventure SET title = ?1, headline = ?2, tone = ?3, status = ?4 WHERE id = ?5",
+        "UPDATE adventure SET title = ?1, headline = ?2, tone = ?3, status = ?4, author = ?5, license = ?6 WHERE id = ?7",
     )
     .bind(&adventure.title)
     .bind(&adventure.headline)
     .bind(&adventure.tone)
     .bind(adventure.status.as_str())
+    .bind(&adventure.provenance.author)
+    .bind(&adventure.provenance.license)
     .bind(adventure.id.to_string())
     .execute(&mut *conn)
     .await?;

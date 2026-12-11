@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 pub(crate) fn slug(value: &str) -> String {
     let mut slug = String::with_capacity(value.len());
 
@@ -15,6 +17,19 @@ pub(crate) fn slug(value: &str) -> String {
     } else {
         slug.to_string()
     }
+}
+
+/// Sorted by shot number, because the directory listing order is whatever the
+/// filesystem hands back.
+pub(crate) fn ordered_shots(shots: impl Iterator<Item = (u32, PathBuf)>) -> Vec<PathBuf> {
+    let mut shots: Vec<(u32, PathBuf)> = shots.collect();
+    shots.sort_by(|(left_number, left_path), (right_number, right_path)| {
+        left_number
+            .cmp(right_number)
+            .then_with(|| left_path.cmp(right_path))
+    });
+
+    shots.into_iter().map(|(_, path)| path).collect()
 }
 
 /// The number between a shot's name and the `_00001_` counter ComfyUI appends on

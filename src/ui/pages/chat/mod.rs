@@ -432,7 +432,7 @@ impl<
         if scene.lore_open && self.lore_image.is_none() {
             self.lore_image = self
                 .gallery
-                .lore_image(&scene.adventure)
+                .presentation_image(&scene.adventure.title)
                 .map(image::Handle::from_path);
         }
     }
