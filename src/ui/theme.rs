@@ -404,18 +404,6 @@ pub fn composer(_theme: &Theme, status: text_input::Status) -> text_input::Style
     }
 }
 
-/// The sunken strip the composer floats in, so the input reads as one control.
-pub fn composer_bar(_theme: &Theme) -> container::Style {
-    container::Style::default()
-        .background(alpha(BG_SUNK, 0.55))
-        .border(
-            Border::default()
-                .rounded(18.0)
-                .width(1.0)
-                .color(alpha(BRONZE_DIM, 0.65)),
-        )
-}
-
 // --- bars -----------------------------------------------------------------
 
 /// A small progress bar: bond, thread heat, the tide.

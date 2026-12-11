@@ -34,19 +34,13 @@ pub fn composer(chat_state: &OngoingAdventure) -> Element<'_, Message> {
         Space::new().into()
     });
 
-    container(
-        stack
-            .push(
-                row![input.width(Length::Fill), send]
-                    .spacing(9.0)
-                    .align_y(Alignment::Center),
-            )
-            .width(Length::Fill),
-    )
-    .padding([10.0, 11.0])
-    .width(Length::Fill)
-    .style(theme::composer_bar)
-    .into()
+    stack
+        .push(
+            row![input.width(Length::Fill), send]
+                .spacing(9.0)
+                .align_y(Alignment::Center),
+        )
+        .into()
 }
 
 fn placeholder(chat_state: &OngoingAdventure) -> &'static str {

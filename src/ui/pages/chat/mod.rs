@@ -30,7 +30,6 @@ use crate::backend::domain::adventure::Adventure;
 use crate::backend::domain::character::{Character, ImageFraming};
 use crate::backend::domain::memory::{Act, Fact, State as SceneState};
 use crate::backend::domain::message::Message as MessageLine;
-use crate::config::ConfigHandle;
 use crate::ui::common;
 use crate::ui::pages::chat::header::header;
 use crate::ui::pages::chat::meta::meta_rail;
