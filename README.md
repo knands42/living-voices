@@ -42,7 +42,7 @@
 | Desktop UI (iced)          | Active front-end             |
 | Terminal UI (ratatui)      | Incomplete, usable           |
 | Image generation (ComfyUI) | **Under development**        |
-| Packaging (`just release`) | AppImage plus engine payload |
+| Packaging (`just release`) | AppImage carrying the engine payload, plus a tarball |
 
 The codebase is documented in [`docs`](docs): [`Flow.md`](docs/Flow.md) maps the wiring,
 [`design-guide.md`](docs/design-guide.md) holds the UI and terminology rules, and
@@ -152,10 +152,12 @@ just release        # AppImage + engine payload under dist/
 just release-clean  # delete dist/
 ```
 
-`just release` builds the release binary, stages the AppImage, `llama/llama-server` and the ComfyUI
-bundle, then writes a versioned tarball with an install script. At runtime everything writable lives
-under `~/.living-voices` (override with `LIVING_VOICES_HOME`): models, database, config and outputs.
-The AppImage itself stays read-only.
+`just release` builds the release binary, then stages `llama/llama-server` and the ComfyUI bundle
+inside the AppImage under `usr/lib/living-voices` (`AppRun` exports it as `LIVING_VOICES_ENGINES`),
+so the image boots on its own and downloads only the models on first run. The tarball
+carries the same payload beside the image plus an `install.sh` for unpacked installs. At runtime
+everything writable lives under `~/.living-voices` (override with `LIVING_VOICES_HOME`): models,
+database, config and outputs. The AppImage itself stays read-only.
 
 ## Advanced
 
@@ -174,10 +176,10 @@ Model-backed tests are kept out of the default suite: `just test-models` pulls t
 
 ## Non-goals
 
-No long-form novel editing, no RPG rules engine, no cloud dependency. The chat is the goal, and it
+No TTRPG rules engine, no cloud dependency, just a good chat app that
 runs on your machine only. Mobile might come later, but there are no plans.
 
 ## AI usage in this project
 
 I am a developer, and I'm using AI to help me, not to plan for me. 
-Any bug this project has is my fault. AI is used deliberately for:
+Any bug this project has is entirely my fault.

@@ -4,9 +4,11 @@ use std::process::Command;
 use crate::chain::{Base, Link, Step, StepFuture};
 use crate::cmd;
 use crate::release::appimage::scripts::{
-    INSTALL_SCRIPT, appimage_name, install_script, make_executable, release_name,
+    APP_DIR, INSTALL_SCRIPT, appimage_name, install_script, make_executable, release_name,
 };
-use crate::release::{checksum_path, clean_staging, copy_file, dist_dir, file_name, sha256, stage};
+use crate::release::{
+    checksum_path, clean_staging, copy_file, dist_dir, file_name, remove_dir_all, sha256, stage,
+};
 
 pub struct PackReleaseStep {
     base: Base,
@@ -93,6 +95,15 @@ impl PackReleaseStep {
             .map_err(|err| format!("could not write {}: {err}", checksum.display()))?;
 
         println!("release: {}", archive.display());
-        clean_staging()
+        clean_staging()?;
+
+        // appimagetool and tar have read them; only the image and the archive ship.
+        for consumed in [dist_dir().join(APP_DIR), release] {
+            if consumed.exists() {
+                remove_dir_all(&consumed)?;
+            }
+        }
+
+        Ok(())
     }
 }

@@ -36,7 +36,16 @@ impl LlamaServer {
         loras: &[Lora],
     ) -> Result<Self, String> {
         let port = util::get_available_port(preferred_port, PORT_SEARCH_LIMIT)?;
-        Self::spawn_at(&llama_server_binary(), model, alias, port, profile, loras)
+        let log = llama_dir().join(LLAMA_LOG);
+        Self::spawn_at(
+            &llama_server_binary(),
+            model,
+            alias,
+            port,
+            profile,
+            loras,
+            &log,
+        )
     }
 
     fn spawn_at(
@@ -46,6 +55,7 @@ impl LlamaServer {
         port: u16,
         profile: &EngineProfile,
         loras: &[Lora],
+        log: &Path,
     ) -> Result<Self, String> {
         if !binary.is_file() {
             return Err(format!("no llama-server at {}", binary.display()));
@@ -55,8 +65,7 @@ impl LlamaServer {
             return Err(format!("no model file at {}", model.display()));
         }
 
-        let log = log_path(binary);
-        let stdout = log_file(&log)?;
+        let stdout = log_file(log)?;
         let stderr = log_file(&log)?;
 
         let child = Command::new(binary)
@@ -89,7 +98,7 @@ impl LlamaServer {
             child,
             base_url: format!("http://127.0.0.1:{port}"),
             exposed_port: port,
-            log_file: log,
+            log_file: log.to_path_buf(),
         })
     }
 
@@ -159,13 +168,6 @@ fn lora_args(loras: &[Lora]) -> Vec<String> {
 
 /// The log belongs next to the binary, so a test run with a fake server never
 /// writes into the real installation.
-fn log_path(binary: &Path) -> PathBuf {
-    binary
-        .parent()
-        .map(|dir| dir.join("llama-server.log"))
-        .unwrap_or_else(|| PathBuf::from("llama-server.log"))
-}
-
 #[cfg(test)]
 mod test {
     use super::{CHAT_PORT, LlamaServer};
@@ -194,8 +196,13 @@ mod test {
         profile: &EngineProfile,
         loras: &[Lora],
     ) -> Result<LlamaServer, String> {
+        let log = binary
+            .parent()
+            .expect("binary parent")
+            .join("llama-server.log");
+
         for attempt in 0..5 {
-            match LlamaServer::spawn_at(binary, model, alias, port, profile, loras) {
+            match LlamaServer::spawn_at(binary, model, alias, port, profile, loras, &log) {
                 Err(err) if err.contains("Text file busy") && attempt < 4 => {
                     std::thread::sleep(std::time::Duration::from_millis(20));
                 }

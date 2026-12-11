@@ -1,4 +1,5 @@
 use crate::config::base_dir;
+use crate::provision::bundled;
 use std::path::PathBuf;
 
 pub const CHAT_MODEL_FILE: &str = "Llama-3.1-8B-Stheno-v3.4-Q5_K_M.gguf";
@@ -38,8 +39,8 @@ pub fn llama_models_dir() -> PathBuf {
 
 pub fn llama_server_binary() -> PathBuf {
     #[cfg(windows)]
-    return llama_dir().join(format!("{LLAMA_SERVER_BIN}.exe"));
+    return bundled(&format!("llama/{LLAMA_SERVER_BIN}.exe"));
 
     #[cfg(not(windows))]
-    llama_dir().join(LLAMA_SERVER_BIN)
+    bundled(&format!("llama/{LLAMA_SERVER_BIN}"))
 }

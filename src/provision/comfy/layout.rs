@@ -1,4 +1,5 @@
 use crate::config::base_dir;
+use crate::provision::bundled;
 use std::path::PathBuf;
 
 pub const COMFY_VERSION: &str = "v0.44.1";
@@ -20,8 +21,8 @@ pub fn comfy_dir() -> PathBuf {
 
 /// The release artifact shipped next to the binary, extracted into [`comfy_dir`].
 pub fn comfy_bundle() -> PathBuf {
-    base_dir().join("provision").join(format!(
-        "comfyui-{COMFY_VERSION}-{}.tar.zst",
+    bundled(&format!(
+        "provision/comfyui-{COMFY_VERSION}-{}.tar.zst",
         std::env::consts::OS
     ))
 }

@@ -106,7 +106,7 @@ jobs:
       - name: Checksum AppImage
         run: |
           cd dist
-          for image in LivingVoices-*-x86_64.AppImage; do
+          for image in *.AppImage; do
             sha256sum "$image" > "$image.sha256"
           done
       - uses: actions/upload-artifact@v4
@@ -172,26 +172,6 @@ jobs:
           pattern: release-*
           merge-multiple: true
           path: dist
-      - name: Add stable latest aliases
-        run: |
-          cp dist/LivingVoices-*-x86_64.AppImage dist/LivingVoices-x86_64.AppImage
-          cp dist/LivingVoices-*-windows-x86_64-vulkan-setup.exe dist/LivingVoices-windows-x86_64-vulkan-setup.exe
-          for distro in default debian ubuntu fedora arch; do
-            cp dist/LivingVoices-*-linux-x86_64-${distro}-vulkan.tar.zst \
-              "dist/LivingVoices-linux-x86_64-${distro}-vulkan.tar.zst"
-          done
-          cd dist
-          for file in \
-            LivingVoices-x86_64.AppImage \
-            LivingVoices-windows-x86_64-vulkan-setup.exe \
-            LivingVoices-linux-x86_64-default-vulkan.tar.zst \
-            LivingVoices-linux-x86_64-debian-vulkan.tar.zst \
-            LivingVoices-linux-x86_64-ubuntu-vulkan.tar.zst \
-            LivingVoices-linux-x86_64-fedora-vulkan.tar.zst \
-            LivingVoices-linux-x86_64-arch-vulkan.tar.zst
-          do
-            sha256sum "$file" > "$file.sha256"
-          done
       - name: Create or update release
         env:
           GH_TOKEN: ${{ github.token }}

@@ -192,9 +192,8 @@ release:
 release-clean:
     rm -rf dist
 
-engine_native := if os() == "windows" { "ON" } else { "OFF" }
 
-release-engines-to-github tag="engines-latest" variant="default" native=engine_native backend="vulkan":
+release-engines-to-github tag="engines-latest" variant="default" native="ON" backend="vulkan":
     LLAMA_BACKEND={{ backend }} LLAMA_NATIVE={{ native }} cargo xtask llama install
     cargo xtask comfy bundle
     rm -rf dist/engine-assets

@@ -3,8 +3,10 @@ use std::fs;
 use living_voices::config::base_dir;
 
 use crate::chain::{Base, Link, Step, StepFuture};
-use crate::release::appimage::scripts::{APP_DIR, app_run, desktop_entry, make_executable};
-use crate::release::{copy_file, dist_dir, stage};
+use crate::release::appimage::scripts::{
+    APP_DIR, PAYLOAD_DIR, app_run, desktop_entry, make_executable,
+};
+use crate::release::{copy_file, dist_dir, file_name, stage};
 
 const ICON: &str = "assets/living-voices.png";
 
@@ -85,6 +87,18 @@ impl AssembleAppDirStep {
         fs::write(&run, app_run())
             .map_err(|err| format!("could not write {}: {err}", run.display()))?;
         make_executable(&run)?;
+
+        let payload = appdir.join(PAYLOAD_DIR);
+        let llama = payload.join("llama");
+        fs::create_dir_all(&llama)
+            .map_err(|err| format!("could not create {}: {err}", llama.display()))?;
+        copy_file(&staged.llama, &llama.join(file_name(&staged.llama)?))?;
+
+        let provision = payload.join("provision");
+        fs::create_dir_all(&provision)
+            .map_err(|err| format!("could not create {}: {err}", provision.display()))?;
+        let bundle = file_name(&staged.bundle)?;
+        copy_file(&staged.bundle, &provision.join(&bundle))?;
 
         println!("appdir: {}", appdir.display());
         Ok(())

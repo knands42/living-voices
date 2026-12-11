@@ -162,6 +162,13 @@ Testing).
   `ContextBuilder::compose_character_image_prompt` concatenates them, so duplicates fight and the
   model blends the contradiction. A pose shot carries **no** framing clause: the pose decides the
   frame.
+- **The release ships the engines, the home holds the state.** `llama-server` and the ComfyUI
+  bundle ride inside the AppImage at `usr/lib/living-voices` (`AppRun` exports
+  `LIVING_VOICES_ENGINES`), and `provision::bundled` prefers an installed copy under
+  `base_dir()` first, which is what keeps the tarball's `install.sh` install working. Anything the
+  app writes — the `llama/models` download, the `llama/llama-server.log`, the extracted `comfyui/`
+  tree — must therefore resolve from `base_dir()`, never from the engine dir: inside an image the
+  engine dir is a read-only squashfs mount.
 - **Image backend**: the graphs live in `ai/integrations/image/workflow.rs` and `Workflow` builds
   them, so `comfy_image.rs` only posts what it is given. `workflow` picks the text-to-image graph;
   every shot is standalone, and a character with an image adapter drops its identity text from the

@@ -28,7 +28,6 @@ pub struct Staged {
 }
 
 static STAGED: OnceLock<Staged> = OnceLock::new();
-static VERSION: OnceLock<String> = OnceLock::new();
 
 pub fn stage() -> Result<&'static Staged, String> {
     if let Some(staged) = STAGED.get() {
@@ -49,21 +48,6 @@ pub fn clean_staging() -> Result<(), String> {
     }
 
     Ok(())
-}
-
-/// Resolved once per run: every stage names its artifacts from it, so a commit
-/// landing mid-build must not rename the payload under the later steps.
-pub fn version() -> String {
-    VERSION
-        .get_or_init(|| {
-            cmd::output(
-                Command::new("git").args(["describe", "--tags", "--always", "--dirty"]),
-                "git describe",
-            )
-            .map(|version| version.trim().replace('/', "-"))
-            .unwrap_or_else(|_| "dev".to_string())
-        })
-        .clone()
 }
 
 pub fn dist_dir() -> PathBuf {
