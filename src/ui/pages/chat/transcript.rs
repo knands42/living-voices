@@ -34,6 +34,13 @@ pub fn transcript(chat_state: &OngoingAdventure, show_act: bool) -> Element<'_, 
     }
 
     let history = scrollable(container(lines).padding([4.0, 8.0]))
+        .direction(scrollable::Direction::Vertical(
+            scrollable::Scrollbar::new()
+                .width(8.0)
+                .scroller_width(6.0)
+                .margin(2.0),
+        ))
+        .style(theme::chat_scrollbar)
         .height(Length::Fill)
         .anchor_bottom();
 

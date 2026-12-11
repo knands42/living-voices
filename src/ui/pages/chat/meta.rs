@@ -45,7 +45,9 @@ pub fn meta_rail(chat_state: &OngoingAdventure) -> Element<'_, Message> {
     }
 
     let rail = column![
-        scrollable(notes).height(Length::Fill),
+        scrollable(notes)
+            .style(theme::chat_scrollbar)
+            .height(Length::Fill),
         time_and_place(scene)
     ]
     .spacing(14.0)

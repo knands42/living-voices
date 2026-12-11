@@ -2,7 +2,7 @@ use std::f32::consts::FRAC_PI_2;
 
 use iced::border::Radius;
 use iced::gradient::Linear;
-use iced::widget::{button, container, progress_bar, text_input};
+use iced::widget::{button, container, progress_bar, scrollable, text_input};
 use iced::{Background, Border, Color, Radians, Shadow, Theme, Vector};
 
 // The palette
@@ -405,6 +405,56 @@ pub fn composer(_theme: &Theme, status: text_input::Status) -> text_input::Style
 }
 
 // --- bars -----------------------------------------------------------------
+
+/// The chat's scrollbar: a thin bronze thread that lights up under the cursor.
+pub fn chat_scrollbar(_theme: &Theme, status: scrollable::Status) -> scrollable::Style {
+    let (hovered, dragged) = match status {
+        scrollable::Status::Hovered {
+            is_vertical_scrollbar_hovered,
+            ..
+        } => (is_vertical_scrollbar_hovered, false),
+        scrollable::Status::Dragged {
+            is_vertical_scrollbar_dragged,
+            ..
+        } => (false, is_vertical_scrollbar_dragged),
+        _ => (false, false),
+    };
+
+    let scroller = match (dragged, hovered) {
+        (true, _) => GOLD,
+        (false, true) => BRONZE,
+        (false, false) => alpha(BRONZE_DIM, 0.9),
+    };
+
+    let rail = || scrollable::Rail {
+        background: None,
+        border: Border::default(),
+        scroller: scrollable::Scroller {
+            background: Background::Color(scroller),
+            border: Border::default().rounded(999.0),
+        },
+    };
+
+    scrollable::Style {
+        container: container::Style::default(),
+        vertical_rail: rail(),
+        horizontal_rail: rail(),
+        gap: None,
+        auto_scroll: scrollable::AutoScroll {
+            background: Background::Color(alpha(BG_SUNK, 0.9)),
+            border: Border::default()
+                .rounded(999.0)
+                .width(1.0)
+                .color(alpha(BRONZE_DIM, 0.6)),
+            shadow: Shadow {
+                color: Color::TRANSPARENT,
+                offset: Vector::ZERO,
+                blur_radius: 0.0,
+            },
+            icon: TEXT_MUTED,
+        },
+    }
+}
 
 /// A small progress bar: bond, thread heat, the tide.
 pub fn bar(fill: Color, track: Color) -> impl Fn(&Theme) -> progress_bar::Style {

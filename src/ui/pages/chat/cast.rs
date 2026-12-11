@@ -166,7 +166,9 @@ fn preview_pane(scene: &OngoingAdventure) -> Element<'_, Message> {
         column![
             preview_head(),
             common::divider(),
-            scrollable(container(body).width(Length::Fill)).height(Length::Fill),
+            scrollable(container(body).width(Length::Fill))
+                .style(theme::chat_scrollbar)
+                .height(Length::Fill),
         ]
         .spacing(12.0)
         .height(Length::Fill),
