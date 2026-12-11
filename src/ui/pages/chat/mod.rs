@@ -10,6 +10,7 @@ mod transcript;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::time::Instant;
 
 use iced::futures::SinkExt;
 use iced::futures::channel::mpsc::Sender;
@@ -237,15 +238,21 @@ impl<
             Message::Send => return (self.send(), Event::None),
             Message::RequestNewMessage => return (self.request_new_message(), Event::None),
             Message::Cast(message) => {
-                if let Some(effect) = self.cast.update(message) {
-                    return (self.perform(effect), Event::None);
+                if let Some(task) = self.cast.update(message) {
+                    return (task.map(Message::Cast), Event::None);
                 }
             }
             Message::RevealToggled(rail) => {
                 self.toggle_revealed = (self.toggle_revealed != Some(rail)).then_some(rail);
             }
             Message::RevealClosed => self.toggle_revealed = None,
-            Message::Tick => self.spinner = (self.spinner + 0.12) % std::f32::consts::TAU,
+            Message::Tick => {
+                self.spinner = (self.spinner + 0.12) % std::f32::consts::TAU;
+
+                if let Some(task) = self.cast.tick(Instant::now()) {
+                    return (task.map(Message::Cast), Event::None);
+                }
+            }
             Message::Noop => {}
             Message::ToggleLore => {
                 let Some(scene) = self.scene.as_mut() else {
@@ -330,17 +337,12 @@ impl<
                     !self.engines_ready,
                 ));
 
-                let picked = match companion {
-                    Some(character_id) => self
-                        .cast
-                        .update(cast::Message::Picked(character_id))
-                        .map_or_else(Task::none, |effect| self.perform(effect)),
-                    None => Task::none(),
-                };
+                if let Some(character_id) = companion {
+                    self.cast.select(character_id);
+                }
 
                 return (
                     Task::batch([
-                        picked,
                         self.load_messages(token, adventure_id),
                         self.load_portraits(token, adventure_title, cast),
                     ]),
@@ -436,8 +438,9 @@ impl<
 
     pub fn subscription(&self) -> iced::Subscription<Message> {
         let waiting = self.scene.is_none() && self.open_error.is_none();
+        let sliding = self.cast.is_animating();
 
-        match waiting {
+        match waiting || sliding {
             true => iced::Subscription::run(ticker_stream),
             false => iced::Subscription::none(),
         }
@@ -629,15 +632,6 @@ impl<
             }),
             |message| message,
         )
-    }
-
-    fn perform(&self, effect: cast::Effect) -> Task<Message> {
-        match effect {
-            cast::Effect::LoadGallery(character_id) => {
-                log::debug!("cast gallery requested for {character_id}");
-                Task::none()
-            }
-        }
     }
 }
 
