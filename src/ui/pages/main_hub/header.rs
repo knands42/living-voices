@@ -57,8 +57,8 @@ pub fn header(home_state: &State) -> Element<'_, Message> {
     let actions_side = if narrow { COMPACT_SIDE } else { side };
 
     let mark = image(assets::logo())
-        .width(Length::Fixed(38.0))
-        .height(Length::Fixed(38.0))
+        .width(Length::Fixed(40.0))
+        .height(Length::Fixed(40.0))
         .content_fit(ContentFit::Contain)
         .border_radius(9);
 

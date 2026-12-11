@@ -10,6 +10,7 @@ use iced::{Alignment, ContentFit, Element, Length};
 const RAIL_LENGTH: f32 = 320.0;
 const PLATE_LENGTH: f32 = 292.0;
 const PLATE_ASPECT: f32 = 232.0 / 292.0;
+const FEATURED_BUTTON_HEIGHT: f32 = 40.0;
 const SHELF_CARD_WIDTH: f32 = 280.0;
 const SHELF_CARD_HEIGHT: f32 = 92.0;
 const GRID_CARD_WIDTH: f32 = 224.0;
@@ -160,6 +161,7 @@ fn featured(home_state: &State) -> Element<'_, Message> {
         row![
             button(text("Begin the story").size(13.0))
                 .padding([11.0, 20.0])
+                .height(Length::Fixed(FEATURED_BUTTON_HEIGHT))
                 .style(theme::send_button)
                 .on_press(Message::OpenAdventurePreview(newest.id)),
             Space::new().width(Length::Fill),
