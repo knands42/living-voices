@@ -61,7 +61,7 @@ impl<
             ctx.adventure_manager.clone(),
             ctx.message_manager.clone(),
             ctx.adventure_gallery.clone(),
-            config.clone(),
+            ctx.character_manager.gallery().clone(),
             handle.clone(),
         );
         let (main_hub, hub_task) = main_hub::State::boot(

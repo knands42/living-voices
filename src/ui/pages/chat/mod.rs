@@ -8,6 +8,9 @@ mod meta;
 mod top;
 mod transcript;
 
+use std::collections::HashMap;
+use std::path::PathBuf;
+
 use iced::futures::SinkExt;
 use iced::futures::channel::mpsc::Sender;
 use iced::widget::image;
@@ -19,10 +22,12 @@ use crate::backend::application::adventure_manager::{
     AdventureManager, AdventureStartEvent, MemorySnapshot,
 };
 use crate::backend::application::gallery::adventure_gallery::AdventureGallery;
+use crate::backend::application::gallery::character_gallery::CharacterGallery;
 use crate::backend::application::managers::message::message_manager::{MessageManager, TurnEvent};
 use crate::backend::application::port::chat_port::{ChatPort, NarratorPort};
 use crate::backend::application::port::memory_port::{ActCloserPort, MemoryDistillerPort};
 use crate::backend::domain::adventure::Adventure;
+use crate::backend::domain::character::{Character, ImageFraming};
 use crate::backend::domain::memory::{Act, Fact, State as SceneState};
 use crate::backend::domain::message::Message as MessageLine;
 use crate::config::ConfigHandle;
@@ -51,6 +56,10 @@ pub enum Message {
     Loaded {
         token: u64,
         messages: Vec<MessageLine>,
+    },
+    PortraitsLoaded {
+        token: u64,
+        paths: Vec<(Uuid, PathBuf)>,
     },
     EnginesReady {
         token: u64,
@@ -88,6 +97,7 @@ pub struct OngoingAdventure {
     pub scene_state: SceneState,
     pub facts: Vec<Fact>,
     pub messages: Vec<MessageLine>,
+    pub portraits: HashMap<Uuid, image::Handle>,
     pub input_message: String,
     pub awaiting_reply: bool,
     pub reply_error: Option<String>,
@@ -110,6 +120,7 @@ impl OngoingAdventure {
             scene_state,
             facts,
             messages,
+            portraits: HashMap::new(),
             input_message: String::new(),
             awaiting_reply: false,
             reply_error: None,
@@ -166,8 +177,8 @@ pub struct State<
     adventure_manager: AdventureManager,
     message_manager: MessageManager<C, N, M, A>,
     gallery: AdventureGallery,
+    character_gallery: CharacterGallery,
     lore_image: Option<image::Handle>,
-    config: ConfigHandle,
     cast: cast::State,
     scene: Option<OngoingAdventure>,
     engines_ready: bool,
@@ -189,7 +200,7 @@ impl<
         adventure_manager: AdventureManager,
         message_manager: MessageManager<C, N, M, A>,
         gallery: AdventureGallery,
-        config: ConfigHandle,
+        character_gallery: CharacterGallery,
         handle: tokio::runtime::Handle,
     ) -> (Self, Task<Message>) {
         (
@@ -198,8 +209,8 @@ impl<
                 adventure_manager,
                 message_manager,
                 gallery,
+                character_gallery,
                 lore_image: None,
-                config,
                 cast: cast::State::default(),
                 scene: None,
                 engines_ready: false,
@@ -307,6 +318,8 @@ impl<
                 };
 
                 let adventure_id = adventure.id;
+                let adventure_title = adventure.title.clone();
+                let cast = adventure.characters.clone();
                 let companion = adventure.solo_companion().map(|only| only.id);
                 self.lore_image = None;
                 self.scene = Some(OngoingAdventure::new(
@@ -327,7 +340,11 @@ impl<
                 };
 
                 return (
-                    Task::batch([picked, self.load_messages(token, adventure_id)]),
+                    Task::batch([
+                        picked,
+                        self.load_messages(token, adventure_id),
+                        self.load_portraits(token, adventure_title, cast),
+                    ]),
                     Event::None,
                 );
             }
@@ -337,6 +354,17 @@ impl<
                 }
                 if let Some(scene) = self.scene.as_mut() {
                     scene.messages = messages;
+                }
+            }
+            Message::PortraitsLoaded { token, paths } => {
+                if token != self.open_token {
+                    return (Task::none(), Event::None);
+                }
+                if let Some(scene) = self.scene.as_mut() {
+                    scene.portraits = paths
+                        .into_iter()
+                        .map(|(character_id, path)| (character_id, image::Handle::from_path(path)))
+                        .collect();
                 }
             }
             Message::EnginesReady { token } => {
@@ -489,6 +517,33 @@ impl<
         )
     }
 
+    fn load_portraits(
+        &self,
+        token: u64,
+        adventure_title: String,
+        characters: Vec<Character>,
+    ) -> Task<Message> {
+        let handle = self.handle.clone();
+        let gallery = self.character_gallery.clone();
+
+        Task::perform(
+            on_tokio(handle, async move {
+                characters
+                    .into_iter()
+                    .filter_map(|character| {
+                        gallery
+                            .latest(&adventure_title, &character, ImageFraming::Portrait)
+                            .map(|path| (character.id, path))
+                    })
+                    .collect::<Vec<_>>()
+            }),
+            move |paths| Message::PortraitsLoaded {
+                token,
+                paths: paths.unwrap_or_default(),
+            },
+        )
+    }
+
     fn send(&mut self) -> Task<Message> {
         let Some(line) = self
             .scene
@@ -599,7 +654,10 @@ fn chat_columns<'a>(
         .height(Length::Fill);
 
     if layout_fit.placement(layout::Rail::Cast) == layout::Placement::Docked {
-        columns = columns.push(cast.view(&scene.adventure).map(Message::Cast));
+        columns = columns.push(
+            cast.view(&scene.adventure, &scene.portraits)
+                .map(Message::Cast),
+        );
     }
 
     columns = columns.push(transcript(scene, layout_fit.act));
@@ -638,7 +696,9 @@ fn sheet<'a>(
     cast: &'a cast::State,
 ) -> Element<'a, Message> {
     let panel: Element<'a, Message> = match rail {
-        layout::Rail::Cast => cast.view(&scene.adventure).map(Message::Cast),
+        layout::Rail::Cast => cast
+            .view(&scene.adventure, &scene.portraits)
+            .map(Message::Cast),
         layout::Rail::Facts => meta_rail(scene),
     };
 

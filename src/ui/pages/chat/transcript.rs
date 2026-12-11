@@ -169,8 +169,13 @@ fn speech<'a>(chat_state: &'a OngoingAdventure, message: &'a MessageLine) -> Ele
         .max_width(BUBBLE_LENGTH)
         .style(move |_theme| theme::bubble(hue, is_player, 1.0));
 
-    let initials = common::initials_of(speaker_name);
-    let avatar = common::initials(&initials, hue, AVATAR, 0.55);
+    let avatar = match message
+        .character_id
+        .and_then(|id| chat_state.portraits.get(&id))
+    {
+        Some(handle) => common::portrait(handle, hue, AVATAR, 0.55),
+        None => common::initials(&common::initials_of(speaker_name), hue, AVATAR, 0.55),
+    };
 
     if is_player {
         row![

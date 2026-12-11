@@ -1,3 +1,6 @@
+use std::collections::HashMap;
+
+use iced::widget::image;
 use iced::widget::text::Wrapping;
 use iced::widget::{Space, column, container, mouse_area, row, scrollable, text};
 use iced::{Alignment, Element, Length};
@@ -8,7 +11,7 @@ use crate::backend::domain::character::{Character, CharacterStatus};
 use crate::ui::pages::chat::look::CAST_AVATAR;
 use crate::ui::{common, theme};
 
-pub const CAST_LENGTH: f32 = 320.0;
+pub const CAST_LENGTH: f32 = 330.0;
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -39,7 +42,11 @@ impl State {
         }
     }
 
-    pub fn view<'a>(&self, adventure: &'a Adventure) -> Element<'a, Message> {
+    pub fn view<'a>(
+        &self,
+        adventure: &'a Adventure,
+        portraits: &'a HashMap<Uuid, image::Handle>,
+    ) -> Element<'a, Message> {
         let present = adventure
             .characters
             .iter()
@@ -52,7 +59,7 @@ impl State {
 
         for (_, character) in common::cast_order(&adventure.characters) {
             let selected = self.selected == Some(character.id);
-            rows = rows.push(cast_row(character, selected));
+            rows = rows.push(cast_row(character, selected, portraits.get(&character.id)));
         }
 
         let head = row![
@@ -91,10 +98,21 @@ fn count_badge(count: usize) -> Element<'static, Message> {
     .into()
 }
 
-fn cast_row(character: &Character, selected: bool) -> Element<'_, Message> {
+fn cast_row<'a>(
+    character: &'a Character,
+    selected: bool,
+    portrait: Option<&'a image::Handle>,
+) -> Element<'a, Message> {
     let hue = common::name_hue(character.name.as_str());
-    let initials = common::initials_of(character.name.as_str());
-    let avatar = common::initials(&initials, hue, CAST_AVATAR, 0.55);
+    let avatar = match portrait {
+        Some(handle) => common::portrait(handle, hue, CAST_AVATAR, 0.55),
+        None => common::initials(
+            &common::initials_of(character.name.as_str()),
+            hue,
+            CAST_AVATAR,
+            0.55,
+        ),
+    };
 
     let mut name = row![
         text(character.name.as_str())
@@ -120,7 +138,7 @@ fn cast_row(character: &Character, selected: bool) -> Element<'_, Message> {
     let identity = column![
         name,
         text(character.headline.as_str())
-            .size(13)
+            .size(14)
             .color(theme::TEXT_MUTED)
             .width(Length::Fill)
             .wrapping(Wrapping::Word),

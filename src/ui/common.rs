@@ -188,7 +188,17 @@ pub fn avatar<'a, Message: 'static>(
     size: f32,
     glow: f32,
 ) -> Element<'a, Message> {
-    let picture = image(assets::asset_handle(file_path))
+    portrait(&assets::asset_handle(file_path), hue, size, glow)
+}
+
+/// The same ring, for a handle the caller already loaded.
+pub fn portrait<'a, Message: 'static>(
+    handle: &image::Handle,
+    hue: f32,
+    size: f32,
+    glow: f32,
+) -> Element<'a, Message> {
+    let picture = image(handle.clone())
         .width(Length::Fixed(size))
         .height(Length::Fixed(size))
         .content_fit(ContentFit::Cover)
