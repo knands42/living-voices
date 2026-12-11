@@ -76,6 +76,11 @@ pub enum Message {
         token: u64,
         paths: Vec<(Uuid, PathBuf)>,
     },
+    GalleryLoaded {
+        token: u64,
+        character_id: Uuid,
+        paths: Vec<PathBuf>,
+    },
     EnginesReady {
         token: u64,
     },
@@ -108,6 +113,7 @@ pub struct OngoingAdventure {
     pub facts: Vec<Fact>,
     pub messages: Vec<MessageLine>,
     pub portraits: HashMap<Uuid, image::Handle>,
+    pub galleries: HashMap<Uuid, Vec<image::Handle>>,
     pub input_message: String,
     pub awaiting_reply: bool,
     pub reply_error: Option<String>,
@@ -132,6 +138,7 @@ impl OngoingAdventure {
             facts,
             messages,
             portraits: HashMap::new(),
+            galleries: HashMap::new(),
             input_message: String::new(),
             awaiting_reply: false,
             reply_error: None,
@@ -278,6 +285,11 @@ impl<
             }
             Message::Loaded { token, messages } => self.loaded(token, messages),
             Message::PortraitsLoaded { token, paths } => self.portraits_loaded(token, paths),
+            Message::GalleryLoaded {
+                token,
+                character_id,
+                paths,
+            } => self.gallery_loaded(token, character_id, paths),
             Message::EnginesReady { token } => self.engines_ready(token),
             Message::Failed { token, error } => self.failed(token, error),
         }
@@ -526,6 +538,19 @@ impl<
         }
     }
 
+    fn gallery_loaded(&mut self, token: u64, character_id: Uuid, paths: Vec<PathBuf>) {
+        if !self.is_latest(token) {
+            return;
+        }
+
+        if let Some(scene) = self.scene.as_mut() {
+            scene.galleries.insert(
+                character_id,
+                paths.into_iter().map(image::Handle::from_path).collect(),
+            );
+        }
+    }
+
     fn engines_ready(&mut self, token: u64) {
         if !self.is_latest(token) {
             return;
@@ -548,13 +573,29 @@ impl<
     }
 
     fn pick_character(&mut self, character_id: Uuid) -> Task<Message> {
+        let request = self.scene.as_ref().and_then(|scene| {
+            scene
+                .adventure
+                .characters
+                .iter()
+                .find(|character| character.id == character_id)
+                .map(|character| (scene.adventure.title.clone(), character.clone()))
+        });
+
         if let Some(scene) = self.scene.as_mut() {
             scene.cast_selected = Some(character_id);
         }
 
         let now = Instant::now();
         self.slide.open(now);
-        self.slide_to(now)
+        let slide = self.slide_to(now);
+
+        match request {
+            Some((title, character)) => {
+                Task::batch([slide, self.load_gallery(character_id, title, character)])
+            }
+            None => slide,
+        }
     }
 
     fn close_cast_preview(&mut self) -> Task<Message> {
@@ -623,6 +664,28 @@ impl<
             }),
             move |paths| Message::PortraitsLoaded {
                 token,
+                paths: paths.unwrap_or_default(),
+            },
+        )
+    }
+
+    fn load_gallery(
+        &self,
+        character_id: Uuid,
+        adventure_title: String,
+        character: Character,
+    ) -> Task<Message> {
+        let token = self.open_token;
+        let handle = self.handle.clone();
+        let gallery = self.character_gallery.clone();
+
+        Task::perform(
+            on_tokio(handle, async move {
+                gallery.gallery(&adventure_title, &character)
+            }),
+            move |paths| Message::GalleryLoaded {
+                token,
+                character_id,
                 paths: paths.unwrap_or_default(),
             },
         )

@@ -18,6 +18,10 @@ const CAST_PADDING: f32 = 16.0;
 const CAST_PANE: f32 = CAST_LENGTH - CAST_PADDING * 2.0;
 const CAST_SCROLL_ID: &str = "cast-slide";
 const PORTRAIT_HEIGHT: f32 = 240.0;
+const GALLERY_COLUMNS: usize = 2;
+const GALLERY_VISIBLE: usize = 4;
+const GALLERY_THUMB_HEIGHT: f32 = 92.0;
+const GALLERY_GAP: f32 = 6.0;
 
 pub struct Slide {
     open: Animation<bool>,
@@ -146,7 +150,15 @@ fn preview_pane(scene: &OngoingAdventure) -> Element<'_, Message> {
     });
 
     let body = match selected {
-        Some(character) => character_page(character, scene.portraits.get(&character.id)),
+        Some(character) => character_page(
+            character,
+            scene.portraits.get(&character.id),
+            scene
+                .galleries
+                .get(&character.id)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]),
+        ),
         None => placeholder(),
     };
 
@@ -200,6 +212,7 @@ fn placeholder() -> Element<'static, Message> {
 fn character_page<'a>(
     character: &'a Character,
     portrait: Option<&'a image::Handle>,
+    gallery: &'a [image::Handle],
 ) -> Element<'a, Message> {
     let hue = common::name_hue(character.name.as_str());
     let art: Element<'a, Message> = match portrait {
@@ -259,8 +272,70 @@ fn character_page<'a>(
     }
 
     story
-        .push(container(common::divider()).padding([8.0, 0.0]))
+        .push(section_divider())
+        .push(gallery_section(gallery))
+        .push(section_divider())
         .push(metadata(character))
+        .into()
+}
+
+fn section_divider() -> Element<'static, Message> {
+    container(common::divider()).padding([8.0, 0.0]).into()
+}
+
+fn gallery_section<'a>(images: &'a [image::Handle]) -> Element<'a, Message> {
+    let body: Element<'a, Message> = if images.is_empty() {
+        container(
+            text("No images generated yet.")
+                .size(13.0)
+                .color(theme::TEXT_DIM)
+                .font(common::italic())
+                .width(Length::Fill)
+                .align_x(Alignment::Center),
+        )
+        .padding([16.0, 12.0])
+        .width(Length::Fill)
+        .style(theme::inset)
+        .into()
+    } else {
+        let has_more = images.len() > GALLERY_VISIBLE;
+        let shown = images.len().min(GALLERY_VISIBLE);
+
+        let mut grid = column![].spacing(GALLERY_GAP).width(Length::Fill);
+        let mut index = 0;
+
+        while index < shown {
+            let mut line = row![].spacing(GALLERY_GAP).width(Length::Fill);
+
+            for _ in 0..GALLERY_COLUMNS {
+                if index < shown {
+                    let faded = has_more && index == GALLERY_VISIBLE - 1;
+                    line = line.push(gallery_thumb(&images[index], faded));
+                    index += 1;
+                } else {
+                    line = line.push(Space::new().width(Length::FillPortion(1)));
+                }
+            }
+
+            grid = grid.push(line);
+        }
+
+        grid.into()
+    };
+
+    column![section_label("Gallery"), body]
+        .spacing(8.0)
+        .width(Length::Fill)
+        .into()
+}
+
+fn gallery_thumb(handle: &image::Handle, faded: bool) -> Element<'_, Message> {
+    image(handle.clone())
+        .width(Length::FillPortion(1))
+        .height(Length::Fixed(GALLERY_THUMB_HEIGHT))
+        .content_fit(ContentFit::Cover)
+        .border_radius(8)
+        .opacity(if faded { 0.35 } else { 1.0 })
         .into()
 }
 
@@ -302,10 +377,7 @@ fn metadata(character: &Character) -> Element<'_, Message> {
 
 fn field<'a>(label: &'a str, value: &'a str) -> Element<'a, Message> {
     column![
-        text(label)
-            .size(14.0)
-            .color(theme::AMBER)
-            .font(common::semibold()),
+        section_label(label),
         text(value)
             .size(13.0)
             .color(theme::TEXT_LIGHT)
@@ -315,6 +387,14 @@ fn field<'a>(label: &'a str, value: &'a str) -> Element<'a, Message> {
     .spacing(5.0)
     .width(Length::Fill)
     .into()
+}
+
+fn section_label<'a>(label: &'a str) -> Element<'a, Message> {
+    text(label)
+        .size(14.0)
+        .color(theme::AMBER)
+        .font(common::semibold())
+        .into()
 }
 
 fn count_badge(count: usize) -> Element<'static, Message> {

@@ -47,6 +47,22 @@ impl CharacterGallery {
             .map(|(_, path)| path)
     }
 
+    /// List of all ordered shots so far from a character
+    pub fn gallery(&self, adventure_title: &str, character: &Character) -> Vec<PathBuf> {
+        let mut full_body_result = self
+            .numbered_shots(adventure_title, character, ImageFraming::FullBody)
+            .map(|(_, path)| path)
+            .collect::<Vec<PathBuf>>();
+
+        let all_poses = self
+            .numbered_shots(adventure_title, character, ImageFraming::FullBodyPose)
+            .map(|(_, path)| path)
+            .collect::<Vec<PathBuf>>();
+
+        full_body_result.extend(all_poses);
+        full_body_result
+    }
+
     /// Every shot of one framing already on disk, paired with the number `prefix` gave it.
     fn numbered_shots(
         &self,
