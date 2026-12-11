@@ -165,7 +165,7 @@ fn featured(home_state: &State) -> Element<'_, Message> {
         .color(theme::TEXT_MUTED)
         .width(Length::Fill)
         .wrapping(Wrapping::Word);
-    let tone = text(newest.tone.as_str())
+    let tone = text(format!("Tone: {}", newest.tone.as_str()))
         .size(12.5)
         .color(theme::alpha(theme::TEXT_MUTED, 0.92))
         .width(Length::Fill)
