@@ -43,12 +43,27 @@ const HISTORY_LIMIT: usize = 100;
 
 #[derive(Debug, Clone)]
 pub enum Message {
+    // page chrome
     BackRequested,
-    InputMessageChanged(String),
-    Send,
-    Cast(cast::Message),
     RevealToggled(layout::Rail),
     RevealClosed,
+    Tick,
+    Noop,
+
+    // transcript and composer
+    InputMessageChanged(String),
+    Send,
+    RequestNewMessage,
+
+    // cast rail
+    CharacterPicked(Uuid),
+    CastPreviewClosed,
+
+    // lore lightbox
+    ToggleLore,
+    CloseLore,
+
+    // async landings
     Started {
         token: u64,
         snapshot: MemorySnapshot,
@@ -68,21 +83,16 @@ pub enum Message {
         token: u64,
         error: String,
     },
-    Tick,
     Replied {
         adventure_id: Uuid,
         sent: Result<(), String>,
         messages: Vec<MessageLine>,
         snapshot: MemorySnapshot,
     },
-    RequestNewMessage,
     Beat {
         adventure_id: Uuid,
         message: MessageLine,
     },
-    Noop,
-    ToggleLore,
-    CloseLore,
 }
 
 enum Turn {
@@ -102,6 +112,7 @@ pub struct OngoingAdventure {
     pub awaiting_reply: bool,
     pub reply_error: Option<String>,
     pub lore_open: bool,
+    pub cast_selected: Option<Uuid>,
 }
 
 impl OngoingAdventure {
@@ -125,6 +136,7 @@ impl OngoingAdventure {
             awaiting_reply: false,
             reply_error: None,
             lore_open: false,
+            cast_selected: None,
         }
     }
 
@@ -179,7 +191,7 @@ pub struct State<
     gallery: AdventureGallery,
     character_gallery: CharacterGallery,
     lore_image: Option<image::Handle>,
-    cast: cast::State,
+    slide: cast::Slide,
     scene: Option<OngoingAdventure>,
     engines_ready: bool,
     open_error: Option<String>,
@@ -211,7 +223,7 @@ impl<
                 gallery,
                 character_gallery,
                 lore_image: None,
-                cast: cast::State::default(),
+                slide: cast::Slide::default(),
                 scene: None,
                 engines_ready: false,
                 open_error: None,
@@ -237,158 +249,42 @@ impl<
             }
             Message::Send => return (self.send(), Event::None),
             Message::RequestNewMessage => return (self.request_new_message(), Event::None),
-            Message::Cast(message) => {
-                if let Some(task) = self.cast.update(message) {
-                    return (task.map(Message::Cast), Event::None);
-                }
+            Message::CharacterPicked(character_id) => {
+                return (self.pick_character(character_id), Event::None);
+            }
+            Message::CastPreviewClosed => {
+                return (self.close_cast_preview(), Event::None);
             }
             Message::RevealToggled(rail) => {
                 self.toggle_revealed = (self.toggle_revealed != Some(rail)).then_some(rail);
             }
             Message::RevealClosed => self.toggle_revealed = None,
-            Message::Tick => {
-                self.spinner = (self.spinner + 0.12) % std::f32::consts::TAU;
-
-                if let Some(task) = self.cast.tick(Instant::now()) {
-                    return (task.map(Message::Cast), Event::None);
-                }
-            }
+            Message::Tick => return (self.tick(), Event::None),
             Message::Noop => {}
-            Message::ToggleLore => {
-                let Some(scene) = self.scene.as_mut() else {
-                    return (Task::none(), Event::None);
-                };
-
-                scene.lore_open = !scene.lore_open;
-
-                if scene.lore_open && self.lore_image.is_none() {
-                    self.lore_image = self
-                        .gallery
-                        .lore_image(&scene.adventure)
-                        .map(image::Handle::from_path);
-                }
-            }
-            Message::CloseLore => {
-                if let Some(scene) = self.scene.as_mut() {
-                    scene.lore_open = false;
-                }
-            }
+            Message::ToggleLore => self.toggle_lore(),
+            Message::CloseLore => self.close_lore(),
             Message::Beat {
                 adventure_id,
                 message,
-            } => {
-                let Some(scene) = self.scene.as_mut() else {
-                    return (Task::none(), Event::None);
-                };
-                if scene.adventure_id() != adventure_id {
-                    return (Task::none(), Event::None);
-                }
-                scene.messages.push(message);
-            }
+            } => self.beat(adventure_id, message),
             Message::Replied {
                 adventure_id,
                 sent,
                 messages,
                 snapshot,
-            } => {
-                let Some(scene) = self.scene.as_mut() else {
-                    return (Task::none(), Event::None);
-                };
-                if scene.adventure_id() != adventure_id {
-                    return (Task::none(), Event::None);
-                }
-                if let Err(err) = &sent {
-                    log::warn!("could not complete the turn: {err}");
-                }
-                scene.messages = messages;
-                scene.awaiting_reply = false;
-                scene.reply_error = sent.err();
-                scene.apply_snapshot(snapshot);
-            }
+            } => self.replied(adventure_id, sent, messages, snapshot),
             Message::Started { token, snapshot } => {
-                if token != self.open_token {
-                    return (Task::none(), Event::None);
-                }
-
-                let Some(adventure) = snapshot.current_adventure else {
-                    log::error!("the adventure opened without an adventure row");
-                    return (Task::none(), Event::None);
-                };
-                let Some(act) = snapshot.current_act else {
-                    log::error!("the adventure opened without an act");
-                    return (Task::none(), Event::None);
-                };
-                let Some(scene_state) = snapshot.current_state else {
-                    log::error!("the adventure opened without a scene state");
-                    return (Task::none(), Event::None);
-                };
-
-                let adventure_id = adventure.id;
-                let adventure_title = adventure.title.clone();
-                let cast = adventure.characters.clone();
-                let companion = adventure.solo_companion().map(|only| only.id);
-                self.lore_image = None;
-                self.scene = Some(OngoingAdventure::new(
-                    adventure,
-                    act,
-                    scene_state,
-                    snapshot.current_facts,
-                    Vec::new(),
-                    !self.engines_ready,
-                ));
-
-                if let Some(character_id) = companion {
-                    self.cast.select(character_id);
-                }
-
-                return (
-                    Task::batch([
-                        self.load_messages(token, adventure_id),
-                        self.load_portraits(token, adventure_title, cast),
-                    ]),
-                    Event::None,
-                );
+                return (self.started(token, snapshot), Event::None);
             }
-            Message::Loaded { token, messages } => {
-                if token != self.open_token {
-                    return (Task::none(), Event::None);
-                }
-                if let Some(scene) = self.scene.as_mut() {
-                    scene.messages = messages;
-                }
-            }
-            Message::PortraitsLoaded { token, paths } => {
-                if token != self.open_token {
-                    return (Task::none(), Event::None);
-                }
-                if let Some(scene) = self.scene.as_mut() {
-                    scene.portraits = paths
-                        .into_iter()
-                        .map(|(character_id, path)| (character_id, image::Handle::from_path(path)))
-                        .collect();
-                }
-            }
-            Message::EnginesReady { token } => {
-                if token != self.open_token {
-                    return (Task::none(), Event::None);
-                }
-                self.engines_ready = true;
-                if let Some(scene) = self.scene.as_mut() {
-                    scene.warming = false;
-                }
-            }
-            Message::Failed { token, error } => {
-                if token != self.open_token {
-                    return (Task::none(), Event::None);
-                }
-                log::error!("could not open adventure: {error}");
-                self.scene = None;
-                self.open_error = Some(error);
-            }
+            Message::Loaded { token, messages } => self.loaded(token, messages),
+            Message::PortraitsLoaded { token, paths } => self.portraits_loaded(token, paths),
+            Message::EnginesReady { token } => self.engines_ready(token),
+            Message::Failed { token, error } => self.failed(token, error),
         }
 
         (Task::none(), Event::None)
     }
+
 
     pub fn view(&self) -> Element<'_, Message> {
         let Some(scene) = self.scene.as_ref() else {
@@ -405,16 +301,16 @@ impl<
                     self.toggle_revealed,
                     scene.lore_open
                 ),
-                chat_columns(layout_fit, scene, self.toggle_revealed, &self.cast)
+                chat_columns(layout_fit, scene, self.toggle_revealed)
             ]
-            .spacing(14.0)
-            .width(Length::Fill)
-            .height(Length::Fill),
+                .spacing(14.0)
+                .width(Length::Fill)
+                .height(Length::Fill),
         )
-        .padding([18.0, 22.0])
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(theme::page);
+            .padding([18.0, 22.0])
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(theme::page);
 
         if !scene.lore_open {
             return page.into();
@@ -438,7 +334,7 @@ impl<
 
     pub fn subscription(&self) -> iced::Subscription<Message> {
         let waiting = self.scene.is_none() && self.open_error.is_none();
-        let sliding = self.cast.is_animating();
+        let sliding = self.slide.is_moving();
 
         match waiting || sliding {
             true => iced::Subscription::run(ticker_stream),
@@ -452,7 +348,7 @@ impl<
         self.scene = None;
         self.engines_ready = false;
         self.open_error = None;
-        self.cast = cast::State::default();
+        self.slide = cast::Slide::default();
         self.toggle_revealed = None;
 
         let handle = self.handle.clone();
@@ -482,7 +378,7 @@ impl<
                 let outcome = on_tokio(handle, async move {
                     adventure_manager.start_adventure(adventure_id, &sink).await
                 })
-                .await;
+                    .await;
 
                 if let Some(Err(err)) = outcome {
                     let _ = outcome_output.try_send(Message::Failed {
@@ -493,6 +389,189 @@ impl<
             }),
             |message| message,
         )
+    }
+
+    fn tick(&mut self) -> Task<Message> {
+        self.spinner = (self.spinner + 0.12) % std::f32::consts::TAU;
+
+        if !self.slide.is_moving() {
+            return Task::none();
+        }
+
+        let now = Instant::now();
+        self.slide.advance(now);
+        self.slide_to(now)
+    }
+
+    fn toggle_lore(&mut self) {
+        let Some(scene) = self.scene.as_mut() else {
+            return;
+        };
+
+        scene.lore_open = !scene.lore_open;
+
+        if scene.lore_open && self.lore_image.is_none() {
+            self.lore_image = self
+                .gallery
+                .lore_image(&scene.adventure)
+                .map(image::Handle::from_path);
+        }
+    }
+
+    fn close_lore(&mut self) {
+        if let Some(scene) = self.scene.as_mut() {
+            scene.lore_open = false;
+        }
+    }
+
+    fn beat(&mut self, adventure_id: Uuid, message: MessageLine) {
+        if let Some(scene) = self.scene_of(adventure_id) {
+            scene.messages.push(message);
+        }
+    }
+
+    fn replied(
+        &mut self,
+        adventure_id: Uuid,
+        sent: Result<(), String>,
+        messages: Vec<MessageLine>,
+        snapshot: MemorySnapshot,
+    ) {
+        let Some(scene) = self.scene_of(adventure_id) else {
+            return;
+        };
+
+        if let Err(err) = &sent {
+            log::warn!("could not complete the turn: {err}");
+        }
+
+        scene.messages = messages;
+        scene.awaiting_reply = false;
+        scene.reply_error = sent.err();
+        scene.apply_snapshot(snapshot);
+    }
+
+    fn started(&mut self, token: u64, snapshot: MemorySnapshot) -> Task<Message> {
+        if !self.is_latest(token) {
+            return Task::none();
+        }
+
+        let Some(adventure) = snapshot.current_adventure else {
+            log::error!("the adventure opened without an adventure row");
+            return Task::none();
+        };
+        let Some(act) = snapshot.current_act else {
+            log::error!("the adventure opened without an act");
+            return Task::none();
+        };
+        let Some(scene_state) = snapshot.current_state else {
+            log::error!("the adventure opened without a scene state");
+            return Task::none();
+        };
+
+        let adventure_id = adventure.id;
+        let adventure_title = adventure.title.clone();
+        let cast = adventure.characters.clone();
+        let companion = adventure.solo_companion().map(|only| only.id);
+
+        self.lore_image = None;
+        self.scene = Some(OngoingAdventure::new(
+            adventure,
+            act,
+            scene_state,
+            snapshot.current_facts,
+            Vec::new(),
+            !self.engines_ready,
+        ));
+
+        if let Some(character_id) = companion
+            && let Some(scene) = self.scene.as_mut()
+        {
+            scene.cast_selected = Some(character_id);
+        }
+
+        Task::batch([
+            self.load_messages(token, adventure_id),
+            self.load_portraits(token, adventure_title, cast),
+        ])
+    }
+
+    fn loaded(&mut self, token: u64, messages: Vec<MessageLine>) {
+        if !self.is_latest(token) {
+            return;
+        }
+
+        if let Some(scene) = self.scene.as_mut() {
+            scene.messages = messages;
+        }
+    }
+
+    fn portraits_loaded(&mut self, token: u64, paths: Vec<(Uuid, PathBuf)>) {
+        if !self.is_latest(token) {
+            return;
+        }
+
+        if let Some(scene) = self.scene.as_mut() {
+            scene.portraits = paths
+                .into_iter()
+                .map(|(character_id, path)| (character_id, image::Handle::from_path(path)))
+                .collect();
+        }
+    }
+
+    fn engines_ready(&mut self, token: u64) {
+        if !self.is_latest(token) {
+            return;
+        }
+
+        self.engines_ready = true;
+        if let Some(scene) = self.scene.as_mut() {
+            scene.warming = false;
+        }
+    }
+
+    fn failed(&mut self, token: u64, error: String) {
+        if !self.is_latest(token) {
+            return;
+        }
+
+        log::error!("could not open adventure: {error}");
+        self.scene = None;
+        self.open_error = Some(error);
+    }
+
+    fn pick_character(&mut self, character_id: Uuid) -> Task<Message> {
+        if let Some(scene) = self.scene.as_mut() {
+            scene.cast_selected = Some(character_id);
+        }
+
+        let now = Instant::now();
+        self.slide.open(now);
+        self.slide_to(now)
+    }
+
+    fn close_cast_preview(&mut self) -> Task<Message> {
+        if let Some(scene) = self.scene.as_mut() {
+            scene.cast_selected = None;
+        }
+
+        let now = Instant::now();
+        self.slide.close(now);
+        self.slide_to(now)
+    }
+
+    fn slide_to(&self, now: Instant) -> Task<Message> {
+        cast::slide_to(self.slide.offset(now))
+    }
+
+    fn is_latest(&self, token: u64) -> bool {
+        token == self.open_token
+    }
+
+    fn scene_of(&mut self, adventure_id: Uuid) -> Option<&mut OngoingAdventure> {
+        self.scene
+            .as_mut()
+            .filter(|scene| scene.adventure_id() == adventure_id)
     }
 
     fn load_messages(&self, token: u64, adventure_id: Uuid) -> Task<Message> {
@@ -639,7 +718,6 @@ fn chat_columns<'a>(
     layout_fit: layout::ChatLayout,
     scene: &'a OngoingAdventure,
     toggle_revealed: Option<layout::Rail>,
-    cast: &'a cast::State,
 ) -> Element<'a, Message> {
     let mut columns = row![]
         .spacing(14.0)
@@ -647,10 +725,7 @@ fn chat_columns<'a>(
         .height(Length::Fill);
 
     if layout_fit.placement(layout::Rail::Cast) == layout::Placement::Docked {
-        columns = columns.push(
-            cast.view(&scene.adventure, &scene.portraits)
-                .map(Message::Cast),
-        );
+        columns = columns.push(cast::view(scene));
     }
 
     columns = columns.push(transcript(scene, layout_fit.act));
@@ -661,7 +736,7 @@ fn chat_columns<'a>(
 
     let columns: Element<'_, Message> = match toggle_revealed {
         Some(rail) if layout_fit.placement(rail) == layout::Placement::Drawer => {
-            stack([columns.into(), scrim(), sheet(rail, scene, cast)]).into()
+            stack([columns.into(), scrim(), sheet(rail, scene)]).into()
         }
         _ => columns.into(),
     };
@@ -683,15 +758,9 @@ fn scrim<'a>() -> Element<'a, Message> {
     .into()
 }
 
-fn sheet<'a>(
-    rail: layout::Rail,
-    scene: &'a OngoingAdventure,
-    cast: &'a cast::State,
-) -> Element<'a, Message> {
+fn sheet<'a>(rail: layout::Rail, scene: &'a OngoingAdventure) -> Element<'a, Message> {
     let panel: Element<'a, Message> = match rail {
-        layout::Rail::Cast => cast
-            .view(&scene.adventure, &scene.portraits)
-            .map(Message::Cast),
+        layout::Rail::Cast => cast::view(scene),
         layout::Rail::Facts => meta_rail(scene),
     };
 
