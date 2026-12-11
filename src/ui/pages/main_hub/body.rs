@@ -144,11 +144,23 @@ fn featured(home_state: &State) -> Element<'_, Message> {
         .color(theme::alpha(theme::TEXT_MUTED, 0.92))
         .width(Length::Fill)
         .wrapping(Wrapping::Word);
-    let begin = button(text("Begin the story").size(13.0))
-        .padding([11.0, 20.0])
-        .height(Length::Fixed(FEATURED_BUTTON_HEIGHT))
-        .style(theme::send_button)
-        .on_press(Message::OpenAdventurePreview(newest.id));
+    let started = home_state.catalogue.is_started(newest.id);
+    let begin = button(
+        text(if started {
+            "Continue the story"
+        } else {
+            "Begin the story"
+        })
+        .size(13.0),
+    )
+    .padding([11.0, 20.0])
+    .height(Length::Fixed(FEATURED_BUTTON_HEIGHT))
+    .style(theme::send_button)
+    .on_press(if started {
+        Message::OpenAdventure(newest.id)
+    } else {
+        Message::OpenAdventurePreview(newest.id)
+    });
 
     let body = if compact {
         column![
@@ -293,7 +305,7 @@ fn shelf_card(entry: &OngoingAdventure) -> Element<'_, Message> {
             .height(Length::Fixed(SHELF_CARD_HEIGHT))
             .style(theme::shelf_card(hue, 0.0)),
     )
-    .on_press(Message::OpenAdventurePreview(adventure.id))
+    .on_press(Message::OpenAdventure(adventure.id))
     .into()
 }
 
@@ -375,7 +387,11 @@ fn grid<'a>(
         let mut line = row![].spacing(GRID_SPACING).width(Length::Fill);
 
         for adventure in chunk {
-            line = line.push(grid_card(adventure, catalogue.lore_image(adventure.id)));
+            line = line.push(grid_card(
+                adventure,
+                catalogue.lore_image(adventure.id),
+                catalogue.is_started(adventure.id),
+            ));
         }
         line = line.push(Space::new().width(Length::Fill));
 
@@ -388,6 +404,7 @@ fn grid<'a>(
 fn grid_card<'a>(
     adventure: &'a AdventureSummary,
     lore: Option<&'a image::Handle>,
+    started: bool,
 ) -> Element<'a, Message> {
     let hue = common::title_hue(&adventure.title);
 
@@ -459,7 +476,11 @@ fn grid_card<'a>(
             .clip(true)
             .style(theme::shelf_card(hue, 0.0)),
     )
-    .on_press(Message::OpenAdventurePreview(adventure.id))
+    .on_press(if started {
+        Message::OpenAdventure(adventure.id)
+    } else {
+        Message::OpenAdventurePreview(adventure.id)
+    })
     .into()
 }
 

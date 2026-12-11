@@ -71,6 +71,12 @@ impl Catalogue {
     pub(super) fn lore_image(&self, adventure_id: Uuid) -> Option<&image::Handle> {
         self.lore_images.get(&adventure_id)
     }
+
+    pub(super) fn is_started(&self, adventure_id: Uuid) -> bool {
+        self.shelf
+            .iter()
+            .any(|entry| entry.adventure.id == adventure_id)
+    }
 }
 
 /// Below this the hub drops the side rail and folds its action into the header.
