@@ -13,7 +13,8 @@ const PLATE_ASPECT: f32 = 232.0 / 292.0;
 const FEATURED_BUTTON_HEIGHT: f32 = 40.0;
 const FEATURED_COMPACT_BELOW: f32 = 1200.0;
 const SHELF_CARD_WIDTH: f32 = 280.0;
-const SHELF_CARD_HEIGHT: f32 = 92.0;
+const SHELF_CARD_HEIGHT: f32 = 180.0;
+const SHELF_BANNER_HEIGHT: f32 = 120.0;
 const GRID_CARD_WIDTH: f32 = 224.0;
 const GRID_CARD_HEIGHT: f32 = 328.0;
 const GRID_BANNER_HEIGHT: f32 = 178.0;
@@ -90,32 +91,57 @@ fn featured(home_state: &State) -> Element<'_, Message> {
     let plate_length = featured_plate(home_state.window_width);
     let title_size = if compact { 29.0 } else { 32.0 };
 
-    let plate = container(
+    let plate_height = plate_length * PLATE_ASPECT;
+    let plate_lore = home_state.catalogue.lore_image(newest.id);
+
+    let art: Element<'_, Message> = match plate_lore {
+        Some(handle) => image(handle.clone())
+            .width(Length::Fill)
+            .height(Length::Fixed(plate_height))
+            .content_fit(ContentFit::Cover)
+            .border_radius(theme::top_radius(12.0))
+            .into(),
+        None => container(common::initials(
+            monogram(&newest.title),
+            hue,
+            (plate_length * 0.19).max(34.0),
+            0.7,
+        ))
+        .width(Length::Fill)
+        .height(Length::Fixed(plate_height))
+        .align_x(Alignment::Center)
+        .align_y(Alignment::Center)
+        .style(theme::cover(hue))
+        .into(),
+    };
+
+    let marks = container(
         column![
-            text("FEATURED")
-                .size(9.5)
-                .color(theme::alpha(theme::TEXT_LIGHT, 0.55))
-                .font(common::semibold()),
+            container(
+                text("FEATURED")
+                    .size(9.0)
+                    .color(theme::GOLD)
+                    .font(common::semibold()),
+            )
+            .padding([2.0, 7.0])
+            .style(theme::badge(theme::GOLD)),
             Space::new().height(Length::Fill),
-            common::initials(
-                monogram(&newest.title),
-                hue,
-                (plate_length * 0.19).max(34.0),
-                0.7,
-            ),
-            Space::new().height(Length::Fill),
-            text(newest.status.as_str().to_uppercase())
-                .size(10.5)
-                .color(theme::alpha(theme::TEXT_LIGHT, 0.62)),
+            status_badge(newest.status),
         ]
         .spacing(10.0)
         .width(Length::Fill)
         .height(Length::Fill),
     )
-    .width(Length::Fixed(plate_length))
-    .height(Length::Fixed(plate_length * PLATE_ASPECT))
+    .width(Length::Fill)
+    .height(Length::Fill)
     .padding(16.0)
-    .style(theme::cover(hue));
+    .style(theme::scrim);
+
+    let plate = container(stack([art, marks.into()]))
+        .width(Length::Fixed(plate_length))
+        .height(Length::Fixed(plate_height))
+        .clip(true)
+        .style(theme::cover(hue));
 
     let facts = row![
         text(newest.status.as_str().to_uppercase())
@@ -224,7 +250,10 @@ fn shelf(home_state: &State) -> Element<'_, Message> {
 
     let mut cards = row![].spacing(12.0);
     for entry in &home_state.catalogue.shelf {
-        cards = cards.push(shelf_card(entry));
+        cards = cards.push(shelf_card(
+            entry,
+            home_state.catalogue.lore_image(entry.adventure.id),
+        ));
     }
 
     let strip = scrollable(container(cards).padding(iced::Padding::ZERO.bottom(10.0)))
@@ -237,7 +266,10 @@ fn shelf(home_state: &State) -> Element<'_, Message> {
         .into()
 }
 
-fn shelf_card(entry: &OngoingAdventure) -> Element<'_, Message> {
+fn shelf_card<'a>(
+    entry: &'a OngoingAdventure,
+    lore: Option<&'a image::Handle>,
+) -> Element<'a, Message> {
     let adventure = &entry.adventure;
     let hue = common::title_hue(&adventure.title);
     let accent = theme::hsv(hue, 0.42, 0.80);
@@ -247,42 +279,60 @@ fn shelf_card(entry: &OngoingAdventure) -> Element<'_, Message> {
         0.0
     };
 
-    let cover = container(
-        text(monogram(&adventure.title))
-            .size(18.0)
-            .color(theme::alpha(theme::TEXT_LIGHT, 0.85))
-            .font(common::brand()),
-    )
-    .width(Length::Fixed(44.0))
-    .height(Length::Fixed(44.0))
-    .align_x(Alignment::Center)
-    .align_y(Alignment::Center)
-    .style(theme::cover(hue));
+    let art: Element<'_, Message> = match lore {
+        Some(handle) => image(handle.clone())
+            .width(Length::Fill)
+            .height(Length::Fixed(SHELF_BANNER_HEIGHT))
+            .content_fit(ContentFit::Cover)
+            .border_radius(theme::top_radius(14.0))
+            .into(),
+        None => container(
+            text(monogram(&adventure.title))
+                .size(34.0)
+                .color(theme::alpha(theme::TEXT_LIGHT, 0.30))
+                .font(common::brand()),
+        )
+        .width(Length::Fill)
+        .height(Length::Fixed(SHELF_BANNER_HEIGHT))
+        .align_x(Alignment::Center)
+        .align_y(Alignment::Center)
+        .style(theme::cover(hue))
+        .into(),
+    };
 
-    let head = row![
-        cover,
+    let overlay = container(
         column![
+            Space::new().height(Length::Fill),
             text(adventure.title.as_str())
-                .size(13.5)
+                .size(14.0)
                 .color(theme::TEXT_LIGHT)
                 .font(common::semibold())
                 .width(Length::Fill)
                 .wrapping(Wrapping::Word),
-            text(format!(
-                "act {} of {} · {}",
-                entry.current_act,
-                entry.total_acts,
-                entry.last_played.format("%b %d")
-            ))
+        ]
+        .width(Length::Fill)
+        .height(Length::Fill),
+    )
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .padding([10.0, 12.0])
+    .style(theme::scrim);
+
+    let banner = container(stack([art, overlay.into()]))
+        .width(Length::Fill)
+        .height(Length::Fixed(SHELF_BANNER_HEIGHT));
+
+    let meta = row![
+        text(format!("act {} of {}", entry.current_act, entry.total_acts))
             .size(10.5)
             .color(theme::TEXT_DIM),
-        ]
-        .spacing(3.0)
-        .width(Length::Fill),
+        Space::new().width(Length::Fill),
+        text(entry.last_played.format("%b %d").to_string())
+            .size(10.5)
+            .color(theme::TEXT_DIM),
     ]
-    .spacing(10.0)
-    .align_y(Alignment::Center)
-    .width(Length::Fill);
+    .width(Length::Fill)
+    .align_y(Alignment::Center);
 
     let foot = row![
         common::meter(
@@ -298,11 +348,17 @@ fn shelf_card(entry: &OngoingAdventure) -> Element<'_, Message> {
     .spacing(9.0)
     .align_y(Alignment::Center);
 
+    let body = column![meta, foot]
+        .spacing(8.0)
+        .padding([10.0, 12.0])
+        .width(Length::Fill)
+        .height(Length::Fill);
+
     mouse_area(
-        container(column![head, foot].spacing(11.0).width(Length::Fill))
-            .padding(12.0)
+        container(column![banner, body])
             .width(Length::Fixed(SHELF_CARD_WIDTH))
             .height(Length::Fixed(SHELF_CARD_HEIGHT))
+            .clip(true)
             .style(theme::shelf_card(hue, 0.0)),
     )
     .on_press(Message::OpenAdventure(adventure.id))
@@ -413,6 +469,7 @@ fn grid_card<'a>(
             .width(Length::Fill)
             .height(Length::Fixed(GRID_BANNER_HEIGHT))
             .content_fit(ContentFit::Cover)
+            .border_radius(theme::top_radius(14.0))
             .into(),
         None => container(
             text(monogram(&adventure.title))

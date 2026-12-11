@@ -1,5 +1,6 @@
 use std::f32::consts::FRAC_PI_2;
 
+use iced::border::Radius;
 use iced::gradient::Linear;
 use iced::widget::{button, container, progress_bar, text_input};
 use iced::{Background, Border, Color, Radians, Shadow, Theme, Vector};
@@ -38,6 +39,16 @@ pub fn hsv(hue: f32, saturation: f32, value: f32) -> Color {
         _ => (c, 0.0, x),
     };
     Color::from_rgb(r + m, g + m, b + m)
+}
+
+/// Top-only corners for a banner, so its art follows the card instead of
+/// poking past the rounded, rectangularly-clipped edge.
+pub fn top_radius(radius: f32) -> Radius {
+    Radius {
+        top_left: radius,
+        top_right: radius,
+        ..Radius::default()
+    }
 }
 
 /// Same colour, new alpha. Every fade in the sketch goes through here.
@@ -542,7 +553,7 @@ pub fn cover(hue: f32) -> impl Fn(&Theme) -> container::Style {
                 Border::default()
                     .rounded(12.0)
                     .width(1.0)
-                    .color(alpha(hsv(hue, 0.45, 0.80), 0.32)),
+                    .color(alpha(hsv(hue, 0.34, 0.68), 0.24)),
             )
     }
 }
@@ -559,9 +570,9 @@ pub fn shelf_card(hue: f32, glow: f32) -> impl Fn(&Theme) -> container::Style {
                     blend(BG_PANEL, hsv(hue, 0.28, 0.16), 0.35 + 0.25 * glow),
                 ),
             ]))
-            .border(Border::default().rounded(14.0).width(1.0).color(alpha(
-                blend(BRONZE_DIM, hsv(hue, 0.40, 0.70), 0.35 + 0.45 * glow),
-                0.85,
+            .border(Border::default().rounded(10.0).width(1.0).color(alpha(
+                blend(BRONZE_DIM, hsv(hue, 0.30, 0.66), 0.35 + 0.45 * glow),
+                0.72,
             )))
     }
 }

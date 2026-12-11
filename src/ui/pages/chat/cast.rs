@@ -8,7 +8,7 @@ use crate::backend::domain::character::{Character, CharacterStatus};
 use crate::ui::pages::chat::look::CAST_AVATAR;
 use crate::ui::{common, theme};
 
-pub const CAST_LENGTH: f32 = 300.0;
+pub const CAST_LENGTH: f32 = 320.0;
 
 #[derive(Debug, Clone)]
 pub enum Message {

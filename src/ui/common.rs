@@ -106,6 +106,7 @@ pub fn banner<'a, Message: 'static>(
             .width(Length::Fill)
             .height(Length::Fixed(height))
             .content_fit(ContentFit::Cover)
+            .border_radius(theme::top_radius(18.0))
             .into(),
         None => container(
             text(title.chars().next().unwrap_or('✦').to_string())
