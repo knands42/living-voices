@@ -103,27 +103,19 @@ jobs:
             LIVING_VOICES_VARIANT="${distro}-cuda" \
             cargo xtask release
           done
-      - name: Checksum AppImage
-        run: |
-          cd dist
-          for image in *.AppImage; do
-            sha256sum "$image" > "$image.sha256"
-          done
       - uses: actions/upload-artifact@v4
         with:
           name: release-linux
           path: |
-            dist/*.AppImage
-            dist/*.AppImage.sha256
-            dist/*-linux-x86_64-*-vulkan.tar.zst
-            dist/*-linux-x86_64-*-vulkan.tar.zst.sha256
+            dist/*-vulkan.AppImage
+            dist/*-vulkan.AppImage.sha256
       - uses: actions/upload-artifact@v4
         if: env.ENABLE_CUDA == 'true'
         with:
           name: release-linux-cuda
           path: |
-            dist/*-linux-x86_64-*-cuda.tar.zst
-            dist/*-linux-x86_64-*-cuda.tar.zst.sha256
+            dist/*-cuda.AppImage
+            dist/*-cuda.AppImage.sha256
 
   windows:
     name: Windows

@@ -8,7 +8,7 @@ use crate::chain::{Base, Link, Step, StepFuture};
 use crate::cmd;
 use crate::progress::Progress;
 use crate::release::appimage::scripts::{APP_DIR, appimage_name, make_executable, on_path};
-use crate::release::dist_dir;
+use crate::release::{checksum_path, clean_staging, dist_dir, remove_dir_all, sha256, write_file};
 
 const APPIMAGETOOL_URL: &str = "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage";
 
@@ -69,6 +69,15 @@ impl BuildAppImageStep {
             .env("APPIMAGE_EXTRACT_AND_RUN", "1");
 
         cmd::run(&mut command, "appimagetool")?;
+
+        let digest = sha256(&image)?;
+        let name = appimage_name();
+        write_file(&checksum_path(&image), &format!("{digest}  {name}\n"))?;
+
+        // appimagetool has read it; dist/ only ever holds shippable files.
+        remove_dir_all(&appdir)?;
+        clean_staging()?;
+
         println!("appimage: {}", image.display());
 
         Ok(())

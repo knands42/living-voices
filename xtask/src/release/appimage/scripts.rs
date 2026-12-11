@@ -6,7 +6,6 @@ pub const APP_DIR: &str = "LivingVoices.AppDir";
 /// The engine payload rides inside the image, so the AppImage alone can boot:
 /// `LIVING_VOICES_ENGINES` below is where the app looks for it.
 pub const PAYLOAD_DIR: &str = "usr/lib/living-voices";
-pub const INSTALL_SCRIPT: &str = "install.sh";
 
 pub fn appimage_name() -> String {
     format!("{}.AppImage", release_name())
@@ -56,19 +55,4 @@ pub fn desktop_entry() -> &'static str {
 
 pub fn app_run() -> &'static str {
     APP_RUN
-}
-
-pub fn install_script() -> String {
-    format!(
-        "#!/bin/sh\n\
-         set -eu\n\
-         target=\"${{LIVING_VOICES_HOME:-$HOME/.living-voices}}\"\n\
-         here=$(dirname \"$(readlink -f \"$0\")\")\n\
-         mkdir -p \"$target\"\n\
-         cp -a \"$here/llama\" \"$target/\"\n\
-         cp -a \"$here/provision\" \"$target/\"\n\
-         echo \"engines installed under $target\"\n\
-         echo \"run $here/{}\"\n",
-        appimage_name()
-    )
 }

@@ -14,6 +14,6 @@
 
 # Others
 config-local.toml
-.TODO
+TASKS.md
 *.db*
 *.log

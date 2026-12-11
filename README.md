@@ -42,7 +42,7 @@
 | Desktop UI (iced)          | Active front-end             |
 | Terminal UI (ratatui)      | Incomplete, usable           |
 | Image generation (ComfyUI) | **Under development**        |
-| Packaging (`just release`) | AppImage carrying the engine payload, plus a tarball |
+| Packaging (`just release`) | AppImage carrying the engine payload |
 
 The codebase is documented in [`docs`](docs): [`Flow.md`](docs/Flow.md) maps the wiring,
 [`design-guide.md`](docs/design-guide.md) holds the UI and terminology rules, and
@@ -154,8 +154,7 @@ just release-clean  # delete dist/
 
 `just release` builds the release binary, then stages `llama/llama-server` and the ComfyUI bundle
 inside the AppImage under `usr/lib/living-voices` (`AppRun` exports it as `LIVING_VOICES_ENGINES`),
-so the image boots on its own and downloads only the models on first run. The tarball
-carries the same payload beside the image plus an `install.sh` for unpacked installs. At runtime
+so the image boots on its own and downloads only the models on first run. At runtime
 everything writable lives under `~/.living-voices` (override with `LIVING_VOICES_HOME`): models,
 database, config and outputs. The AppImage itself stays read-only.
 
