@@ -72,7 +72,7 @@ CREATE TABLE state
     adventure_id       TEXT NOT NULL UNIQUE REFERENCES adventure (id) ON DELETE CASCADE,
     day                TEXT NOT NULL DEFAULT "unknown", -- "Day 2, dusk"
     place              TEXT NOT NULL DEFAULT "unknown", -- "cave mouth"
-    -- place_description  TEXT NOT NULL DEFAULT "unknown", -- "dark cave hard to see anything"
+    place_description  TEXT NOT NULL DEFAULT "unknown", -- "dark cave hard to see anything"
     characters_present TEXT NOT NULL DEFAULT "[]",      -- json: ["kaelen","elara"]
     open_threads       TEXT NOT NULL DEFAULT "[]",      -- json: ["crown trail","blood on the stones"]
     character_conditions TEXT NOT NULL DEFAULT "[]",    -- json: [{"character":"kaelen","note":"left arm severed"}]

@@ -16,6 +16,7 @@ async fn upsert_state_inserts_then_updates_a_single_row() {
     let mut state = State::new(Uuid::new_v4(), adventure.id);
     state.day = "Day 1".into();
     state.place = "the shore".into();
+    state.place_description = "wet gravel and a wind off the water".into();
     state.characters_present = vec!["Mira".into()];
     upsert_state(&mut conn, &state).await.expect("insert state");
 
@@ -25,6 +26,10 @@ async fn upsert_state_inserts_then_updates_a_single_row() {
         .expect("some state");
     assert_eq!(loaded.day, "Day 1");
     assert_eq!(loaded.place, "the shore");
+    assert_eq!(
+        loaded.place_description,
+        "wet gravel and a wind off the water"
+    );
     assert_eq!(loaded.characters_present, vec!["Mira".to_string()]);
 
     // Second upsert on the same adventure takes the ON CONFLICT update path.
@@ -39,6 +44,7 @@ async fn upsert_state_inserts_then_updates_a_single_row() {
         .expect("some state");
     assert_eq!(loaded.day, "Day 2");
     assert_eq!(loaded.place, "unknown");
+    assert_eq!(loaded.place_description, "unknown");
     assert_eq!(
         loaded.characters_present,
         vec!["Mira".to_string(), "Kael".to_string()]

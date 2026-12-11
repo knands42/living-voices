@@ -36,6 +36,8 @@ pub struct StateSnapshot {
     pub day: String,
     #[serde(default = "unknown", deserialize_with = "or_unknown")]
     pub place: String,
+    #[serde(default = "unknown", deserialize_with = "or_unknown")]
+    pub place_description: String,
     #[serde(default, deserialize_with = "or_empty")]
     pub characters_present: Vec<String>,
     #[serde(default, deserialize_with = "or_empty")]
@@ -149,6 +151,7 @@ impl From<MemoryHandler> for DistilledMemory {
         let state = DistilledState {
             day: memory_handler.state.day,
             place: memory_handler.state.place,
+            place_description: memory_handler.state.place_description,
             characters_present: memory_handler.state.characters_present,
             open_threads: memory_handler.state.open_threads,
             character_conditions: memory_handler
@@ -196,6 +199,10 @@ fn schema() -> JsonSchema {
                             "type": ["string"],
                             "default": ""
                         },
+                        "place_description": {
+                            "type": ["string"],
+                            "default": ""
+                        },
                         "characters_present": {
                             "type": "array",
                             "items": { "type": "string" },
@@ -223,6 +230,7 @@ fn schema() -> JsonSchema {
                     "required": [
                         "day",
                         "place",
+                        "place_description",
                         "characters_present",
                         "open_threads",
                         "character_conditions"

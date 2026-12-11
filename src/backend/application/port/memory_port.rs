@@ -24,6 +24,7 @@ impl DistilledFact {
 pub struct DistilledState {
     pub day: String,
     pub place: String,
+    pub place_description: String,
     pub characters_present: Vec<String>,
     pub open_threads: Vec<String>,
     pub character_conditions: Vec<CharacterCondition>,
@@ -47,6 +48,7 @@ impl DistilledState {
             .with_open_threads(self.open_threads)
             .with_day(self.day)
             .with_place(self.place)
+            .with_place_description(self.place_description)
     }
 }
 

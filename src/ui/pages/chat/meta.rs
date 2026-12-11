@@ -74,13 +74,24 @@ fn thread_badge(count: usize) -> Element<'static, Message> {
 }
 
 fn time_and_place(scene_state: &SceneState) -> Element<'_, Message> {
-    let card = column![
-        common::eyebrow("scene"),
+    let mut card = column![
         text(scene_state.place.as_str())
-            .size(16.5)
-            .color(theme::TEXT_LIGHT)
+            .size(13.5)
+            .color(theme::BRONZE)
             .font(common::semibold())
-            .wrapping(Wrapping::Word),
+            .wrapping(Wrapping::Word)
+    ];
+
+    if scene_state.place_description != SceneState::UNKNOWN {
+        card = card.push(
+            text(scene_state.place_description.as_str())
+                .size(13.5)
+                .color(theme::TEXT_MUTED)
+                .wrapping(Wrapping::Word),
+        );
+    }
+
+    let card = card.push(
         row![
             common::dot(4.0, theme::alpha(theme::GOLD, 0.85)),
             text(scene_state.day.as_str())
@@ -91,14 +102,16 @@ fn time_and_place(scene_state: &SceneState) -> Element<'_, Message> {
         ]
         .spacing(7.0)
         .align_y(Alignment::Center),
-    ]
-    .spacing(6.0)
-    .width(Length::Fill);
+    );
 
-    container(card)
-        .padding([12.0, 14.0])
+    let card = container(card.spacing(6.0).width(Length::Fill))
+        .padding([10.0, 12.0])
         .width(Length::Fill)
-        .style(theme::inset)
+        .style(theme::inset);
+
+    column![common::subheading("Scene"), card]
+        .spacing(8.0)
+        .width(Length::Fill)
         .into()
 }
 

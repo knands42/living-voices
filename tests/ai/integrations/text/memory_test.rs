@@ -9,6 +9,7 @@ fn parses_the_schema_shaped_object() {
         "state": {
             "day": "Day 1, noon",
             "place": "the drowned quarter",
+            "place_description": "half-flooded streets and a fog that tastes of salt",
             "characters_present": ["Mara"],
             "open_threads": ["why Mara left the sea"],
             "character_conditions": [{"character": "Mara", "note": "hands shaking"}]
@@ -23,6 +24,10 @@ fn parses_the_schema_shaped_object() {
     assert_eq!(update.facts[0].fact, "Mara hates the sea.");
     assert_eq!(update.state.day, String::from("Day 1, noon"));
     assert_eq!(update.state.place, String::from("the drowned quarter"));
+    assert_eq!(
+        update.state.place_description,
+        String::from("half-flooded streets and a fog that tastes of salt")
+    );
     assert_eq!(update.state.characters_present, vec!["Mara".to_string()]);
     assert_eq!(
         update.state.character_conditions,
@@ -37,13 +42,15 @@ fn parses_the_schema_shaped_object() {
 #[test]
 fn tolerates_leading_and_trailing_whitespace_and_empty_collections() {
     let reply = "\n  {\"facts\": [], \"state\": {\"day\": null, \"place\": null, \
-        \"characters_present\": [], \"open_threads\": [], \"character_conditions\": []}}  \n";
+        \"place_description\": null, \"characters_present\": [], \"open_threads\": [], \
+        \"character_conditions\": []}}  \n";
 
     let update = MemoryHandler::from_reply(reply).expect("parse");
 
     assert!(update.facts.is_empty());
     assert_eq!(update.state.day, String::from("unknown"));
     assert_eq!(update.state.place, String::from("unknown"));
+    assert_eq!(update.state.place_description, String::from("unknown"));
     assert!(update.state.characters_present.is_empty());
     assert!(update.state.open_threads.is_empty());
     assert!(update.state.character_conditions.is_empty());

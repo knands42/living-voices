@@ -41,6 +41,7 @@ pub struct State {
     pub adventure_id: Uuid,
     pub day: String,
     pub place: String,
+    pub place_description: String,
     pub characters_present: Vec<String>,
     pub open_threads: Vec<String>,
     pub character_conditions: Vec<CharacterCondition>,
@@ -56,6 +57,7 @@ impl State {
             adventure_id,
             day: Self::UNKNOWN.to_string(),
             place: Self::UNKNOWN.to_string(),
+            place_description: Self::UNKNOWN.to_string(),
             characters_present: Vec::new(),
             open_threads: Vec::new(),
             character_conditions: Vec::new(),
@@ -70,6 +72,11 @@ impl State {
 
     pub fn with_place(mut self, place: String) -> Self {
         self.place = place;
+        self
+    }
+
+    pub fn with_place_description(mut self, place_description: String) -> Self {
+        self.place_description = place_description;
         self
     }
 
@@ -95,6 +102,9 @@ impl State {
         let mut lines: Vec<String> = Vec::new();
         lines.push(format!("Day: {}", self.day));
         lines.push(format!("Place: {}", self.place));
+        if self.place_description != Self::UNKNOWN {
+            lines.push(format!("Place detail: {}", self.place_description));
+        }
 
         if !self.characters_present.is_empty() {
             lines.push(format!("Present: {}", self.characters_present.join(", ")));

@@ -16,6 +16,7 @@ struct StateRow {
     adventure_id: String,
     day: String,
     place: String,
+    place_description: String,
     characters_present: String,
     open_threads: String,
     character_conditions: String,
@@ -29,6 +30,7 @@ impl FromRow<'_, SqliteRow> for StateRow {
             adventure_id: row.get("adventure_id"),
             day: row.get("day"),
             place: row.get("place"),
+            place_description: row.get("place_description"),
             characters_present: row.get("characters_present"),
             open_threads: row.get("open_threads"),
             character_conditions: row.get("character_conditions"),
@@ -54,8 +56,8 @@ pub async fn get_state(
     adventure_id: Uuid,
 ) -> Result<Option<State>, PersistenceError> {
     let row = sqlx::query_as::<_, StateRow>(
-        "SELECT id, adventure_id, day, place, characters_present, open_threads,
-                character_conditions, updated_at
+        "SELECT id, adventure_id, day, place, place_description, characters_present,
+                open_threads, character_conditions, updated_at
          FROM state
          WHERE adventure_id = ?1",
     )
@@ -93,12 +95,13 @@ pub async fn upsert_state(
     let character_conditions = serde_json::to_string(&state.character_conditions)?;
 
     sqlx::query(
-        "INSERT INTO state (id, adventure_id, day, place, characters_present,
+        "INSERT INTO state (id, adventure_id, day, place, place_description, characters_present,
                             open_threads, character_conditions, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
          ON CONFLICT(adventure_id) DO UPDATE SET
             day                  = excluded.day,
             place                = excluded.place,
+            place_description    = excluded.place_description,
             characters_present   = excluded.characters_present,
             open_threads         = excluded.open_threads,
             character_conditions = excluded.character_conditions,
@@ -108,6 +111,7 @@ pub async fn upsert_state(
     .bind(state.adventure_id.to_string())
     .bind(&state.day)
     .bind(&state.place)
+    .bind(&state.place_description)
     .bind(characters_present)
     .bind(open_threads)
     .bind(character_conditions)
@@ -169,6 +173,7 @@ impl TryFrom<StateRow> for State {
             adventure_id: from_str_to_uuid(&row.adventure_id)?,
             day: row.day,
             place: row.place,
+            place_description: row.place_description,
             characters_present: parse_json_array(Some(&row.characters_present))?,
             open_threads: parse_json_array(Some(&row.open_threads))?,
             character_conditions: parse_character_conditions(&row.character_conditions)?,

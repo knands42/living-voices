@@ -83,6 +83,7 @@ pub struct SeedMessage {
 pub struct SeedState {
     pub day: &'static str,
     pub place: &'static str,
+    pub place_description: &'static str,
     pub open_threads: &'static [&'static str],
     pub character_conditions: &'static [(&'static str, &'static str)],
 }
@@ -203,6 +204,8 @@ Tam: "Turn the candle a quarter turn. Then light it and I can go." ((please))"#,
         state: SeedState {
             day: "Night, low tide",
             place: "Foredeck of the Mercy",
+            place_description: "a wet deck under dead air, the rail soft with rot and the \
+                                sea flat and black past it",
             open_threads: &[
                 "The rusted candle is in the holder but not lit",
                 "The Mercy returns every night until the candle burns",
@@ -347,6 +350,8 @@ Sable: "It is a spare." *sets the oar down where it was* "Ask me something else,
         state: SeedState {
             day: "Dusk, the last ferry of the season",
             place: "North dock at Hallow Ford",
+            place_description: "a plank dock glazed with frost, the river black and the far \
+                                bank lost in mist",
             open_threads: &[
                 "The ferry runs once more before the river ices",
                 "Sable has not let anyone else row since the spring flood",
@@ -584,6 +589,7 @@ async fn seed_connection(
     let state = State::new(Uuid::new_v4(), adventure_summary.id)
         .with_day(seed.state.day.to_string())
         .with_place(seed.state.place.to_string())
+        .with_place_description(seed.state.place_description.to_string())
         .with_characters_present(
             characters
                 .iter()

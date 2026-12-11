@@ -123,10 +123,14 @@ not only the new turns, and not a copy of the old one.
 
 - "state": the single situation after these turns. Start from CURRENT STATE, change
   only what moved, carry the rest; never empty a field because the turns were silent.
-  Fields: "day" (in-world time, null if never established), "place", "characters_present"
-  (everyone on scene now, by name), "open_threads" (unresolved, short phrases),
-  "character_conditions" (each { "character", "note" } for a named character's body or
-  visible state; nothing about mood or setting).
+  Fields: "day" (in-world time, null if never established), "place" (the name of the
+  place, short), "place_description" (what that place looks, sounds and feels like right
+  now — light, weather, smell, crowded, the state it is in — one or two sentences, no events and
+  no one's mood), "characters_present" (everyone on scene now, by name), "open_threads"
+  (unresolved, short phrases), "character_conditions" (each { "character", "note" } for a
+  named character's body or visible state; nothing about mood or setting).
+  Keep "place_description" honest to what the turns show; change it when the place
+  changes, and carry it when they do not.
 
 - "running_digest": rewrite THIS ACT SO FAR by folding the existing digest and the new
   turns into one account of this act. Past tense, a few tight paragraphs, who did what

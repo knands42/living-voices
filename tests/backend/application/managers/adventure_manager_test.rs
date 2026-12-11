@@ -56,6 +56,7 @@ async fn create_adventure_creates_default_entities_and_initial_shared_state() {
     assert_eq!(state_row.adventure_id, adventure.id);
     assert_eq!(state_row.day, "unknown");
     assert_eq!(state_row.place, "unknown");
+    assert_eq!(state_row.place_description, "unknown");
     assert!(state_row.characters_present.is_empty());
     assert!(state_row.open_threads.is_empty());
     assert!(state_row.character_conditions.is_empty());
