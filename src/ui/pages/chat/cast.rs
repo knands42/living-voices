@@ -5,7 +5,7 @@ use iced::widget::image;
 use iced::widget::operation::{AbsoluteOffset, scroll_to};
 use iced::widget::text::Wrapping;
 use iced::widget::{Space, button, column, container, mouse_area, row, scrollable, text};
-use iced::{Alignment, Element, Length, Task};
+use iced::{Alignment, ContentFit, Element, Length, Task};
 
 use crate::backend::domain::character::{Character, CharacterStatus};
 use crate::ui::pages::chat::look::CAST_AVATAR;
@@ -17,6 +17,7 @@ pub const CAST_LENGTH: f32 = 335.0;
 const CAST_PADDING: f32 = 16.0;
 const CAST_PANE: f32 = CAST_LENGTH - CAST_PADDING * 2.0;
 const CAST_SCROLL_ID: &str = "cast-slide";
+const PORTRAIT_HEIGHT: f32 = 240.0;
 
 pub struct Slide {
     open: Animation<bool>,
@@ -56,6 +57,10 @@ impl Slide {
     pub fn is_moving(&self) -> bool {
         self.moving
     }
+
+    pub fn is_open(&self) -> bool {
+        self.open.value()
+    }
 }
 
 pub fn slide_to(offset: f32) -> Task<Message> {
@@ -69,7 +74,7 @@ pub fn slide_to(offset: f32) -> Task<Message> {
 }
 
 pub fn view<'a>(scene: &'a OngoingAdventure) -> Element<'a, Message> {
-    let preview = preview_pane();
+    let preview = preview_pane(scene);
 
     container(
         scrollable(
@@ -131,24 +136,55 @@ fn cast_pane<'a>(scene: &'a OngoingAdventure) -> Element<'a, Message> {
     .into()
 }
 
-fn preview_pane() -> Element<'static, Message> {
-    let head = row![
-        button(text("←").size(13.0))
+fn preview_pane(scene: &OngoingAdventure) -> Element<'_, Message> {
+    let selected = scene.cast_selected.and_then(|id| {
+        scene
+            .adventure
+            .characters
+            .iter()
+            .find(|character| character.id == id)
+    });
+
+    let body = match selected {
+        Some(character) => character_page(character, scene.portraits.get(&character.id)),
+        None => placeholder(),
+    };
+
+    container(
+        column![
+            preview_head(),
+            common::divider(),
+            scrollable(container(body).width(Length::Fill)).height(Length::Fill),
+        ]
+        .spacing(12.0)
+        .height(Length::Fill),
+    )
+    .width(Length::Fixed(CAST_PANE))
+    .height(Length::Fill)
+    .into()
+}
+
+fn preview_head() -> Element<'static, Message> {
+    row![
+        button(text("←").size(14.0))
             .padding([6.0, 10.0])
             .style(theme::back_button)
             .on_press(Message::CastPreviewClosed),
         text("Character")
-            .size(15.0)
+            .size(16.0)
             .color(theme::GOLD)
             .font(common::semibold()),
         Space::new().width(Length::Fill),
     ]
     .spacing(8.0)
-    .align_y(Alignment::Center);
+    .align_y(Alignment::Center)
+    .into()
+}
 
-    let placeholder = container(
-        text("The character preview will live here.")
-            .size(12.0)
+fn placeholder() -> Element<'static, Message> {
+    container(
+        text("Pick a character to read their page.")
+            .size(13.0)
             .color(theme::TEXT_DIM)
             .font(common::italic())
             .width(Length::Fill)
@@ -157,15 +193,127 @@ fn preview_pane() -> Element<'static, Message> {
     .width(Length::Fill)
     .height(Length::Fill)
     .align_x(Alignment::Center)
-    .align_y(Alignment::Center);
+    .align_y(Alignment::Center)
+    .into()
+}
 
-    container(
-        column![head, common::divider(), placeholder]
-            .spacing(12.0)
-            .height(Length::Fill),
-    )
-    .width(Length::Fixed(CAST_PANE))
-    .height(Length::Fill)
+fn character_page<'a>(
+    character: &'a Character,
+    portrait: Option<&'a image::Handle>,
+) -> Element<'a, Message> {
+    let hue = common::name_hue(character.name.as_str());
+    let art: Element<'a, Message> = match portrait {
+        Some(handle) => image(handle.clone())
+            .width(Length::Fill)
+            .height(Length::Fixed(PORTRAIT_HEIGHT))
+            .content_fit(ContentFit::Cover)
+            .border_radius(12)
+            .into(),
+        None => container(common::initials(
+            &common::initials_of(character.name.as_str()),
+            hue,
+            PORTRAIT_HEIGHT * 0.36,
+            0.55,
+        ))
+        .width(Length::Fill)
+        .height(Length::Fixed(PORTRAIT_HEIGHT))
+        .align_x(Alignment::Center)
+        .align_y(Alignment::Center)
+        .style(theme::cover(hue))
+        .into(),
+    };
+
+    let mut name = row![
+        text(character.name.as_str())
+            .size(22.0)
+            .color(theme::hsv(hue, 0.45, 0.95))
+            .font(common::brand())
+    ];
+
+    if character.is_player {
+        name = name.push(mark("You", theme::GOLD));
+    }
+
+    let name = name.spacing(7.0).align_y(Alignment::Center);
+
+    let mut story = column![
+        art,
+        name,
+        text(character.headline.as_str())
+            .size(14.5)
+            .color(theme::TEXT_MUTED)
+            .width(Length::Fill)
+            .wrapping(Wrapping::Word),
+    ]
+    .spacing(9.0)
+    .width(Length::Fill);
+
+    if !character.backstory.trim().is_empty() {
+        story = story.push(
+            text(character.backstory.as_str())
+                .size(14)
+                .color(theme::TEXT_LIGHT)
+                .width(Length::Fill)
+                .wrapping(Wrapping::Word),
+        );
+    }
+
+    story
+        .push(container(common::divider()).padding([8.0, 0.0]))
+        .push(metadata(character))
+        .into()
+}
+
+fn metadata(character: &Character) -> Element<'_, Message> {
+    let mut fields = column![].spacing(15.0).width(Length::Fill);
+
+    let look = character
+        .current_body_or_default()
+        .map(str::trim)
+        .filter(|look| !look.is_empty());
+    let outfit = character.appearance_current_outfit.trim();
+    let pose = character
+        .appearance_current_pose
+        .as_deref()
+        .map(str::trim)
+        .filter(|pose| !pose.is_empty());
+
+    if let Some(look) = look {
+        fields = fields.push(field("Appearance", look));
+    }
+    if !outfit.is_empty() {
+        fields = fields.push(field("Current clothing", outfit));
+    }
+    if let Some(pose) = pose {
+        fields = fields.push(field("Right now", pose));
+    }
+
+    if look.is_none() && outfit.is_empty() && pose.is_none() {
+        fields = fields.push(
+            text("No appearance details yet.")
+                .size(14.5)
+                .color(theme::TEXT_DIM)
+                .font(common::italic()),
+        );
+    }
+
+    fields.into()
+}
+
+fn field<'a>(label: &'a str, value: &'a str) -> Element<'a, Message> {
+    column![
+        text(label)
+            .size(14.0)
+            .color(theme::AMBER)
+            .font(common::semibold()),
+        text(value)
+            .size(13.0)
+            .color(theme::TEXT_LIGHT)
+            .width(Length::Fill)
+            .wrapping(Wrapping::Word),
+    ]
+    .spacing(5.0)
+    .width(Length::Fill)
     .into()
 }
 
@@ -260,7 +408,7 @@ fn cast_row<'a>(
 }
 
 fn mark(label: &'static str, tint: iced::Color) -> Element<'static, Message> {
-    container(text(label).size(9.5).color(tint).font(common::semibold()))
+    container(text(label).size(10.5).color(tint).font(common::semibold()))
         .padding([2.0, 7.0])
         .style(theme::badge(tint))
         .into()

@@ -285,7 +285,6 @@ impl<
         (Task::none(), Event::None)
     }
 
-
     pub fn view(&self) -> Element<'_, Message> {
         let Some(scene) = self.scene.as_ref() else {
             return opening(self.spinner, self.open_error.as_deref());
@@ -303,14 +302,14 @@ impl<
                 ),
                 chat_columns(layout_fit, scene, self.toggle_revealed)
             ]
-                .spacing(14.0)
-                .width(Length::Fill)
-                .height(Length::Fill),
-        )
-            .padding([18.0, 22.0])
+            .spacing(14.0)
             .width(Length::Fill)
-            .height(Length::Fill)
-            .style(theme::page);
+            .height(Length::Fill),
+        )
+        .padding([18.0, 22.0])
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(theme::page);
 
         if !scene.lore_open {
             return page.into();
@@ -378,7 +377,7 @@ impl<
                 let outcome = on_tokio(handle, async move {
                     adventure_manager.start_adventure(adventure_id, &sink).await
                 })
-                    .await;
+                .await;
 
                 if let Some(Err(err)) = outcome {
                     let _ = outcome_output.try_send(Message::Failed {
@@ -400,6 +399,14 @@ impl<
 
         let now = Instant::now();
         self.slide.advance(now);
+
+        if !self.slide.is_moving()
+            && !self.slide.is_open()
+            && let Some(scene) = self.scene.as_mut()
+        {
+            scene.cast_selected = None;
+        }
+
         self.slide_to(now)
     }
 
@@ -551,10 +558,6 @@ impl<
     }
 
     fn close_cast_preview(&mut self) -> Task<Message> {
-        if let Some(scene) = self.scene.as_mut() {
-            scene.cast_selected = None;
-        }
-
         let now = Instant::now();
         self.slide.close(now);
         self.slide_to(now)
