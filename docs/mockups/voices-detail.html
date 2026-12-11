@@ -1,0 +1,245 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root {
+    --deepest:#12100e; --panel:#1c1815; --panel-alt:#26211b;
+    --bronze:#a5754a; --bronze-dim:#453326;
+    --gold:#e3b562; --amber:#d89c4a; --rose:#c96b5f; --sea:#5f9ea8;
+    --light:#ede4d6; --muted:#9a9082; --dim:#6b6358;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html { zoom:2; }
+  body {
+    width:1240px; height:672px; overflow:hidden; color:var(--light);
+    font-family:"Noto Sans", sans-serif; font-size:13.5px;
+    background:
+      radial-gradient(900px 520px at 18% -10%, #1b1712 0%, rgba(0,0,0,0) 60%),
+      var(--deepest);
+  }
+  .board { display:flex; gap:20px; padding:22px; height:672px; }
+  .semi { font-weight:600; }
+
+  /* ---------- repro ---------- */
+  .thread {
+    width:750px; flex:0 0 750px; padding:20px 22px; border-radius:18px;
+    background:linear-gradient(180deg,#1c1815,#211c18);
+    border:1px solid rgba(69,51,38,1);
+    box-shadow:0 14px 32px rgba(0,0,0,.42);
+    display:flex; flex-direction:column; gap:16px;
+  }
+  .thread-label {
+    font-size:10.5px; letter-spacing:.16em; text-transform:uppercase;
+    color:var(--bronze); font-weight:600;
+  }
+
+  .narrator { display:flex; flex-direction:column; align-items:center; gap:5px; }
+  .narrator .mark { font-size:13px; color:rgba(216,156,74,.9); }
+  .narrator p {
+    max-width:520px; text-align:center; font-style:italic;
+    font-size:13.2px; color:var(--muted); line-height:1.5;
+  }
+
+  .turn { display:flex; gap:10px; align-items:flex-start; }
+  .turn.right { flex-direction:row; justify-content:flex-end; }
+  .face {
+    width:36px; height:36px; border-radius:9px; flex:0 0 36px; margin-top:1px;
+    display:flex; align-items:center; justify-content:center;
+    font-size:12px; font-weight:600;
+  }
+  .body { min-width:0; display:flex; flex-direction:column; gap:6px; width:100%; }
+  .turn.right .body { align-items:flex-end; }
+
+  .who { display:flex; gap:8px; align-items:baseline; }
+  .who .stamp { font-size:11.5px; color:var(--dim); }
+
+  .blocks {
+    display:flex; flex-direction:column; gap:10px; position:relative;
+    border-left:2px solid var(--hue); padding-left:14px; margin-left:2px;
+  }
+  .turn.right .blocks {
+    border-left:0; border-right:2px solid var(--hue);
+    padding-left:0; padding-right:14px; align-items:flex-end;
+  }
+
+  .stage { font-style:italic; font-size:14px; color:var(--muted); line-height:1.5; max-width:560px; }
+  .turn.right .stage { text-align:right; }
+  .spoken {
+    max-width:440px; padding:11px 15px; border-radius:18px;
+    background:linear-gradient(180deg,var(--panel-alt),#221d18);
+    border:1px solid rgba(69,51,38,1);
+    box-shadow:0 3px 10px rgba(18,16,14,.24);
+    font-size:14.3px; line-height:1.5;
+  }
+  .turn.right .spoken {
+    border-color:rgba(227,181,98,.30);
+    background:linear-gradient(180deg,rgba(227,181,98,.11),rgba(227,181,98,.05));
+  }
+  .thought { display:flex; gap:8px; max-width:500px; font-style:italic; font-size:13.6px; color:var(--dim); line-height:1.5; }
+  .thought .lead { color:rgba(95,158,168,.8); }
+  .turn.right .thought { text-align:right; }
+  .gap { height:8px; }
+  .hover-row { display:flex; gap:8px; align-items:center; color:var(--dim); font-size:11.5px; }
+  .glyph {
+    width:19px; height:19px; border-radius:6px; font-size:11px; color:var(--dim);
+    display:flex; align-items:center; justify-content:center;
+    background:rgba(38,33,27,.9); border:1px solid rgba(69,51,38,.9);
+  }
+
+  /* numbered callouts: badge sits right of the thing it names */
+  .num {
+    width:20px; height:20px; flex:0 0 20px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    font-size:11px; font-weight:700; color:#1b1510;
+    background:linear-gradient(180deg,#e9c078,#d8a94f);
+    box-shadow:0 0 0 3px rgba(227,181,98,.13);
+  }
+  .annot { display:flex; gap:12px; align-items:center; width:100%; }
+  .spine-num { position:absolute; left:-11px; bottom:-11px; }
+  .annot .content { min-width:0; }
+
+  /* ---------- legend ---------- */
+  .legend {
+    flex:1; padding:20px; border-radius:18px; display:flex; flex-direction:column; gap:13px;
+    background:linear-gradient(180deg,#1f1a16 0%, #1c1815 55%, #15110e 100%);
+    border:1px solid rgba(165,117,74,.26);
+  }
+  .legend h2 { font-size:15px; color:var(--gold); font-weight:600; letter-spacing:.02em; }
+  .legend .rule { height:1px; background:linear-gradient(90deg,rgba(165,117,74,.35),rgba(165,117,74,.04)); }
+  .item { display:flex; gap:11px; align-items:flex-start; }
+  .item .num { margin-top:1px; }
+  .item .t { font-size:13px; color:var(--light); font-weight:600; }
+  .item .d { font-size:12.2px; color:var(--muted); line-height:1.45; margin-top:2px; }
+  .item .d b { color:#8fc0c7; font-weight:600; }
+  .foot { font-size:12px; color:var(--dim); font-style:italic; line-height:1.5; margin-top:auto; }
+</style>
+</head>
+<body>
+<div class="board">
+
+  <div class="thread">
+    <div class="thread-label">One turn, three voices</div>
+
+    <div class="narrator">
+      <div class="mark">◆</div>
+      <p>The toll-house smells of wet rope and old smoke.</p>
+    </div>
+
+    <div class="turn">
+      <div class="face" style="background:rgba(95,158,168,.14);border:1px solid rgba(95,158,168,.35);color:#8fc0c7">KD</div>
+      <div class="body">
+        <div class="annot">
+          <div class="content who">
+            <span class="semi" style="color:#8fc0c7;font-size:14.5px">Kael Draven</span>
+            <span class="stamp">04:09</span>
+          </div>
+          <div class="num">1</div>
+        </div>
+
+        <div class="blocks" style="--hue:rgba(95,158,168,.45)">
+          <div class="annot">
+            <div class="content stage">Kael sets the lantern on the sill and turns, one thumb resting on the gate latch.</div>
+            <div class="num">3</div>
+          </div>
+          <div class="annot">
+            <div class="content spoken">The gate stays shut tonight. Whatever they told you at the abbey, it stays shut until the tide turns.</div>
+            <div class="num">4</div>
+          </div>
+          <div class="annot">
+            <div class="content stage">He does not step back from the door.</div>
+            <div class="num">3</div>
+          </div>
+          <div class="annot">
+            <div class="content thought"><span class="lead">◦</span><span>If she pushes, I will not stop her.</span></div>
+            <div class="num">5</div>
+          </div>
+          <div class="num spine-num">2</div>
+          <div class="gap"></div>
+          <div class="annot">
+            <div class="content spoken">You can sleep in the loft. There is a blanket.</div>
+            <div class="num">6</div>
+          </div>
+          <div class="annot">
+            <div class="content hover-row"><span>04:12 · copy</span><span class="glyph">⋯</span></div>
+            <div class="num">7</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="turn right">
+      <div class="body">
+        <div class="who">
+          <span class="semi" style="color:#e3b562;font-size:14.5px">Mira Vale</span>
+          <span class="stamp">04:13</span>
+        </div>
+        <div class="blocks" style="--hue:rgba(227,181,98,.40)">
+          <div class="stage">Mira leans against the beam, arms folded.</div>
+          <div class="spoken">And if the tide never turns?</div>
+        </div>
+      </div>
+      <div class="face" style="background:rgba(227,181,98,.14);border:1px solid rgba(227,181,98,.38);color:#e3b562">MV</div>
+    </div>
+  </div>
+
+  <div class="legend">
+    <h2>Two axes, not one</h2>
+    <div class="rule"></div>
+
+    <div class="item">
+      <div class="num">1</div>
+      <div>
+        <div class="t">The turn owns the speaker</div>
+        <div class="d">Avatar and name appear once, at the top. Everything below belongs to Kael — including the prose.</div>
+      </div>
+    </div>
+    <div class="item">
+      <div class="num">2</div>
+      <div>
+        <div class="t">The spine is ownership</div>
+        <div class="d">One 2px rule in the speaker's hue runs the whole turn, so actions and bubbles read as the same person without repeating the face.</div>
+      </div>
+    </div>
+    <div class="item">
+      <div class="num">3</div>
+      <div>
+        <div class="t">Action: no chrome</div>
+        <div class="d">Italic, muted, hanging on the spine. A stage direction, not a message. This is what stops it reading as narration.</div>
+      </div>
+    </div>
+    <div class="item">
+      <div class="num">4</div>
+      <div>
+        <div class="t">Speech: the only bubble</div>
+        <div class="d">The bubble now means "spoken out loud", which is information instead of decoration.</div>
+      </div>
+    </div>
+    <div class="item">
+      <div class="num">5</div>
+      <div>
+        <div class="t">Thought: indented and dimmed</div>
+        <div class="d">A leading mark, no bubble, still inside the turn. Not the narrator — it is <b>Kael</b> thinking.</div>
+      </div>
+    </div>
+    <div class="item">
+      <div class="num">6</div>
+      <div>
+        <div class="t">A second message, same turn</div>
+        <div class="d">Consecutive lines by the same speaker re-use the header and the spine; only the gap changes.</div>
+      </div>
+    </div>
+    <div class="item">
+      <div class="num">7</div>
+      <div>
+        <div class="t">Stamp on hover</div>
+        <div class="d">Time and copy live per message, revealed on enter. No clock in every paragraph.</div>
+      </div>
+    </div>
+
+    <div class="foot">Narrator prose keeps the ◆ and the centred italic: it is the only voice that belongs to no character.</div>
+  </div>
+
+</div>
+</body>
+</html>

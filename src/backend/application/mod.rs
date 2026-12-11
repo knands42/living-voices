@@ -5,6 +5,7 @@ pub mod gallery;
 pub mod managers;
 pub mod port;
 pub mod state;
+mod document;
 
 pub use engines::{EnginesError, EnginesHandle};
 pub use managers::message::message_manager;

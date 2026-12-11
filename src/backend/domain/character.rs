@@ -1,10 +1,10 @@
 use std::fmt::Display;
-
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::backend::domain::lora::{Lora, LoraKind};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub enum CharacterStatus {
     #[default]
     Present,
