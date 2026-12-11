@@ -11,6 +11,7 @@ const RAIL_LENGTH: f32 = 320.0;
 const PLATE_LENGTH: f32 = 292.0;
 const PLATE_ASPECT: f32 = 232.0 / 292.0;
 const FEATURED_BUTTON_HEIGHT: f32 = 40.0;
+const FEATURED_COMPACT_BELOW: f32 = 1200.0;
 const SHELF_CARD_WIDTH: f32 = 280.0;
 const SHELF_CARD_HEIGHT: f32 = 92.0;
 const GRID_CARD_WIDTH: f32 = 224.0;
@@ -62,18 +63,12 @@ fn rail_shown(window_width: f32) -> bool {
     window_width >= super::RAIL_HIDDEN_BELOW
 }
 
-/// The featured plate shrinks with the page, but stops before it stops reading.
+/// The featured card has two sizes only: full and the one it keeps below 1200.
 fn featured_plate(window_width: f32) -> f32 {
-    if window_width >= 1280.0 {
+    if window_width >= FEATURED_COMPACT_BELOW {
         PLATE_LENGTH
-    } else if window_width >= 1120.0 {
-        240.0
-    } else if window_width >= 1024.0 {
-        200.0
-    } else if window_width >= 860.0 {
-        170.0
     } else {
-        140.0
+        240.0
     }
 }
 
@@ -91,14 +86,9 @@ fn featured(home_state: &State) -> Element<'_, Message> {
 
     let hue = common::title_hue(&newest.title);
     let accent = theme::hsv(hue, 0.45, 0.82);
+    let compact = home_state.window_width < FEATURED_COMPACT_BELOW;
     let plate_length = featured_plate(home_state.window_width);
-    let title_size = if home_state.window_width < 1024.0 {
-        26.0
-    } else if home_state.window_width < 1200.0 {
-        29.0
-    } else {
-        32.0
-    };
+    let title_size = if compact { 29.0 } else { 32.0 };
 
     let plate = container(
         column![
@@ -140,39 +130,57 @@ fn featured(home_state: &State) -> Element<'_, Message> {
     .spacing(8.0)
     .align_y(Alignment::Center);
 
-    let body = column![
-        facts,
-        text(newest.title.as_str())
-            .size(title_size)
-            .color(theme::GOLD)
-            .font(common::brand()),
-        text(newest.headline.as_str())
-            .size(14.0)
-            .color(theme::TEXT_MUTED)
-            .width(Length::Fill)
-            .wrapping(Wrapping::Word),
-        common::divider(),
-        text(newest.tone.as_str())
-            .size(12.5)
-            .color(theme::alpha(theme::TEXT_MUTED, 0.92))
-            .width(Length::Fill)
-            .wrapping(Wrapping::Word),
-        Space::new().height(Length::Fill),
-        row![
-            button(text("Begin the story").size(13.0))
-                .padding([11.0, 20.0])
-                .height(Length::Fixed(FEATURED_BUTTON_HEIGHT))
-                .style(theme::send_button)
-                .on_press(Message::OpenAdventurePreview(newest.id)),
-            Space::new().width(Length::Fill),
+    let title = text(newest.title.as_str())
+        .size(title_size)
+        .color(theme::GOLD)
+        .font(common::brand());
+    let headline = text(newest.headline.as_str())
+        .size(14.0)
+        .color(theme::TEXT_MUTED)
+        .width(Length::Fill)
+        .wrapping(Wrapping::Word);
+    let tone = text(newest.tone.as_str())
+        .size(12.5)
+        .color(theme::alpha(theme::TEXT_MUTED, 0.92))
+        .width(Length::Fill)
+        .wrapping(Wrapping::Word);
+    let begin = button(text("Begin the story").size(13.0))
+        .padding([11.0, 20.0])
+        .height(Length::Fixed(FEATURED_BUTTON_HEIGHT))
+        .style(theme::send_button)
+        .on_press(Message::OpenAdventurePreview(newest.id));
+
+    let body = if compact {
+        column![
+            facts,
+            title,
+            headline,
+            common::divider(),
+            row![tone, begin]
+                .spacing(12.0)
+                .align_y(Alignment::Center)
+                .width(Length::Fill),
         ]
-        .spacing(12.0)
-        .align_y(Alignment::Center)
-        .width(Length::Fill),
-    ]
-    .spacing(9.0)
-    .width(Length::Fill)
-    .height(Length::Fill);
+        .spacing(9.0)
+        .width(Length::Fill)
+        .height(Length::Fill)
+    } else {
+        column![
+            facts,
+            title,
+            headline,
+            common::divider(),
+            tone,
+            Space::new().height(Length::Fill),
+            row![begin, Space::new().width(Length::Fill)]
+                .spacing(12.0)
+                .align_y(Alignment::Center)
+                .width(Length::Fill),
+        ]
+        .spacing(9.0)
+        .width(Length::Fill)
+        .height(Length::Fill)
+    };
 
     common::panel(
         row![

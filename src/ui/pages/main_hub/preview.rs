@@ -11,7 +11,7 @@ use crate::ui::{common, theme};
 const CARD_WIDTH: f32 = 860.0;
 const MIN_CARD_HEIGHT: f32 = 560.0;
 const MAX_CARD_HEIGHT: f32 = 940.0;
-const HEADER_HEIGHT: f32 = 230.0;
+const HEADER_HEIGHT: f32 = 253.0;
 const CAST_COLUMNS: usize = 3;
 const CAST_ART_HEIGHT: f32 = 280.0;
 const COMPANION_WIDTH: f32 = 280.0;
