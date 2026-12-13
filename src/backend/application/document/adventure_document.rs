@@ -1,7 +1,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-use crate::backend::domain::character::{CharacterStatus, ImageFraming};
+use crate::backend::domain::character::CharacterStatus;
 use crate::backend::domain::lora::Lora;
 use crate::backend::domain::memory::{CharacterCondition, Fact};
 

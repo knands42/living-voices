@@ -1,11 +1,11 @@
 use crate::backend::application::helper::setup_db;
 use chrono::Utc;
-use living_voices::backend::application::document::schema_exporter::{
-    AdventureFiles, export_adventure, write_package,
-};
+use living_voices::backend::application::document::adventure_document::Document;
+use living_voices::backend::application::document::schema_exporter::SchemaExporter;
 use living_voices::backend::application::document::schema_importer::{
-    SchemaImporterError, import_adventure, read_package,
+    SchemaImporter, SchemaImporterError,
 };
+use living_voices::backend::application::document::schema_sign::SchemaSignError;
 use living_voices::backend::application::gallery::adventure_gallery::AdventureGallery;
 use living_voices::backend::application::gallery::character_gallery::CharacterGallery;
 use living_voices::backend::domain::adventure::{Adventure, AdventureStatus, Provenance};
@@ -18,24 +18,32 @@ use living_voices::backend::persistence::{
     act_persistence::get_acts, adventure_persistence::get_adventure, fact_persistence::get_facts,
     state_persistence::get_state,
 };
+use living_voices::config::ImageModel;
+use std::fs::File;
+use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
-const PORTRAIT: &str = "characters/mara_venn/mara_venn_portrait_0_00001_.png";
-const ADAPTER: &str = "characters/mara_venn/mara_venn.safetensors";
-const BANNER: &str = "lore/presentation_0_00001_.png";
+const PORTRAIT: &str = "salt_ash/characters/mara_venn/mara_venn_portrait_0_00001_.png";
+const BANNER: &str = "salt_ash/presentation/presentation_0_00001_.png";
+const DOCUMENT: &str = "adventure.json";
+const SIGNATURE: &str = "signature.json";
 
 struct Exported {
     package: PathBuf,
+    export_dir: PathBuf,
     gallery: PathBuf,
-    loras: PathBuf,
+    adapter: PathBuf,
+    adapter_entry: String,
 }
 
 impl Drop for Exported {
     fn drop(&mut self) {
-        for dir in [&self.package, &self.gallery, &self.loras] {
-            let _ = std::fs::remove_dir_all(dir);
-        }
+        let _ = std::fs::remove_dir_all(&self.export_dir);
+        let _ = std::fs::remove_dir_all(&self.gallery);
+        let _ = std::fs::remove_file(&self.adapter);
     }
 }
 
@@ -43,7 +51,7 @@ fn scratch(name: &str) -> PathBuf {
     std::env::temp_dir().join(format!("living_voices_document_{name}_{}", Uuid::new_v4()))
 }
 
-fn fixture() -> (Adventure, Act, State, Fact) {
+fn fixture(adapter: &str) -> (Adventure, Act, State, Fact) {
     // given a drafted adventure with its identity, its cast and its live state
     let id = Uuid::new_v4();
     let mut adventure = Adventure::new(
@@ -81,7 +89,7 @@ fn fixture() -> (Adventure, Act, State, Fact) {
     .with_appearance("sharp jaw, salt-white hair")
     .with_appearance_current_outfit("oilskin coat");
     mara.traits = vec!["speaks in tidal registers".to_string()];
-    mara.loras = vec![Lora::image("mara_venn.safetensors", 0.8)];
+    mara.loras = vec![Lora::image(adapter, 0.8)];
     adventure.add_character(mara);
 
     adventure.add_character(Character::new(
@@ -110,73 +118,150 @@ fn fixture() -> (Adventure, Act, State, Fact) {
     (adventure, act, state, fact)
 }
 
-fn write_assets(gallery: &Path, loras: &Path, adventure: &Adventure) {
+fn write_gallery(gallery: &Path, adventure: &Adventure) {
     let shots = CharacterGallery::new(gallery).character_directory(&adventure.title, "Mara Venn");
     std::fs::create_dir_all(&shots).expect("create shots dir");
     std::fs::write(shots.join("mara_venn_portrait_0_00001_.png"), b"portrait").expect("shot");
 
-    let banners = AdventureGallery::new(gallery).presentation_dir(&adventure.title);
+    let banners = AdventureGallery::new(gallery).adventure_presentation_dir(&adventure.title);
     std::fs::create_dir_all(&banners).expect("create presentation dir");
     std::fs::write(banners.join("presentation_0_00001_.png"), b"banner").expect("banner");
-
-    std::fs::create_dir_all(loras).expect("create loras dir");
-    std::fs::write(loras.join("mara_venn.safetensors"), b"weights").expect("adapter");
 }
 
 fn exported(name: &str) -> Exported {
     let gallery = scratch(&format!("{name}_gallery"));
-    let loras = scratch(&format!("{name}_loras"));
-    let package = scratch(&format!("{name}_package"));
+    let export_dir = scratch(&format!("{name}_export"));
 
-    let (adventure, act, state, fact) = fixture();
-    write_assets(&gallery, &loras, &adventure);
+    // one adapter name per test, so the shared engine loras dir never races
+    let adapter_name = format!("{name}.safetensors");
+    let adapter = ImageModel::loras_dir().join(&adapter_name);
+    std::fs::create_dir_all(adapter.parent().expect("loras dir")).expect("create loras dir");
+    std::fs::write(&adapter, b"weights").expect("stage adapter");
 
-    let files = AdventureFiles {
-        characters: CharacterGallery::new(&gallery),
-        adventure: AdventureGallery::new(&gallery),
-        loras: loras.clone(),
-    };
+    let (adventure, act, state, fact) = fixture(&adapter_name);
+    write_gallery(&gallery, &adventure);
 
-    let document = export_adventure(&adventure, vec![&act], &state, vec![&fact]);
-    write_package(&adventure, document, &files, &package).expect("write package");
+    let exporter = SchemaExporter::new(
+        CharacterGallery::new(&gallery),
+        AdventureGallery::new(&gallery),
+    )
+    .with_export_dir(&export_dir);
+
+    let document = exporter.export_adventure(&adventure, vec![&act], &state, vec![&fact]);
+    let document = exporter
+        .write_package(&adventure, document)
+        .expect("write package");
 
     Exported {
-        package,
+        package: exporter.package_path(&document.adventure.key),
+        export_dir,
         gallery,
-        loras,
+        adapter,
+        adapter_entry: format!("salt_ash/characters/mara_venn/loras/image/{adapter_name}"),
     }
 }
 
+fn entries(package: &Path) -> Vec<String> {
+    let mut archive = ZipArchive::new(BufReader::new(File::open(package).expect("open package")))
+        .expect("read package");
+
+    (0..archive.len())
+        .map(|index| {
+            archive
+                .by_index(index)
+                .expect("package entry")
+                .name()
+                .expect("entry name")
+                .to_string()
+        })
+        .collect()
+}
+
+fn entry_bytes(package: &Path, name: &str) -> Vec<u8> {
+    let mut archive = ZipArchive::new(BufReader::new(File::open(package).expect("open package")))
+        .expect("read package");
+    let mut body = Vec::new();
+    archive
+        .by_name(name)
+        .expect("package entry")
+        .read_to_end(&mut body)
+        .expect("read entry");
+
+    body
+}
+
+/// Rewrites the archive with one entry replaced, the way a hand-edited package would.
+fn replace_entry(package: &Path, name: &str, body: &[u8]) {
+    let contents: Vec<(String, Vec<u8>)> = {
+        let mut archive =
+            ZipArchive::new(BufReader::new(File::open(package).expect("open package")))
+                .expect("read package");
+
+        (0..archive.len())
+            .map(|index| {
+                let mut entry = archive.by_index(index).expect("package entry");
+                let name = entry.name().expect("entry name").to_string();
+                let mut bytes = Vec::new();
+                entry.read_to_end(&mut bytes).expect("read entry");
+
+                (name, bytes)
+            })
+            .collect()
+    };
+
+    let mut zip = ZipWriter::new(BufWriter::new(
+        File::create(package).expect("rewrite package"),
+    ));
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+
+    for (entry, bytes) in contents {
+        let bytes = if entry == name { body } else { &bytes };
+        zip.start_file(entry, options).expect("start entry");
+        zip.write_all(bytes).expect("write entry");
+    }
+
+    zip.finish().expect("finish package");
+}
+
 #[tokio::test]
-async fn exports_a_package_and_imports_it_back_as_a_playable_adventure() {
+async fn exports_a_package_archive_and_imports_it_back_as_a_playable_adventure() {
     // given an exported package
     let exported = exported("round_trip");
     let package = &exported.package;
 
-    // then the document, its seal, the cast and the banner sit where the layout says
-    assert!(package.join("adventure.json").is_file());
-    assert!(package.join("signature.json").is_file());
-    assert!(package.join(PORTRAIT).is_file());
-    assert!(package.join(ADAPTER).is_file());
-    assert!(package.join(BANNER).is_file());
+    // then it is one archive holding the document, its seal, the cast and the banner
+    assert!(package.is_file(), "the package is a single archive");
+    let names = entries(package);
+    for expected in [
+        DOCUMENT,
+        SIGNATURE,
+        PORTRAIT,
+        BANNER,
+        exported.adapter_entry.as_str(),
+    ] {
+        assert!(
+            names.iter().any(|name| name == expected),
+            "{expected} is missing from {names:?}"
+        );
+    }
 
-    let document = read_package(package).expect("read package");
+    let document: Document = serde_json::from_slice(&entry_bytes(package, DOCUMENT))
+        .expect("parse the packaged document");
     assert_eq!(document.adventure.key, "salt_ash");
     assert_eq!(document.adventure.cast.len(), 2);
     assert_eq!(document.adventure.state.conditions.len(), 1);
     assert_eq!(document.files.len(), 3);
 
-    // when the package is imported into a machine that has neither gallery nor weights
+    // when the package is imported into a machine that has neither gallery nor art
     let (pool, _db) = setup_db().await;
     let gallery = scratch("imported_gallery");
-    let loras = scratch("imported_loras");
-    let target = AdventureFiles {
-        characters: CharacterGallery::new(&gallery),
-        adventure: AdventureGallery::new(&gallery),
-        loras: loras.clone(),
-    };
+    let importer = SchemaImporter::new(
+        CharacterGallery::new(&gallery),
+        AdventureGallery::new(&gallery),
+    );
 
-    let id = import_adventure(&pool, &target, package)
+    let id = importer
+        .import_adventure(&pool, package)
         .await
         .expect("import package");
 
@@ -217,50 +302,63 @@ async fn exports_a_package_and_imports_it_back_as_a_playable_adventure() {
         "Reach the frozen tavern"
     );
 
-    // and the assets landed where the galleries and the image engine look for them
-    assert!(gallery.join("adventures/salt_ash").join(PORTRAIT).is_file());
+    // and the assets were unpacked where the galleries and the image engine look for them
+    assert!(gallery.join("adventures").join(PORTRAIT).is_file());
     assert!(
         gallery
-            .join("adventures/salt_ash")
-            .join("presentation/presentation_0_00001_.png")
+            .join("adventures/salt_ash/presentation/presentation_0_00001_.png")
             .is_file()
     );
-    assert!(loras.join("mara_venn.safetensors").is_file());
 
     let _ = std::fs::remove_dir_all(&gallery);
-    let _ = std::fs::remove_dir_all(&loras);
 }
 
-#[test]
-fn rejects_a_package_whose_assets_changed_after_the_seal() {
-    // given a package whose shot was replaced by something else
-    let exported = exported("tampered_asset");
-    std::fs::write(exported.package.join(PORTRAIT), b"something else").expect("tamper");
+#[tokio::test]
+async fn rejects_a_package_whose_assets_changed_after_the_seal() {
+    // given a package whose shot was replaced by something else inside the archive
+    let export = exported("tampered_asset");
+    replace_entry(&export.package, PORTRAIT, b"something else");
 
-    // when it is read back
-    let error = read_package(&exported.package).expect_err("an edited asset must be rejected");
+    // when it is imported
+    let (pool, _db) = setup_db().await;
+    let gallery = scratch("tampered_asset_target");
+    let importer = SchemaImporter::new(
+        CharacterGallery::new(&gallery),
+        AdventureGallery::new(&gallery),
+    );
+    let error = importer
+        .import_adventure(&pool, &export.package)
+        .await
+        .expect_err("an edited asset must be rejected");
 
     // then the manifest is what catches it
     assert!(matches!(error, SchemaImporterError::Tampered { .. }));
 }
 
-#[test]
-fn rejects_a_document_edited_after_the_seal() {
+#[tokio::test]
+async fn rejects_a_document_edited_after_the_seal() {
     // given a package whose document gained an extra title character
-    let exported = exported("tampered_document");
-    let document = std::fs::read_to_string(exported.package.join("adventure.json"))
-        .expect("read document")
+    let export = exported("tampered_document");
+    let edited = String::from_utf8(entry_bytes(&export.package, DOCUMENT))
+        .expect("utf-8 document")
         .replacen("\"Salt & Ash\"", "\"Salt & Ash!\"", 1);
-    std::fs::write(exported.package.join("adventure.json"), document).expect("tamper");
+    replace_entry(&export.package, DOCUMENT, edited.as_bytes());
 
-    // when it is read back
-    let error = read_package(&exported.package).expect_err("an edited document must be rejected");
+    // when it is imported
+    let (pool, _db) = setup_db().await;
+    let gallery = scratch("tampered_document_target");
+    let importer = SchemaImporter::new(
+        CharacterGallery::new(&gallery),
+        AdventureGallery::new(&gallery),
+    );
+    let error = importer
+        .import_adventure(&pool, &export.package)
+        .await
+        .expect_err("an edited document must be rejected");
 
     // then the seal is what catches it
     assert!(matches!(
         error,
-        SchemaImporterError::Signature(
-            living_voices::backend::application::document::schema_sign::SchemaSignError::BrokenSeal
-        )
+        SchemaImporterError::Signature(SchemaSignError::BrokenSeal)
     ));
 }

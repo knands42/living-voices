@@ -1,6 +1,4 @@
-use std::fs::File;
-use std::io::{self, BufReader, Write};
-use std::path::Path;
+use std::io::{self, BufReader, Read, Write};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -11,8 +9,8 @@ use crate::backend::application::document::adventure_document::SCHEMA_VERSION;
 pub const DOCUMENT_FILE: &str = "adventure.json";
 pub const SIGNATURE_FILE: &str = "signature.json";
 
-/// The package seal: a hash of `adventure.json` as it sits on disk, so a package
-/// edited by hand is rejected before a single field is read back.
+/// The package seal: a hash of `adventure.json` exactly as it sits inside the
+/// archive, so a package edited by hand is rejected before a single field is read back.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Signature {
@@ -59,35 +57,30 @@ pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
     hex(Sha256::digest(bytes).as_slice())
 }
 
-pub(crate) fn hash_file(path: &Path) -> io::Result<(String, u64)> {
+/// Hashes a stream in one pass, so a package entry can be measured while it is read
+/// without ever being held in memory.
+pub(crate) fn measure(reader: impl Read) -> io::Result<(String, u64)> {
     let mut hasher = DigestWriter::new(io::sink());
-    io::copy(&mut BufReader::new(File::open(path)?), &mut hasher)?;
+    io::copy(&mut BufReader::new(reader), &mut hasher)?;
 
     Ok(hasher.finish())
-}
-
-/// Copies `from` into `to` and hashes the bytes that land there in one pass.
-// TODO: Make this more clear, no traits implementation
-pub(crate) fn copy_and_hash(from: &Path, to: &Path) -> io::Result<(String, u64)> {
-    let mut source = BufReader::new(File::open(from)?);
-    let mut target = DigestWriter::new(File::create(to)?);
-    io::copy(&mut source, &mut target)?;
-
-    Ok(target.finish())
 }
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-struct DigestWriter<W: Write> {
+/// Writes through to `inner` while hashing what lands there: the exporter tees every
+/// asset through it on its way into the archive, so the manifest describes exactly the
+/// bytes that went in.
+pub(crate) struct DigestWriter<W: Write> {
     inner: W,
     hasher: Sha256,
     bytes: u64,
 }
 
 impl<W: Write> DigestWriter<W> {
-    fn new(inner: W) -> Self {
+    pub(crate) fn new(inner: W) -> Self {
         Self {
             inner,
             hasher: Sha256::new(),
@@ -95,7 +88,7 @@ impl<W: Write> DigestWriter<W> {
         }
     }
 
-    fn finish(self) -> (String, u64) {
+    pub(crate) fn finish(self) -> (String, u64) {
         (hex(self.hasher.finalize().as_slice()), self.bytes)
     }
 }

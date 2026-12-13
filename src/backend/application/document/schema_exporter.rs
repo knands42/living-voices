@@ -1,12 +1,16 @@
-use std::fs;
+use std::fs::{self, File};
+use std::io::{BufReader, BufWriter, Seek, Write};
 use std::path::{Path, PathBuf};
+
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipWriter};
 
 use crate::backend::application::document::adventure_document::{
     Document, DocumentAct, DocumentAdventure, DocumentCharacter, DocumentFile, DocumentNarrator,
     DocumentProvenance, DocumentState, SCHEMA_VERSION,
 };
 use crate::backend::application::document::schema_sign::{
-    self, DOCUMENT_FILE, SIGNATURE_FILE, Signature,
+    DOCUMENT_FILE, DigestWriter, SIGNATURE_FILE, Signature,
 };
 use crate::backend::application::gallery::adventure_gallery::{AdventureGallery, PRESENTATION_DIR};
 use crate::backend::application::gallery::character_gallery::CharacterGallery;
@@ -15,9 +19,19 @@ use crate::backend::domain::adventure::Adventure;
 use crate::backend::domain::character::Character;
 use crate::backend::domain::lora::LoraKind;
 use crate::backend::domain::memory::{Act, Fact, State};
-use crate::config::{base_dir, ImageModel, TextModel};
+use crate::config::{ImageModel, TextModel, base_dir};
 
-pub const CHARACTERS_DIR: &'static str = "characters";
+pub const CHARACTERS_DIR: &str = "characters";
+pub const LORAS_DIR: &str = "loras";
+
+/// The package folder an adapter of `kind` is written to, and the importer reads
+/// back.
+pub fn lora_folder(kind: LoraKind) -> &'static str {
+    match kind {
+        LoraKind::Image => "image",
+        LoraKind::Text => "text",
+    }
+}
 
 #[derive(thiserror::Error, Debug)]
 pub enum SchemaExporterError {
@@ -27,18 +41,23 @@ pub enum SchemaExporterError {
         #[source]
         source: std::io::Error,
     },
-    #[error("could not copy {from} to {to}: {source}")]
-    Copy {
-        from: PathBuf,
-        to: PathBuf,
+    #[error("could not open {path}: {source}")]
+    Open {
+        path: PathBuf,
         #[source]
         source: std::io::Error,
     },
     #[error("could not write {path}: {source}")]
-    Write {
+    Copy {
         path: PathBuf,
         #[source]
         source: std::io::Error,
+    },
+    #[error("could not zip {path}: {source}")]
+    Archive {
+        path: PathBuf,
+        #[source]
+        source: zip::result::ZipError,
     },
     #[error("could not encode the adventure document: {0}")]
     Encode(#[from] serde_json::Error),
@@ -47,14 +66,21 @@ pub enum SchemaExporterError {
 pub struct SchemaExporter {
     pub character_gallery: CharacterGallery,
     pub adventure_gallery: AdventureGallery,
+    export_dir: PathBuf,
 }
 
 impl SchemaExporter {
     pub fn new(character_gallery: CharacterGallery, adventure_gallery: AdventureGallery) -> Self {
         Self {
             character_gallery,
-            adventure_gallery
+            adventure_gallery,
+            export_dir: export_path(),
         }
+    }
+
+    pub fn with_export_dir(mut self, export_dir: impl Into<PathBuf>) -> Self {
+        self.export_dir = export_dir.into();
+        self
     }
 
     pub fn export_adventure(
@@ -110,12 +136,28 @@ impl SchemaExporter {
         }
     }
 
+    /// Writes the whole adventure into `<export_dir>/<adventure_key>.zip`: the cast's
+    /// shots and adapters, the showcase banner, then the document and its seal at the
+    /// root of the archive. Nothing is staged on disk first.
     pub fn write_package(
         &self,
         adventure: &Adventure,
         mut document: Document,
     ) -> Result<Document, SchemaExporterError> {
-        let into_dir = export_path().as_path();
+        fs::create_dir_all(&self.export_dir).map_err(|source| {
+            SchemaExporterError::CreateDirectory {
+                path: self.export_dir.clone(),
+                source,
+            }
+        })?;
+
+        let package = self.package_path(&document.adventure.key);
+        let file = File::create(&package).map_err(|source| SchemaExporterError::Open {
+            path: package.clone(),
+            source,
+        })?;
+        let mut zip = ZipWriter::new(BufWriter::new(file));
+
         let mut manifest: Vec<DocumentFile> = Vec::new();
         let adventure_key = document.adventure.key.clone();
 
@@ -126,9 +168,11 @@ impl SchemaExporter {
                 .character_gallery
                 .expose_all_gallery(&adventure.title, character)
             {
-                let shot_name = file_name(&shot);
-                let entry = format!("{adventure_key}/{CHARACTERS_DIR}/{key}/{shot_name}");
-                record(into_dir, &entry, &shot, &mut manifest)?;
+                let entry = format!(
+                    "{adventure_key}/{CHARACTERS_DIR}/{key}/{}",
+                    file_name(&shot)
+                );
+                record(&mut zip, &package, &entry, &shot, &mut manifest)?;
             }
 
             for adapter in character
@@ -140,15 +184,19 @@ impl SchemaExporter {
                 let from = loras_dir.join(&adapter.name);
                 if !from.is_file() {
                     log::warn!(
-                    "{} is not staged in {}, the package goes out without it",
-                    adapter.name,
-                    loras_dir.display()
-                );
+                        "{} is not staged in {}, the package goes out without it",
+                        adapter.name,
+                        loras_dir.display()
+                    );
                     continue;
                 }
 
-                let entry = format!("{adventure_key}/{CHARACTERS_DIR}/{key}/loras/image/{}", adapter.name);
-                record(into_dir, &entry, &from, &mut manifest)?;
+                let entry = format!(
+                    "{adventure_key}/{CHARACTERS_DIR}/{key}/{LORAS_DIR}/{}/{}",
+                    lora_folder(LoraKind::Image),
+                    adapter.name
+                );
+                record(&mut zip, &package, &entry, &from, &mut manifest)?;
             }
 
             for adapter in character
@@ -160,21 +208,28 @@ impl SchemaExporter {
                 let from = loras_dir.join(&adapter.name);
                 if !from.is_file() {
                     log::warn!(
-                    "{} is not staged in {}, the package goes out without it",
-                    adapter.name,
-                    loras_dir.display()
-                );
+                        "{} is not staged in {}, the package goes out without it",
+                        adapter.name,
+                        loras_dir.display()
+                    );
                     continue;
                 }
 
-                let entry = format!("{adventure_key}/{CHARACTERS_DIR}/{key}/loras/text/{}", adapter.name);
-                record(into_dir, &entry, &from, &mut manifest)?;
+                let entry = format!(
+                    "{adventure_key}/{CHARACTERS_DIR}/{key}/{LORAS_DIR}/{}/{}",
+                    lora_folder(LoraKind::Text),
+                    adapter.name
+                );
+                record(&mut zip, &package, &entry, &from, &mut manifest)?;
             }
         }
 
-        for banner in self.adventure_gallery.all_presentation_images(&adventure.title) {
+        for banner in self
+            .adventure_gallery
+            .all_presentation_images(&adventure.title)
+        {
             let entry = format!("{adventure_key}/{PRESENTATION_DIR}/{}", file_name(&banner));
-            record(into_dir, &entry, &banner, &mut manifest)?;
+            record(&mut zip, &package, &entry, &banner, &mut manifest)?;
         }
 
         manifest.sort_by(|left, right| left.path.cmp(&right.path));
@@ -183,39 +238,61 @@ impl SchemaExporter {
         let encoded = serde_json::to_vec_pretty(&document)?;
         let signature = Signature::seal(&encoded, &document.adventure.key);
 
-        write(into_dir.join(DOCUMENT_FILE), &encoded)?;
-        write(
-            into_dir.join(SIGNATURE_FILE),
+        entry(&mut zip, &package, DOCUMENT_FILE, &encoded)?;
+        entry(
+            &mut zip,
+            &package,
+            SIGNATURE_FILE,
             &serde_json::to_vec_pretty(&signature)?,
         )?;
-        // TODO: Zip here
+
+        zip.finish()
+            .map_err(|source| SchemaExporterError::Archive {
+                path: package,
+                source,
+            })?;
 
         Ok(document)
     }
+
+    pub fn package_path(&self, adventure_key: &str) -> PathBuf {
+        self.export_dir.join(format!("{adventure_key}.zip"))
+    }
 }
 
-
-/// Lays the package out exactly as the engine's output dir lays an adventure out
-fn record(
-    into: &Path,
+/// Streams one asset into the archive and records the hash of the bytes that went in,
+/// which is the whole manifest: `path` is relative to the archive root and always uses
+/// forward slashes. Assets are stored, not deflated, because PNG and safetensors are
+/// already compressed.
+fn record<W: Write + Seek>(
+    zip: &mut ZipWriter<W>,
+    package: &Path,
     path: &str,
     from: &Path,
     manifest: &mut Vec<DocumentFile>,
 ) -> Result<(), SchemaExporterError> {
-    let to = into.join(path);
-    if let Some(parent) = to.parent() {
-        fs::create_dir_all(parent).map_err(|source| SchemaExporterError::CreateDirectory {
-            path: parent.to_path_buf(),
-            source,
-        })?;
-    }
+    let source = File::open(from).map_err(|source| SchemaExporterError::Copy {
+        path: from.to_path_buf(),
+        source,
+    })?;
 
-    let (sha256, bytes) =
-        schema_sign::copy_and_hash(from, &to).map_err(|source| SchemaExporterError::Copy {
-            from: from.to_path_buf(),
-            to: to.clone(),
+    zip.start_file(
+        path,
+        SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
+    )
+    .map_err(|source| SchemaExporterError::Archive {
+        path: package.to_path_buf(),
+        source,
+    })?;
+
+    let mut hashed = DigestWriter::new(zip.by_ref());
+    std::io::copy(&mut BufReader::new(source), &mut hashed).map_err(|source| {
+        SchemaExporterError::Copy {
+            path: from.to_path_buf(),
             source,
-        })?;
+        }
+    })?;
+    let (sha256, bytes) = hashed.finish();
 
     manifest.push(DocumentFile {
         path: path.to_string(),
@@ -227,8 +304,28 @@ fn record(
     Ok(())
 }
 
-fn write(path: PathBuf, body: &[u8]) -> Result<(), SchemaExporterError> {
-    fs::write(&path, body).map_err(|source| SchemaExporterError::Write { path, source })
+/// The document and its seal are the only deflated entries: they are text.
+fn entry<W: Write + Seek>(
+    zip: &mut ZipWriter<W>,
+    package: &Path,
+    name: &str,
+    body: &[u8],
+) -> Result<(), SchemaExporterError> {
+    let archive = |source| SchemaExporterError::Archive {
+        path: package.to_path_buf(),
+        source,
+    };
+
+    zip.start_file(
+        name,
+        SimpleFileOptions::default().compression_method(CompressionMethod::Deflated),
+    )
+    .map_err(archive)?;
+    zip.write_all(body)
+        .map_err(|source| SchemaExporterError::Copy {
+            path: package.to_path_buf(),
+            source,
+        })
 }
 
 fn cast(character: &Character) -> DocumentCharacter {
