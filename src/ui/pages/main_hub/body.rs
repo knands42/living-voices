@@ -171,22 +171,30 @@ fn featured(home_state: &State) -> Element<'_, Message> {
         .width(Length::Fill)
         .wrapping(Wrapping::Word);
     let started = home_state.catalogue.is_started(newest.id);
-    let begin = button(
-        text(if started {
-            "Continue the story"
-        } else {
-            "Begin the story"
-        })
-        .size(13.0),
-    )
-    .padding([11.0, 20.0])
-    .height(Length::Fixed(FEATURED_BUTTON_HEIGHT))
-    .style(theme::send_button)
-    .on_press(if started {
-        Message::OpenAdventure(newest.id)
+    let action = if newest.status == AdventureStatus::Draft {
+        button(text("Edit the adventure").size(13.0))
+            .padding([11.0, 20.0])
+            .height(Length::Fixed(FEATURED_BUTTON_HEIGHT))
+            .style(theme::send_button)
+            .on_press(Message::EditAdventure(newest.id))
     } else {
-        Message::OpenAdventurePreview(newest.id)
-    });
+        button(
+            text(if started {
+                "Continue the story"
+            } else {
+                "Begin the story"
+            })
+            .size(13.0),
+        )
+        .padding([11.0, 20.0])
+        .height(Length::Fixed(FEATURED_BUTTON_HEIGHT))
+        .style(theme::send_button)
+        .on_press(if started {
+            Message::OpenAdventure(newest.id)
+        } else {
+            Message::OpenAdventurePreview(newest.id)
+        })
+    };
 
     let body = if compact {
         column![
@@ -194,7 +202,7 @@ fn featured(home_state: &State) -> Element<'_, Message> {
             title,
             headline,
             common::divider(),
-            row![tone, begin]
+            row![tone, action]
                 .spacing(12.0)
                 .align_y(Alignment::Center)
                 .width(Length::Fill),
@@ -210,7 +218,7 @@ fn featured(home_state: &State) -> Element<'_, Message> {
             common::divider(),
             tone,
             Space::new().height(Length::Fill),
-            row![begin, Space::new().width(Length::Fill)]
+            row![action, Space::new().width(Length::Fill)]
                 .spacing(12.0)
                 .align_y(Alignment::Center)
                 .width(Length::Fill),

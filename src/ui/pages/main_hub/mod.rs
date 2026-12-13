@@ -44,6 +44,7 @@ pub enum Message {
     SetupRequested,
     OpenAdventurePreview(Uuid),
     OpenAdventure(Uuid),
+    EditAdventure(Uuid),
     SearchChanged(String),
     TagSelected(Option<String>),
     AdventureDraftRequested,
@@ -93,7 +94,7 @@ pub struct State {
     adventure_draft_open: bool,
     new_adventure_draft: AdventureCreationDraft,
     preview: Option<PreviewState>,
-    preview_token: u64,
+    preview_token: u64, // TODO: Why this token is needed?
     window_width: f32,
     window_height: f32,
 }
@@ -156,6 +157,11 @@ impl State {
                 self.preview = None;
                 self.preview_token += 1;
                 return (Task::none(), self.opened(adventure_id));
+            }
+            Message::EditAdventure(adventure_id) => {
+                self.preview = None;
+                self.preview_token += 1;
+                return (Task::none(), Event::OpenBuilder(adventure_id));
             }
             Message::AdventurePreviewLoaded { token, preview } => {
                 if token != self.preview_token {

@@ -43,12 +43,11 @@ gallery_assets := "tests/assets/adventures"
 # generated are numbered apart from the fixtures, so copying over them keeps the art
 # and only the retired lore/ banner has to go.
 seed-gallery:
-    #!/usr/bin/env bash
-    test -d {{ comfy_output }} || exit 0
-    test -d {{ gallery_assets }} || exit 0
-    mkdir -p {{ comfy_output }}/adventures
-    rm -rf {{ comfy_output }}/adventures/*/lore
-    cp -r {{ gallery_assets }}/. {{ comfy_output }}/adventures/
+    @if test -d {{ comfy_output }} && test -d {{ gallery_assets }}; then \
+        mkdir -p {{ comfy_output }}/adventures && \
+        rm -rf {{ comfy_output }}/adventures/* && \
+        cp -r {{ gallery_assets }}/. {{ comfy_output }}/adventures/; \
+    fi
 
 run-release:
     cargo build --release --workspace

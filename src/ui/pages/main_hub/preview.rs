@@ -289,9 +289,9 @@ fn portrait_art(member: &PreviewCast, height: f32) -> Element<'_, Message> {
 }
 
 fn footer(adventure: &Adventure) -> Element<'_, Message> {
-    let action = match adventure.status {
-        AdventureStatus::Draft => "Continue building",
-        _ => "Enter the adventure",
+    let (label, action) = match adventure.status {
+        AdventureStatus::Draft => ("Edit the adventure", Message::EditAdventure(adventure.id)),
+        _ => ("Enter the adventure", Message::OpenAdventure(adventure.id)),
     };
 
     let tone = if adventure.tone.trim().is_empty() {
@@ -310,10 +310,10 @@ fn footer(adventure: &Adventure) -> Element<'_, Message> {
                 .padding([8.0, 16.0])
                 .style(theme::back_button)
                 .on_press(Message::AdventurePreviewClosed),
-            button(text(action).size(13.0))
+            button(text(label).size(13.0))
                 .padding([10.0, 20.0])
                 .style(theme::send_button)
-                .on_press(Message::OpenAdventure(adventure.id)),
+                .on_press(action),
         ]
         .spacing(10.0)
         .align_y(Alignment::Center)
