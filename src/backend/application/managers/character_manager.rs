@@ -23,7 +23,7 @@ use crate::backend::{
     persistence::message_persistence::fetch_last_n,
     persistence::state_persistence::get_state,
 };
-use crate::config::ConfigHandle;
+use crate::config::{ConfigHandle, ImageModel, TextModel};
 
 #[derive(Error, Debug)]
 pub enum CharacterManagerError {
@@ -457,8 +457,8 @@ impl<PROMPT: PromptPort, IMAGE: ImagePort> CharacterManager<PROMPT, IMAGE> {
 
     fn adapter_dir(&self, kind: LoraKind) -> std::path::PathBuf {
         match kind {
-            LoraKind::Image => self.config.settings().models.image.loras_dir(),
-            LoraKind::Text => self.config.settings().models.cast.loras_dir(),
+            LoraKind::Image => ImageModel::loras_dir(),
+            LoraKind::Text => TextModel::loras_dir(),
         }
     }
 }

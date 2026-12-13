@@ -5,7 +5,7 @@ use crate::backend::application::gallery::ADVENTURES_DIR;
 use crate::backend::application::gallery::helper::{ordered_shots, slug};
 use crate::backend::domain::adventure::Adventure;
 
-const PRESENTATION_DIR: &str = "presentation";
+pub(crate) const PRESENTATION_DIR: &str = "presentation";
 const LOCATIONS_DIR: &str = "locations";
 
 #[derive(Clone, Debug)]
@@ -21,6 +21,10 @@ impl AdventureGallery {
     /// Every presentation image of the adventure, ordered.
     pub fn all_presentation_images(&self, adventure_title: &str) -> Vec<PathBuf> {
         ordered_shots(self.numbered_shots_for_adventure_presentation(adventure_title))
+    }
+
+    pub fn adventure_presentation_dir(&self, adventure_title: &str) -> PathBuf {
+        self.adventure_dir(adventure_title).join(PRESENTATION_DIR)
     }
 
     /// The first presentation image: the one the catalogue shows as the cover.
@@ -133,10 +137,6 @@ impl AdventureGallery {
 
     fn adventure_dir(&self, title: &str) -> PathBuf {
         self.root.join(ADVENTURES_DIR).join(slug(title))
-    }
-
-    fn adventure_presentation_dir(&self, adventure_title: &str) -> PathBuf {
-        self.adventure_dir(adventure_title).join(PRESENTATION_DIR)
     }
 
     fn location_dir(&self, adventure: &Adventure, scene: &str) -> PathBuf {

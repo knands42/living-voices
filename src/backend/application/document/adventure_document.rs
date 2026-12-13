@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::backend::domain::character::{CharacterStatus, ImageFraming};
 use crate::backend::domain::lora::Lora;
-use crate::backend::domain::memory::Fact;
+use crate::backend::domain::memory::{CharacterCondition, Fact};
 
 pub const SCHEMA_VERSION: u32 = 1;
 
@@ -38,8 +38,6 @@ pub struct DocumentAdventure {
     pub state: DocumentState,
     #[serde(default)]
     pub initial_messages: Vec<DocumentMessage>,
-    #[serde(default)]
-    pub art: Vec<ArtRef>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -65,7 +63,7 @@ pub struct DocumentCharacter {
     pub headline: String,
     pub backstory: String,
     pub lore: String,
-    pub status: DocumentCharacterStatus,
+    pub status: CharacterStatus,
     pub is_player: bool,
     #[serde(default)]
     pub traits: Vec<String>,
@@ -78,14 +76,6 @@ pub struct DocumentCharacter {
     pub outfit: String,
     #[serde(default)]
     pub adapters: Vec<Lora>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum DocumentCharacterStatus {
-    Present,
-    Away,
-    Unavailable,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -106,6 +96,8 @@ pub struct DocumentState {
     pub characters_present: Vec<String>,
     #[serde(default)]
     pub open_threads: Vec<String>,
+    #[serde(default)]
+    pub conditions: Vec<CharacterCondition>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -126,66 +118,9 @@ pub enum DocumentSpeaker {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ArtRef {
-    pub character: Option<String>,
-    pub shot: Option<DocumentShot>,
-    pub number: u32,
-    pub file: String,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum DocumentShot {
-    Portrait,
-    FullBody,
-    Pose,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct DocumentFile {
     pub path: String,
     pub sha256: String,
     pub bytes: u64,
     pub media_type: String,
-}
-
-impl From<&CharacterStatus> for DocumentCharacterStatus {
-    fn from(status: &CharacterStatus) -> Self {
-        match status {
-            CharacterStatus::Present => Self::Present,
-            CharacterStatus::Away => Self::Away,
-            CharacterStatus::Unavailable => Self::Unavailable,
-        }
-    }
-}
-
-impl From<&DocumentCharacterStatus> for CharacterStatus {
-    fn from(status: &DocumentCharacterStatus) -> Self {
-        match status {
-            DocumentCharacterStatus::Present => Self::Present,
-            DocumentCharacterStatus::Away => Self::Away,
-            DocumentCharacterStatus::Unavailable => Self::Unavailable,
-        }
-    }
-}
-
-impl From<ImageFraming> for DocumentShot {
-    fn from(framing: ImageFraming) -> Self {
-        match framing {
-            ImageFraming::Portrait => Self::Portrait,
-            ImageFraming::FullBody => Self::FullBody,
-            ImageFraming::FullBodyPose => Self::Pose,
-        }
-    }
-}
-
-impl From<DocumentShot> for ImageFraming {
-    fn from(shot: DocumentShot) -> Self {
-        match shot {
-            DocumentShot::Portrait => Self::Portrait,
-            DocumentShot::FullBody => Self::FullBody,
-            DocumentShot::Pose => Self::FullBodyPose,
-        }
-    }
 }

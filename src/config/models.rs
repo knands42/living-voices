@@ -104,7 +104,7 @@ impl TextModel {
         self
     }
 
-    pub fn loras_dir(&self) -> PathBuf {
+    pub fn loras_dir() -> PathBuf {
         let dir = llama_dir().join("loras");
         if let Err(err) = std::fs::create_dir_all(&dir) {
             log::warn!("could not create {}: {err}", dir.display());
@@ -142,7 +142,7 @@ impl ImageModel {
         self
     }
 
-    pub fn loras_dir(&self) -> PathBuf {
+    pub fn loras_dir() -> PathBuf {
         let dir = comfy_dir().join("models").join("loras");
         if let Err(err) = std::fs::create_dir_all(&dir) {
             log::warn!("could not create {}: {err}", dir.display());

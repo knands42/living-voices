@@ -5,7 +5,7 @@ use serde_json::Value;
 use crate::ai::integrations::image::workflow::Workflow;
 use crate::backend::application::port::image_port::{ImageError, ImagePort};
 use crate::backend::domain::lora::{Lora, LoraKind};
-use crate::config::ConfigHandle;
+use crate::config::{ConfigHandle, ImageModel};
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const WAIT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -132,7 +132,7 @@ impl ImagePort for ComfyImage {
 impl ComfyImage {
     /// Adapters are already in ComfyUI's `models/loras`; a missing file degrades to no adapter.
     fn staged_loras(&self, loras: &[Lora]) -> Vec<(String, f32)> {
-        let dir = self.image().loras_dir();
+        let dir = ImageModel::loras_dir();
         let mut staged = Vec::new();
 
         for lora in loras.iter().filter(|lora| lora.kind == LoraKind::Image) {

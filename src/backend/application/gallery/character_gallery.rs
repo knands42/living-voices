@@ -75,7 +75,7 @@ impl CharacterGallery {
         self.ordered_shots(adventure_title, character, ImageFraming::FullBodyPose)
     }
 
-    /// Every shot of the character, portraits first.
+    /// Every shot of the character ordered, portraits first.
     pub fn expose_all_gallery(&self, adventure_title: &str, character: &Character) -> Vec<PathBuf> {
         let mut all_images = self.all_portrait_images(adventure_title, character);
         all_images.extend(self.all_full_body_images(adventure_title, character));
@@ -113,6 +113,15 @@ impl CharacterGallery {
                 let number = trailing_number(path.file_stem()?, &head)?;
                 Some((number, path))
             })
+    }
+
+    pub fn character_directory(&self, adventure_title: &str, character_name: &str) -> PathBuf {
+        self.root.join(
+            PathBuf::from(ADVENTURES_DIR)
+                .join(slug(adventure_title))
+                .join(CHARACTERS_DIR)
+                .join(slug(character_name)),
+        )
     }
 
     fn shot_dir(&self, adventure_title: &str, character: &Character) -> PathBuf {
