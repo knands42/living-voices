@@ -16,7 +16,7 @@ use crate::backend::application::document::schema_exporter::{
     CHARACTERS_DIR, LORAS_DIR, lora_folder,
 };
 use crate::backend::application::document::schema_sign::{
-    self, DOCUMENT_FILE, SIGNATURE_FILE, SchemaSignError, Signature,
+    DOCUMENT_FILE, SIGNATURE_FILE, SchemaSignError, Signature, hash_only,
 };
 use crate::backend::application::gallery::adventure_gallery::{AdventureGallery, PRESENTATION_DIR};
 use crate::backend::application::gallery::character_gallery::CharacterGallery;
@@ -86,10 +86,10 @@ impl SchemaImporter {
     pub async fn import_adventure(
         &self,
         pool: &SqlitePool,
-        package: &Path,
+        package_path: &Path,
     ) -> Result<Uuid, SchemaImporterError> {
-        let document = read_package(package)?;
-        self.stage_assets(package, &document)?;
+        let document = read_package(package_path)?;
+        self.stage_assets(package_path, &document)?;
 
         persist(pool, &document).await
     }
@@ -218,20 +218,22 @@ fn loras_dir(kind: LoraKind) -> PathBuf {
 
 /// Everything the package promises without touching the database: the seal holds,
 /// and every entry the manifest lists still hashes to what the document recorded.
-fn read_package(package: &Path) -> Result<Document, SchemaImporterError> {
-    let mut archive = open(package)?;
+fn read_package(package_path: &Path) -> Result<Document, SchemaImporterError> {
+    let mut archive = open(package_path)?;
 
-    let encoded = bytes(package, &mut archive, DOCUMENT_FILE)?;
+    let encoded = bytes(package_path, &mut archive, DOCUMENT_FILE)?;
     let signature: Signature =
-        serde_json::from_slice(&bytes(package, &mut archive, SIGNATURE_FILE)?)?;
+        serde_json::from_slice(&bytes(package_path, &mut archive, SIGNATURE_FILE)?)?;
     signature.verify(&encoded)?;
 
     let document: Document = serde_json::from_slice(&encoded)?;
     for file in &document.files {
-        let (sha256, bytes) = schema_sign::measure(entry(package, &mut archive, &file.path)?)
-            .map_err(|source| SchemaImporterError::Read {
-                path: PathBuf::from(&file.path),
-                source,
+        let (sha256, bytes) =
+            hash_only(entry(package_path, &mut archive, &file.path)?).map_err(|source| {
+                SchemaImporterError::Read {
+                    path: PathBuf::from(&file.path),
+                    source,
+                }
             })?;
 
         if sha256 != file.sha256 || bytes != file.bytes {
@@ -257,28 +259,28 @@ fn open(package: &Path) -> Result<ZipArchive<BufReader<File>>, SchemaImporterErr
 }
 
 fn entry<'a>(
-    package: &Path,
+    package_path: &Path,
     archive: &'a mut ZipArchive<BufReader<File>>,
     name: &str,
 ) -> Result<ZipFile<'a, BufReader<File>>, SchemaImporterError> {
     archive
         .by_name(name)
         .map_err(|source| SchemaImporterError::Archive {
-            path: package.to_path_buf(),
+            path: package_path.to_path_buf(),
             source,
         })
 }
 
 fn bytes(
-    package: &Path,
+    package_path: &Path,
     archive: &mut ZipArchive<BufReader<File>>,
     name: &str,
 ) -> Result<Vec<u8>, SchemaImporterError> {
     let mut body = Vec::new();
-    entry(package, archive, name)?
+    entry(package_path, archive, name)?
         .read_to_end(&mut body)
         .map_err(|source| SchemaImporterError::Read {
-            path: package.join(name),
+            path: package_path.join(name),
             source,
         })?;
 

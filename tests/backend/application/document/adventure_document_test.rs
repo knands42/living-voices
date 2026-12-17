@@ -147,9 +147,8 @@ fn exported(name: &str) -> Exported {
     )
     .with_export_dir(&export_dir);
 
-    let document = exporter.export_adventure(&adventure, vec![&act], &state, vec![&fact]);
     let document = exporter
-        .write_package(&adventure, document)
+        .export_adventure(&adventure, vec![&act], &state, vec![&fact])
         .expect("write package");
 
     Exported {
