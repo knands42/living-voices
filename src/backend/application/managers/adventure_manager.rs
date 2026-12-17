@@ -4,7 +4,7 @@ use crate::backend::domain::character::Character;
 use crate::backend::domain::memory::{Act, ActStatus, Fact, State};
 use crate::backend::domain::message::Message;
 use crate::backend::persistence::act_persistence::{
-    activate_first_act, delete_act, get_active_act, get_acts, insert_default_act, upsert_act,
+    delete_act, get_active_act, get_acts, insert_default_act, upsert_act,
 };
 use crate::backend::persistence::adventure_persistence::{
     get_adventure_summaries, get_ongoing_adventures, update_adventure, update_adventure_status,
@@ -16,6 +16,11 @@ use crate::backend::persistence::fact_persistence::{
 use crate::backend::persistence::lore_persistence::insert_default_lore;
 use crate::backend::persistence::message_persistence::{
     delete_messages, fetch_last_n, insert_messages,
+};
+use crate::backend::persistence::session_persistence::{
+    activate_first_session_act, create_session, fetch_session_last_n, get_active_session_act,
+    get_all_sessions, get_session_acts, get_session_facts, get_session_state, prune_session,
+    seed_session, upsert_session_facts, upsert_session_state,
 };
 use crate::backend::persistence::state_persistence::{
     get_state, insert_default_state, upsert_state,
@@ -230,20 +235,38 @@ impl AdventureManager {
         &self,
         adventure_id: Uuid,
     ) -> Result<MemorySnapshot, AdventureManagerError> {
+        let session_id = self.state.read()?.current_session_id;
         let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-        let acts = get_acts(&mut conn, adventure_id).await?;
-        let current_act = match get_active_act(&mut conn, adventure_id).await? {
-            Some(act) => Some(act),
-            None => acts.iter().min_by_key(|act| act.ordinal).cloned(),
-        };
-        let current_state = get_state(&mut conn, adventure_id).await?;
-        let current_facts = get_facts(&mut conn, adventure_id).await?;
-
         let adventure = get_adventure(&mut conn, adventure_id).await?;
+
+        let (current_act, current_state, current_facts) = match session_id {
+            Some(session_id) => {
+                let acts = get_session_acts(&mut conn, session_id).await?;
+                let current_act = match get_active_session_act(&mut conn, session_id).await? {
+                    Some(act) => Some(act),
+                    None => acts.iter().min_by_key(|act| act.ordinal).cloned(),
+                };
+                let current_state = get_session_state(&mut conn, session_id).await?;
+                let current_facts = get_session_facts(&mut conn, session_id).await?;
+                (current_act, current_state, current_facts)
+            }
+            None => {
+                let acts = get_acts(&mut conn, adventure_id).await?;
+                let current_act = match get_active_act(&mut conn, adventure_id).await? {
+                    Some(act) => Some(act),
+                    None => acts.iter().min_by_key(|act| act.ordinal).cloned(),
+                };
+                let current_state = get_state(&mut conn, adventure_id).await?;
+                let current_facts = get_facts(&mut conn, adventure_id).await?;
+                (current_act, current_state, current_facts)
+            }
+        };
+
         let player = adventure.characters.iter().find(|c| c.is_player).cloned();
         {
             let mut guard = self.state.write()?;
             guard.current_adventure = Some(adventure);
+            guard.current_session_id = session_id;
             guard.current_act = current_act;
             guard.current_state = current_state;
             guard.current_facts = current_facts;
@@ -257,16 +280,38 @@ impl AdventureManager {
     pub async fn start_adventure(
         &self,
         adventure_id: Uuid,
+        session_id: Option<Uuid>,
         sink: &AdventureStartSink,
     ) -> Result<(), AdventureManagerError> {
         log::debug!("starting adventure {adventure_id}");
         self.validate_adventure_before_start(adventure_id).await?;
         let adventure = self.get_adventure(adventure_id).await?;
-        {
-            let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-            if get_active_act(&mut conn, adventure_id).await?.is_none() {
-                activate_first_act(&mut conn, adventure_id).await?;
+
+        let session_id = match session_id {
+            Some(existing) => existing,
+            None => {
+                let mut conn = self.pool.begin().await.map_err(PersistenceError::from)?;
+                let resolved = match get_all_sessions(&mut conn, adventure_id)
+                    .await?
+                    .first()
+                    .copied()
+                {
+                    Some(existing) => existing,
+                    None => {
+                        let new_session = create_session(&mut conn, adventure_id).await?;
+                        seed_session(&mut conn, new_session, adventure_id).await?;
+                        activate_first_session_act(&mut conn, new_session).await?;
+                        new_session
+                    }
+                };
+                conn.commit().await.map_err(PersistenceError::from)?;
+                resolved
             }
+        };
+
+        {
+            let mut guard = self.state.write()?;
+            guard.current_session_id = Some(session_id);
         }
 
         self.load_adventure(adventure_id).await?;
@@ -284,9 +329,26 @@ impl AdventureManager {
         Ok(())
     }
 
+    /// Wipes the adventure's current session and copies the authored rows again.
+    pub async fn reset_session(&self, adventure_id: Uuid) -> Result<(), AdventureManagerError> {
+        let Some(session_id) = self.get_active_session_id() else {
+            return Ok(());
+        };
+        let mut conn = self.pool.begin().await.map_err(PersistenceError::from)?;
+        prune_session(&mut conn, session_id).await?;
+        seed_session(&mut conn, session_id, adventure_id).await?;
+        conn.commit().await.map_err(PersistenceError::from)?;
+
+        self.load_adventure(adventure_id).await?;
+        Ok(())
+    }
+
     pub async fn get_acts(&self, adventure_id: Uuid) -> Result<Vec<Act>, AdventureManagerError> {
         let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-        let mut acts = get_acts(&mut conn, adventure_id).await?;
+        let mut acts = match self.get_active_session_id() {
+            Some(session_id) => get_session_acts(&mut conn, session_id).await?,
+            None => get_acts(&mut conn, adventure_id).await?,
+        };
         acts.sort_by_key(|act| act.ordinal);
         Ok(acts)
     }
@@ -297,7 +359,11 @@ impl AdventureManager {
         facts: &[Fact],
     ) -> Result<(), AdventureManagerError> {
         let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-        upsert_facts(&mut conn, adventure_id, facts).await?;
+        if let Some(session_id) = self.get_active_session_id() {
+            upsert_session_facts(&mut conn, session_id, adventure_id, facts).await?;
+        } else {
+            upsert_facts(&mut conn, adventure_id, facts).await?;
+        }
 
         match self.state.write() {
             Ok(mut guard) => {
@@ -363,6 +429,18 @@ impl AdventureManager {
 }
 
 impl AdventureManager {
+    pub fn get_active_session_id(&self) -> Option<Uuid> {
+        self.state.read().ok()?.current_session_id
+    }
+
+    pub async fn get_all_existing_sessions(
+        &self,
+        adventure_id: Uuid,
+    ) -> Result<Vec<Uuid>, AdventureManagerError> {
+        let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
+        Ok(get_all_sessions(&mut conn, adventure_id).await?)
+    }
+
     pub async fn get_adventures_summaries(
         &self,
     ) -> Result<Vec<AdventureSummary>, AdventureManagerError> {
@@ -391,7 +469,12 @@ impl AdventureManager {
         limit: usize,
     ) -> Result<Vec<Message>, AdventureManagerError> {
         let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-        Ok(fetch_last_n(&mut conn, adventure_id, limit as u16).await?)
+        match self.get_active_session_id() {
+            Some(session_id) => {
+                Ok(fetch_session_last_n(&mut conn, session_id, limit as u16).await?)
+            }
+            None => Ok(fetch_last_n(&mut conn, adventure_id, limit as u16).await?),
+        }
     }
 
     pub async fn get_state(
@@ -399,12 +482,19 @@ impl AdventureManager {
         adventure_id: Uuid,
     ) -> Result<Option<State>, AdventureManagerError> {
         let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-        Ok(get_state(&mut conn, adventure_id).await?)
+        match self.get_active_session_id() {
+            Some(session_id) => Ok(get_session_state(&mut conn, session_id).await?),
+            None => Ok(get_state(&mut conn, adventure_id).await?),
+        }
     }
 
     pub async fn upsert_state(&self, state: &State) -> Result<(), AdventureManagerError> {
         let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-        upsert_state(&mut conn, state).await?;
+        if let Some(session_id) = self.get_active_session_id() {
+            upsert_session_state(&mut conn, session_id, state).await?;
+        } else {
+            upsert_state(&mut conn, state).await?;
+        }
 
         match self.state.write() {
             Ok(mut guard) => {
@@ -427,7 +517,10 @@ impl AdventureManager {
 
     pub async fn get_facts(&self, adventure_id: Uuid) -> Result<Vec<Fact>, AdventureManagerError> {
         let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-        Ok(get_facts(&mut conn, adventure_id).await?)
+        match self.get_active_session_id() {
+            Some(session_id) => Ok(get_session_facts(&mut conn, session_id).await?),
+            None => Ok(get_facts(&mut conn, adventure_id).await?),
+        }
     }
 
     pub fn current_adventure(&self) -> Option<Adventure> {

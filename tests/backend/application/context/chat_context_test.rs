@@ -232,41 +232,6 @@ async fn the_player_characters_line_is_a_player_turn() {
 }
 
 #[tokio::test]
-async fn static_context_carries_the_running_digest_of_the_active_act() {
-    let (pool, _db) = setup_db().await;
-    let state = SharedState::new();
-    let adventure_manager = start_adventure_with_default_cast(&pool, &state).await;
-    let adventure = adventure_manager
-        .current_adventure()
-        .expect("adventure to exist on the snapshot");
-
-    // Set the running_digest on the active act created by start_adventure()
-    use living_voices::backend::persistence::act_persistence::{
-        get_active_act, update_act_running_digest,
-    };
-    let mut conn = pool.acquire().await.expect("acquire");
-    let active_act = get_active_act(&mut conn, adventure.id)
-        .await
-        .expect("get active act")
-        .expect("has active act");
-    update_act_running_digest(&mut conn, active_act.id, "They escaped the keep.", 0)
-        .await
-        .expect("update running_digest");
-    let data = context_data(&mut conn, &adventure).await;
-    let turns =
-        ContextBuilder::build_narrator_chat_prompt(&adventure, &low_closure_director(), &data, &[]);
-
-    let joined = turns
-        .iter()
-        .map(|t| t.text.as_str())
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert!(joined.contains("### CURRENT ACT"));
-    assert!(joined.contains("### THIS ACT SO FAR"));
-    assert!(joined.contains("They escaped the keep."));
-}
-
-#[tokio::test]
 async fn static_context_renders_the_fact_snapshot() {
     let (pool, _db) = setup_db().await;
     let state = SharedState::new();
@@ -716,7 +681,7 @@ async fn last_messages(conn: &mut SqliteConnection, adventure: &Adventure) -> Ve
 }
 
 async fn context_data(conn: &mut SqliteConnection, adventure: &Adventure) -> ContextData {
-    ContextData::load(conn, adventure.id)
+    ContextData::load(conn, adventure.id, None)
         .await
         .expect("load context data")
 }

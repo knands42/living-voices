@@ -9,77 +9,11 @@ use living_voices::ai::{ActClose, MemoryHandler};
 use living_voices::backend::application::memory_manager::MemoryManager;
 use living_voices::backend::application::state::SharedState;
 use living_voices::backend::domain::memory::{Act, ActStatus};
-use living_voices::backend::persistence::act_persistence::{
-    get_active_act, update_act_running_digest,
-};
-use living_voices::backend::persistence::message_persistence::fetch_since;
+use living_voices::backend::persistence::act_persistence::get_active_act;
 use living_voices::backend::persistence::state_persistence::get_state;
 use living_voices::config::{Config, MemorySettings, TextModel};
 
 // ---------------------------------------------------------------- compress and distill path
-#[tokio::test]
-#[ignore = "requires a running Ollama server"]
-async fn full_pipeline_compress_distills_the_uncovered_tail_persists_memory_and_advances_the_watermark()
- {
-    // given: a 3 messages with the first already covered by distill
-    let (pool, _db) = setup_db().await;
-    let state = SharedState::new();
-    let adventure_manager = start_adventure_with_default_cast(&pool, &state).await;
-    let adventure = adventure_manager
-        .current_adventure()
-        .expect("current adventure");
-    let memory_manager = setup_memory_manager(&state, &pool);
-    let seqs = seed_conversation(&pool, &adventure, CONVERSATION, 3).await;
-
-    // Set the act's digest_to_seq so the second message is already covered
-    let mut conn = pool.acquire().await.expect("acquire");
-    let active_act = get_active_act(&mut conn, adventure.id)
-        .await
-        .expect("get active act")
-        .expect("has active act");
-    update_act_running_digest(&mut conn, active_act.id, "", 1)
-        .await
-        .expect("update digest_to_seq");
-    let active_act = get_active_act(&mut conn, adventure.id)
-        .await
-        .expect("get active act")
-        .expect("has active act");
-    let uncovered = fetch_since(&mut conn, adventure.id, active_act.digest_to_seq)
-        .await
-        .expect("uncovered");
-    drop(conn);
-
-    // when: compressing through the real memory model
-    memory_manager
-        .compress_and_update(&active_act, &uncovered)
-        .await
-        .expect("compress succeeds");
-
-    // then: the watermark advances to the last seq and a running digest is written
-    assert_eq!(
-        act_checkpoint(&pool, active_act.id).await,
-        Some(*seqs.last().expect("last seq") as i64)
-    );
-    assert!(
-        !act_running_digest(&pool, active_act.id)
-            .await
-            .trim()
-            .is_empty(),
-        "running digest should be written"
-    );
-
-    // and: the immutable act span is never touched by compression
-    assert_eq!(act_from_seq(&pool, active_act.id).await, 0);
-    assert_eq!(act_to_seq(&pool, active_act.id).await, 0);
-
-    // and: at least one fact is in the snapshot and a single live state row exists
-    assert!(
-        !fact_snapshot(&pool, adventure.id).await.is_empty(),
-        "expected at least one fact"
-    );
-    assert_eq!(state_count(&pool, adventure.id).await, 1);
-}
-
 #[tokio::test]
 async fn compress_is_a_noop_without_a_current_adventure() {
     // given: a migrated database with no adventure loaded
@@ -121,47 +55,6 @@ async fn compress_is_a_noop_without_uncovered_messages() {
     assert!(fact_snapshot(&pool, adventure.id).await.is_empty());
 }
 
-#[tokio::test]
-async fn compress_is_a_noop_when_every_message_is_already_covered() {
-    // given: two messages whose seqs are already below the act watermark
-    let (pool, _db) = setup_db().await;
-    let state = SharedState::new();
-    let mgr = start_adventure_with_default_cast(&pool, &state).await;
-    let adventure = mgr.current_adventure().expect("current adventure");
-
-    let seqs = seed_conversation(&pool, &adventure, CONVERSATION, 2).await;
-    let watermark = *seqs.last().expect("last");
-
-    // Set the active act's digest_to_seq so all messages are already covered
-    let mut conn = pool.acquire().await.expect("acquire");
-    let active_act = get_active_act(&mut conn, adventure.id)
-        .await
-        .expect("get active act")
-        .expect("has active act");
-    update_act_running_digest(&mut conn, active_act.id, "", watermark)
-        .await
-        .expect("update digest_to_seq");
-    let active_act = get_active_act(&mut conn, adventure.id)
-        .await
-        .expect("get active act")
-        .expect("has active act");
-    let uncovered = fetch_since(&mut conn, adventure.id, active_act.digest_to_seq)
-        .await
-        .expect("uncovered");
-    drop(conn);
-    let act_id = active_act.id;
-
-    let manager = setup_memory_manager(&state, &pool);
-
-    // when: compressing the already-covered tail
-    let result = manager.compress_and_update(&active_act, &uncovered).await;
-
-    // then: it succeeds without advancing the watermark or writing facts
-    assert!(result.is_ok());
-    assert_eq!(act_checkpoint(&pool, act_id).await, Some(watermark as i64));
-    assert!(fact_snapshot(&pool, adventure.id).await.is_empty());
-}
-
 // ---------------------------------------------------------------- close current act
 
 #[tokio::test]
@@ -200,7 +93,7 @@ async fn full_pipeline_close_current_act_and_activates_the_next_one() {
         .expect("an active act");
     let uncovered = {
         use living_voices::backend::persistence::message_persistence::fetch_since;
-        fetch_since(&mut conn, adventure.id, first_act.digest_to_seq)
+        fetch_since(&mut conn, adventure.id, 0)
             .await
             .expect("uncovered")
     };
@@ -220,14 +113,14 @@ async fn full_pipeline_close_current_act_and_activates_the_next_one() {
 
     assert_ne!(new_active_act.id, first_act.id);
 
-    // then: the act reaches a terminal status with its checkpoint at the last seq
+    // then: the act reaches a terminal status with its span at the last seq
     assert_ne!(
         act_status(&pool, first_act.id).await,
         ActStatus::Active.to_string()
     );
     assert_eq!(
-        act_checkpoint(&pool, first_act.id).await,
-        Some(*seqs.last().expect("last seq") as i64)
+        act_to_seq(&pool, first_act.id).await,
+        *seqs.last().expect("last seq") as i64
     );
 
     // and: the next act becomes active
@@ -340,16 +233,6 @@ async fn state_count(pool: &SqlitePool, adventure_id: Uuid) -> u16 {
         .expect("count state rows")
 }
 
-async fn act_running_digest(pool: &SqlitePool, act_id: Uuid) -> String {
-    let mut conn = pool.acquire().await.expect("acquire");
-    query_scalar::<_, Option<String>>("SELECT running_digest FROM act WHERE id = ?1")
-        .bind(act_id.to_string())
-        .fetch_one(&mut *conn)
-        .await
-        .expect("read running digest")
-        .unwrap_or_default()
-}
-
 async fn act_from_seq(pool: &SqlitePool, act_id: Uuid) -> i64 {
     let mut conn = pool.acquire().await.expect("acquire");
     query_scalar("SELECT from_seq FROM act WHERE id = ?1")
@@ -366,15 +249,6 @@ async fn act_to_seq(pool: &SqlitePool, act_id: Uuid) -> i64 {
         .fetch_one(&mut *conn)
         .await
         .expect("read to_seq")
-}
-
-async fn act_checkpoint(pool: &SqlitePool, act_id: Uuid) -> Option<i64> {
-    let mut conn = pool.acquire().await.expect("acquire");
-    query_scalar("SELECT digest_to_seq FROM act WHERE id = ?1")
-        .bind(act_id.to_string())
-        .fetch_one(&mut *conn)
-        .await
-        .expect("read watermark")
 }
 
 async fn act_status(pool: &SqlitePool, act_id: Uuid) -> String {

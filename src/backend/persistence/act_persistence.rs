@@ -16,11 +16,8 @@ struct ActRow {
     status: String,
     index_line: Option<String>,
     digest: Option<String>,
-    running_digest: Option<String>,
-    digest_to_seq: u16,
     from_seq: u16,
     to_seq: u16,
-    last_closure_score: u16,
     created_at: String,
     updated_at: String,
 }
@@ -36,11 +33,8 @@ impl FromRow<'_, SqliteRow> for ActRow {
             status: row.get("status"),
             index_line: row.get("index_line"),
             digest: row.get("digest"),
-            running_digest: row.get("running_digest"),
-            digest_to_seq: row.get::<u16, _>("digest_to_seq"),
             from_seq: row.get::<u16, _>("from_seq"),
             to_seq: row.get::<u16, _>("to_seq"),
-            last_closure_score: row.get::<u16, _>("last_closure_score"),
             created_at: row.get("created_at"),
             updated_at: row.get("updated_at"),
         })
@@ -75,7 +69,7 @@ pub async fn get_acts(
     adventure_id: Uuid,
 ) -> Result<Vec<Act>, PersistenceError> {
     let row = sqlx::query_as::<_, ActRow>(
-        "SELECT id, adventure_id, ordinal, goal, trigger, status, index_line, digest, running_digest, digest_to_seq, from_seq, to_seq, last_closure_score, created_at, updated_at
+        "SELECT id, adventure_id, ordinal, goal, trigger, status, index_line, digest, from_seq, to_seq, created_at, updated_at
          FROM act
          WHERE adventure_id = ?1 
          ORDER BY ordinal ASC",
@@ -93,55 +87,13 @@ pub async fn get_active_act(
 ) -> Result<Option<Act>, PersistenceError> {
     let row = sqlx::query_as::<_, ActRow>(
         "SELECT id, adventure_id, ordinal, goal, trigger, status, index_line, digest,
-                running_digest, digest_to_seq, from_seq, to_seq, last_closure_score, created_at, updated_at
+                from_seq, to_seq, created_at, updated_at
          FROM act
          WHERE adventure_id = ?1 AND status = 'active'
          ORDER BY ordinal DESC
          LIMIT 1",
     )
     .bind(adventure_id.to_string())
-    .fetch_optional(&mut *conn)
-    .await?;
-
-    row.map(Act::try_from).transpose()
-}
-
-pub async fn update_act_running_digest(
-    conn: &mut SqliteConnection,
-    act_id: Uuid,
-    running_digest: &str,
-    digest_to_seq: u16,
-) -> Result<(), PersistenceError> {
-    sqlx::query(
-        "UPDATE act
-         SET running_digest = ?2,
-             digest_to_seq  = ?3
-         WHERE id = ?1",
-    )
-    .bind(act_id.to_string())
-    .bind(running_digest)
-    .bind(digest_to_seq)
-    .execute(&mut *conn)
-    .await?;
-
-    Ok(())
-}
-
-pub async fn update_active_act_last_closure_score(
-    conn: &mut SqliteConnection,
-    adventure_id: Uuid,
-    score: u8,
-) -> Result<Option<Act>, PersistenceError> {
-    let row = sqlx::query_as::<_, ActRow>(
-        "UPDATE act
-         SET last_closure_score = ?2
-         WHERE adventure_id = ?1 AND status = 'active'
-         RETURNING id, adventure_id, ordinal, goal, trigger, status, index_line, digest,
-                   running_digest, digest_to_seq, from_seq, to_seq, last_closure_score,
-                   created_at, updated_at",
-    )
-    .bind(adventure_id.to_string())
-    .bind(score)
     .fetch_optional(&mut *conn)
     .await?;
 
@@ -294,11 +246,11 @@ impl TryFrom<ActRow> for Act {
             status,
             index_line: row.index_line,
             digest: row.digest,
-            running_digest: row.running_digest,
-            digest_to_seq: row.digest_to_seq,
+            running_digest: None,
+            digested_up_to_seq: 0,
             from_seq: row.from_seq,
             to_seq: row.to_seq,
-            last_closure_score: row.last_closure_score,
+            last_closure_score: 0,
             created_at: from_str_to_timestamp(&row.created_at)?,
             updated_at: from_str_to_timestamp(&row.updated_at)?,
         })

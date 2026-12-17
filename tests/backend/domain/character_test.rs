@@ -26,7 +26,6 @@ fn new_sets_name_description_and_empty_fields() {
     assert_eq!(character.appearance, None);
     assert_eq!(character.appearance_current_body, None);
     assert_eq!(character.appearance_current_outfit, "");
-    assert_eq!(character.appearance_current_pose, None);
     assert!(character.traits.is_empty());
     assert!(character.tags.is_empty());
     assert!(character.relations.is_empty());
@@ -363,23 +362,12 @@ fn current_look_falls_back_to_the_identity_until_the_body_changes() {
 }
 
 #[test]
-fn with_appearance_current_outfit_sets_the_outfit() {
+fn with_appearance_current_outfit_sets_the_current_outfit() {
     let character = new_character()
         .with_appearance_current_outfit("oilskin coat two sizes too big, sou'wester");
 
     assert_eq!(
         character.appearance_current_outfit,
         "oilskin coat two sizes too big, sou'wester"
-    );
-}
-
-#[test]
-fn with_appearance_current_pose_sets_the_current_pose() {
-    let character =
-        new_character().with_appearance_current_pose("reaching up to trim the lamp wick");
-
-    assert_eq!(
-        character.appearance_current_pose.as_deref(),
-        Some("reaching up to trim the lamp wick")
     );
 }

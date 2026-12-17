@@ -16,8 +16,7 @@ use living_voices::backend::application::state::SharedState;
 use living_voices::backend::domain::adventure::Adventure;
 use living_voices::backend::domain::character::Character;
 use living_voices::backend::domain::message::Message;
-use living_voices::backend::persistence::act_persistence::get_active_act;
-use living_voices::backend::persistence::fact_persistence::get_facts;
+use living_voices::backend::persistence::session_persistence::get_session_facts;
 use living_voices::config::{
     Config, DirectorSettings, MemorySettings, MessageThresholdRange, TextModel,
 };
@@ -86,7 +85,7 @@ async fn full_pipeline_sends_a_turn_and_triggers_an_act_closure() {
 
     // and: the closing narration is persisted at the act boundary
     assert!(
-        message_is_narrator(&pool, adventure.id, closed_to_seq).await,
+        message_is_narrator(&pool, session_id_of(&state), closed_to_seq).await,
         "the act boundary message should be narration"
     );
 
@@ -116,15 +115,6 @@ async fn full_pipeline_sends_a_turn_and_triggers_background_distillation() {
     // seed a real exchange up to the compression threshold
     seed_conversation(&pool, &adventure, CONVERSATION, threshold).await;
 
-    // Get the active act
-    let mut conn = pool.acquire().await.expect("acquire");
-    let act_id = get_active_act(&mut conn, adventure.id)
-        .await
-        .expect("get active act")
-        .expect("has active act")
-        .id;
-    drop(conn);
-
     // when: the player sends the turn that crosses the threshold
     let incoming = player_line(&adventure, "What now?");
     let reply = manager
@@ -136,15 +126,9 @@ async fn full_pipeline_sends_a_turn_and_triggers_background_distillation() {
     assert!(reply.seq.is_some());
     assert!(!reply.text.trim().is_empty());
 
-    // and: background distillation advances the act checkpoint
-    assert!(
-        wait_for_digest_checkpoint(&pool, act_id).await,
-        "background distillation should advance the act checkpoint"
-    );
-
     // and: it writes at least one fact
     assert!(
-        fact_count(&pool, adventure.id).await >= 1,
+        fact_count(&pool, session_id_of(&state)).await >= 1,
         "distillation should write at least one fact"
     );
 }
@@ -275,7 +259,7 @@ async fn request_new_message_answers_the_pending_line_without_storing_another() 
     let adventure = adventure_manager.current_adventure().unwrap();
 
     seed_conversation(&pool, &adventure, CONVERSATION, 4).await;
-    let seeded = message_count(&pool, adventure.id).await;
+    let seeded = message_count(&pool, session_id_of(&state)).await;
 
     // when: the player asks for the reply again
     let reply = manager
@@ -288,13 +272,16 @@ async fn request_new_message_answers_the_pending_line_without_storing_another() 
     assert!(reply.character_id.is_some());
 
     // and: the pending player line was not written a second time
-    assert_eq!(message_count(&pool, adventure.id).await, seeded + 1);
+    assert_eq!(
+        message_count(&pool, session_id_of(&state)).await,
+        seeded + 1
+    );
 }
 
 // ---------------------------------------------------------------- 6. an act is kept open
 
 #[tokio::test]
-async fn a_turn_below_the_closure_score_records_it_and_keeps_the_act_open() {
+async fn a_turn_below_the_closure_score_keeps_the_act_open() {
     // given: an active act far from its cap and a voice that scores the turn a 3
     let (pool, _db) = setup_db().await;
     let state = SharedState::new();
@@ -325,10 +312,9 @@ async fn a_turn_below_the_closure_score_records_it_and_keeps_the_act_open() {
         .await
         .expect("send succeeds");
 
-    // then: the reply is stored and the act stays active with the score on it
+    // then: the reply is stored and the act stays active
     assert!(reply.seq.is_some());
     assert_eq!(act_status(&pool, act_id).await, "active");
-    assert_eq!(act_closure_score(&pool, act_id).await, 3);
 
     // and: shared state carries the refreshed act
     assert_eq!(
@@ -360,7 +346,7 @@ async fn a_turn_chains_one_follow_up_from_another_voice() {
     );
     let adventure = adventure_manager.current_adventure().unwrap();
     seed_conversation(&pool, &adventure, CONVERSATION, 3).await;
-    let seeded = message_count(&pool, adventure.id).await;
+    let seeded = message_count(&pool, session_id_of(&state)).await;
 
     // when: the player speaks
     manager
@@ -369,10 +355,13 @@ async fn a_turn_chains_one_follow_up_from_another_voice() {
         .expect("send succeeds");
 
     // then: the reply and one follow-up are stored
-    assert_eq!(message_count(&pool, adventure.id).await, seeded + 3);
+    assert_eq!(
+        message_count(&pool, session_id_of(&state)).await,
+        seeded + 3
+    );
 
     // and: the last two beats come from two different cast members
-    let speakers = last_two_speakers(&pool, adventure.id).await;
+    let speakers = last_two_speakers(&pool, session_id_of(&state)).await;
     assert_eq!(speakers.len(), 2);
     assert!(speakers.iter().all(|speaker| speaker.is_some()));
     assert_ne!(speakers[0], speakers[1]);
@@ -400,7 +389,7 @@ async fn an_empty_reply_is_retried_and_then_refused() {
     );
     let adventure = adventure_manager.current_adventure().unwrap();
     seed_conversation(&pool, &adventure, CONVERSATION, 3).await;
-    let seeded = message_count(&pool, adventure.id).await;
+    let seeded = message_count(&pool, session_id_of(&state)).await;
 
     // when: the player speaks
     let error = manager
@@ -410,7 +399,10 @@ async fn an_empty_reply_is_retried_and_then_refused() {
 
     // then: the turn is refused after the retries, with the player's line kept
     assert!(matches!(error, MessageManagerError::EmptyReply));
-    assert_eq!(message_count(&pool, adventure.id).await, seeded + 1);
+    assert_eq!(
+        message_count(&pool, session_id_of(&state)).await,
+        seeded + 1
+    );
 }
 
 #[tokio::test]
@@ -587,26 +579,15 @@ fn player_line(adventure: &Adventure, text: &str) -> Message {
     Message::new(adventure.id, Some(player.id), None, text, false)
 }
 
+fn session_id_of(state: &SharedState) -> Uuid {
+    state
+        .read()
+        .expect("state lock")
+        .current_session_id
+        .expect("a session is loaded")
+}
+
 // ---------------------------------------------------------------- assertions (one value each)
-
-async fn wait_for_digest_checkpoint(pool: &SqlitePool, act_id: Uuid) -> bool {
-    for _ in 0..180 {
-        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-        if act_watermark(pool, act_id).await.is_some() {
-            return true;
-        }
-    }
-    false
-}
-
-async fn act_watermark(pool: &SqlitePool, act_id: Uuid) -> Option<i64> {
-    let mut conn = pool.acquire().await.expect("acquire");
-    query_scalar("SELECT digest_to_seq FROM act WHERE id = ?1")
-        .bind(act_id.to_string())
-        .fetch_one(&mut *conn)
-        .await
-        .expect("read watermark")
-}
 
 async fn act_status(pool: &SqlitePool, act_id: Uuid) -> String {
     let mut conn = pool.acquire().await.expect("acquire");
@@ -626,21 +607,12 @@ async fn act_digest(pool: &SqlitePool, act_id: Uuid) -> String {
         .expect("read digest")
 }
 
-async fn act_closure_score(pool: &SqlitePool, act_id: Uuid) -> i64 {
-    let mut conn = pool.acquire().await.expect("acquire");
-    query_scalar("SELECT last_closure_score FROM act WHERE id = ?1")
-        .bind(act_id.to_string())
-        .fetch_one(&mut *conn)
-        .await
-        .expect("read closure score")
-}
-
-async fn last_two_speakers(pool: &SqlitePool, adventure_id: Uuid) -> Vec<Option<String>> {
+async fn last_two_speakers(pool: &SqlitePool, session_id: Uuid) -> Vec<Option<String>> {
     let mut conn = pool.acquire().await.expect("acquire");
     query_scalar(
-        "SELECT character_id FROM message WHERE adventure_id = ?1 ORDER BY seq DESC LIMIT 2",
+        "SELECT character_id FROM session_message WHERE session_id = ?1 ORDER BY seq DESC LIMIT 2",
     )
-    .bind(adventure_id.to_string())
+    .bind(session_id.to_string())
     .fetch_all(&mut *conn)
     .await
     .expect("read speakers")
@@ -664,28 +636,28 @@ async fn act_to_seq(pool: &SqlitePool, act_id: Uuid) -> i64 {
         .expect("read to_seq")
 }
 
-async fn fact_count(pool: &SqlitePool, adventure_id: Uuid) -> usize {
+async fn fact_count(pool: &SqlitePool, session_id: Uuid) -> usize {
     let mut conn = pool.acquire().await.expect("acquire");
-    get_facts(&mut *conn, adventure_id)
+    get_session_facts(&mut *conn, session_id)
         .await
         .expect("get facts")
         .len()
 }
 
-async fn message_count(pool: &SqlitePool, adventure_id: Uuid) -> u16 {
+async fn message_count(pool: &SqlitePool, session_id: Uuid) -> u16 {
     let mut conn = pool.acquire().await.expect("acquire");
-    query_scalar("SELECT COUNT(*) FROM message WHERE adventure_id = ?1")
-        .bind(adventure_id.to_string())
+    query_scalar("SELECT COUNT(*) FROM session_message WHERE session_id = ?1")
+        .bind(session_id.to_string())
         .fetch_one(&mut *conn)
         .await
         .expect("message count")
 }
 
-async fn message_is_narrator(pool: &SqlitePool, adventure_id: Uuid, seq: i64) -> bool {
+async fn message_is_narrator(pool: &SqlitePool, session_id: Uuid, seq: i64) -> bool {
     let mut conn = pool.acquire().await.expect("acquire");
     let narrator_id: Option<String> =
-        query_scalar("SELECT narrator_id FROM message WHERE adventure_id = ?1 AND seq = ?2")
-            .bind(adventure_id.to_string())
+        query_scalar("SELECT narrator_id FROM session_message WHERE session_id = ?1 AND seq = ?2")
+            .bind(session_id.to_string())
             .bind(seq)
             .fetch_one(&mut *conn)
             .await

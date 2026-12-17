@@ -9,6 +9,9 @@ use crate::backend::domain::memory::{Act, ActStatus, Fact, State};
 use crate::backend::domain::message::Message;
 use crate::backend::persistence::act_persistence::{count_messages_per_act, get_acts};
 use crate::backend::persistence::fact_persistence::get_facts;
+use crate::backend::persistence::session_persistence::{
+    count_session_messages_per_act, get_session_acts, get_session_facts, get_session_state,
+};
 use crate::backend::persistence::state_persistence::get_state;
 use sqlx::SqliteConnection;
 use thiserror::Error;
@@ -53,13 +56,22 @@ impl ContextData {
     pub async fn load(
         conn: &mut SqliteConnection,
         adventure_id: Uuid,
+        session_id: Option<Uuid>,
     ) -> Result<Self, PersistenceError> {
-        Ok(Self {
-            acts: get_acts(conn, adventure_id).await?,
-            facts: get_facts(conn, adventure_id).await?,
-            state: get_state(conn, adventure_id).await?,
-            messages_in_act: count_messages_per_act(conn, adventure_id).await?,
-        })
+        match session_id {
+            Some(session_id) => Ok(Self {
+                acts: get_session_acts(conn, session_id).await?,
+                facts: get_session_facts(conn, session_id).await?,
+                state: get_session_state(conn, session_id).await?,
+                messages_in_act: count_session_messages_per_act(conn, session_id).await?,
+            }),
+            None => Ok(Self {
+                acts: get_acts(conn, adventure_id).await?,
+                facts: get_facts(conn, adventure_id).await?,
+                state: get_state(conn, adventure_id).await?,
+                messages_in_act: count_messages_per_act(conn, adventure_id).await?,
+            }),
+        }
     }
 
     fn active_act(&self) -> Option<&Act> {

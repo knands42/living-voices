@@ -3,7 +3,7 @@ use crate::backend::persistence::helper::{seed_act, seed_adventure, seed_message
 use living_voices::backend::domain::memory::{Act, ActStatus};
 use living_voices::backend::persistence::act_persistence::{
     activate_next_act, close_act, count_messages_per_act, delete_act, get_active_act, get_acts,
-    update_act_running_digest, update_active_act_last_closure_score, upsert_act,
+    upsert_act,
 };
 
 #[tokio::test]
@@ -65,52 +65,6 @@ async fn get_act_returns_every_act() {
 
     let acts = get_acts(&mut conn, adventure.id).await.expect("get acts");
     assert_eq!(acts.len(), 2);
-}
-
-#[tokio::test]
-async fn update_act_running_digest_sets_digest_and_watermark() {
-    let (pool, _db) = setup_db().await;
-    let adventure = seed_adventure(&pool).await;
-    let act_id = seed_act(&pool, adventure.id, 1, "active", None, None).await;
-    let mut conn = pool.acquire().await.expect("acquire");
-
-    update_act_running_digest(&mut conn, act_id, "They fled north.", 42)
-        .await
-        .expect("update");
-
-    let act = get_active_act(&mut conn, adventure.id)
-        .await
-        .expect("get")
-        .expect("active");
-    assert_eq!(act.running_digest.as_deref(), Some("They fled north."));
-    assert_eq!(act.digest_to_seq, 42);
-    // The immutable span is untouched.
-    assert_eq!(act.from_seq, 0);
-    assert_eq!(act.to_seq, 0);
-}
-
-#[tokio::test]
-async fn update_active_act_last_closure_score_records_the_score() {
-    let (pool, _db) = setup_db().await;
-    let adventure = seed_adventure(&pool).await;
-    let act_id = seed_act(&pool, adventure.id, 1, "active", None, None).await;
-    let mut conn = pool.acquire().await.expect("acquire");
-
-    let returned = update_active_act_last_closure_score(&mut conn, adventure.id, 4)
-        .await
-        .expect("update score")
-        .expect("an active act was updated");
-
-    // The RETURNING row carries the updated act, no extra read needed.
-    assert_eq!(returned.id, act_id);
-    assert_eq!(returned.last_closure_score, 4);
-
-    let score: u16 = sqlx::query_scalar("SELECT last_closure_score FROM act WHERE id = ?1")
-        .bind(act_id.to_string())
-        .fetch_one(&mut *conn)
-        .await
-        .expect("score");
-    assert_eq!(score, 4);
 }
 
 #[tokio::test]

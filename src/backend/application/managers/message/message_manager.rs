@@ -9,6 +9,7 @@ use crate::backend::application::port::memory_port::{ActCloserPort, MemoryDistil
 use crate::backend::application::state::{SharedState, StateError};
 use crate::backend::domain::message::Message;
 use crate::backend::persistence::message_persistence::insert_messages;
+use crate::backend::persistence::session_persistence::insert_session_messages;
 
 pub enum TurnEvent {
     Beat(Message),
@@ -120,7 +121,14 @@ impl<
         message: Message,
     ) -> Result<Message, MessageManagerError> {
         let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-        let mut stored = insert_messages(&mut conn, std::slice::from_ref(&message)).await?;
+        let session_id = self.state.read()?.current_session_id;
+        let mut stored = match session_id {
+            Some(session_id) => {
+                insert_session_messages(&mut conn, session_id, std::slice::from_ref(&message))
+                    .await?
+            }
+            None => insert_messages(&mut conn, std::slice::from_ref(&message)).await?,
+        };
 
         Ok(stored.remove(0))
     }

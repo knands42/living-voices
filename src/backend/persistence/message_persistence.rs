@@ -1,4 +1,4 @@
-use sqlx::{QueryBuilder, Row, Sqlite, SqliteConnection};
+use sqlx::{Row, SqliteConnection};
 use uuid::Uuid;
 
 use crate::backend::persistence::db::{from_str_to_timestamp, from_str_to_uuid};
@@ -35,58 +35,31 @@ pub async fn insert_messages(
     conn: &mut SqliteConnection,
     messages: &[Message],
 ) -> Result<Vec<Message>, PersistenceError> {
-    if messages.is_empty() {
-        return Ok(Vec::new());
-    }
+    let mut stored = Vec::with_capacity(messages.len());
+    for message in messages {
+        let row = sqlx::query(
+            "INSERT INTO message (adventure_id, seq, character_id, narrator_id, text, ooc, created_at)
+             VALUES (?1, COALESCE((SELECT MAX(seq) FROM message WHERE adventure_id = ?1), 0) + 1,
+                     ?2, ?3, ?4, ?5, ?6)
+             RETURNING seq",
+        )
+        .bind(message.adventure_id.to_string())
+        .bind(message.character_id.map(|id| id.to_string()))
+        .bind(message.narrator_id.map(|id| id.to_string()))
+        .bind(message.text.as_str())
+        .bind(message.ooc as u16)
+        .bind(from_timestamp_to_str(&message.created_at))
+        .fetch_one(&mut *conn)
+        .await?;
 
-    let mut builder = QueryBuilder::<Sqlite>::new(
-        "WITH incoming(ord, adventure_id, character_id, narrator_id, text, ooc, created_at) AS (",
-    );
-
-    builder.push_values(
-        messages.iter().enumerate(),
-        |mut row, (ordinal, message)| {
-            row.push_bind(ordinal as i64)
-                .push_bind(message.adventure_id.to_string())
-                .push_bind(message.character_id.map(|id| id.to_string()))
-                .push_bind(message.narrator_id.map(|id| id.to_string()))
-                .push_bind(message.text.as_str())
-                .push_bind(message.ooc as u16)
-                .push_bind(from_timestamp_to_str(&message.created_at));
-        },
-    );
-    builder.push(
-        r#") INSERT INTO message (adventure_id, seq, character_id, narrator_id, text, ooc, created_at)
-         SELECT incoming.adventure_id,
-                COALESCE(stored.max_seq, 0) + ROW_NUMBER() OVER (
-                    PARTITION BY incoming.adventure_id ORDER BY incoming.ord
-                ),
-                incoming.character_id, incoming.narrator_id, incoming.text,
-                incoming.ooc, incoming.created_at
-         FROM incoming
-         LEFT JOIN (SELECT adventure_id, MAX(seq) AS max_seq
-                    FROM message GROUP BY adventure_id) AS stored
-           ON stored.adventure_id = incoming.adventure_id
-         RETURNING rowid, seq"#,
-    );
-
-    let rows = builder.build().fetch_all(&mut *conn).await?;
-
-    // `RETURNING` does not promise a row order; rowids follow the insert order.
-    let mut assigned: Vec<(i64, u16)> = rows
-        .iter()
-        .map(|row| (row.get("rowid"), row.get("seq")))
-        .collect();
-    assigned.sort_unstable_by_key(|(rowid, _)| *rowid);
-
-    Ok(messages
-        .iter()
-        .zip(assigned)
-        .map(|(message, (_, seq))| Message {
+        let seq: u16 = row.get("seq");
+        stored.push(Message {
             seq: Some(seq),
             ..message.clone()
-        })
-        .collect())
+        });
+    }
+
+    Ok(stored)
 }
 
 pub async fn fetch_since(

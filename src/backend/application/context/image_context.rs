@@ -119,11 +119,6 @@ impl ContextBuilder {
         if !outfit.is_empty() {
             layers.push(outfit);
         }
-        if framing == ImageFraming::FullBodyPose
-            && let Some(pose) = character.appearance_current_pose.as_deref()
-        {
-            layers.push(pose);
-        }
 
         let prompt = layers
             .into_iter()

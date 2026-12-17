@@ -18,7 +18,7 @@ use crate::backend::{
     persistence::adventure_persistence::get_adventure,
     persistence::characters_persistence::{
         delete_character, insert_character, update_appearance_current_body,
-        update_appearance_current_outfit, update_appearance_current_pose, update_character,
+        update_appearance_current_outfit, update_character,
     },
     persistence::message_persistence::fetch_last_n,
     persistence::state_persistence::get_state,
@@ -399,17 +399,7 @@ impl<PROMPT: PromptPort, IMAGE: ImagePort> CharacterManager<PROMPT, IMAGE> {
                 )
                 .await?
             }
-            ImagePromptKind::Pose => {
-                update_appearance_current_pose(
-                    &mut conn,
-                    character.id,
-                    updated
-                        .appearance_current_pose
-                        .as_deref()
-                        .unwrap_or_default(),
-                )
-                .await?
-            }
+            ImagePromptKind::Pose => {}
         }
         drop(conn);
 
@@ -476,7 +466,7 @@ fn set_image_prompt(character: &mut Character, kind: ImagePromptKind, prompt: &s
     match kind {
         ImagePromptKind::Body => character.appearance_current_body = body_change(character, prompt),
         ImagePromptKind::Outfit => character.appearance_current_outfit = prompt.to_string(),
-        ImagePromptKind::Pose => character.appearance_current_pose = Some(prompt.to_string()),
+        ImagePromptKind::Pose => {}
     }
 }
 

@@ -194,7 +194,7 @@ pub async fn start_adventure_with_default_cast(
             index_line: updated_act.index_line,
             digest: updated_act.digest,
             running_digest: updated_act.running_digest,
-            digest_to_seq: updated_act.digest_to_seq,
+            digested_up_to_seq: updated_act.digested_up_to_seq,
             from_seq: updated_act.from_seq,
             to_seq: updated_act.to_seq,
             last_closure_score: updated_act.last_closure_score,
@@ -215,7 +215,7 @@ pub async fn start_adventure_with_default_cast(
             index_line: Some("Journey towards the legendary burned tavern".to_string()),
             digest: None,
             running_digest: None,
-            digest_to_seq: 0,
+            digested_up_to_seq: 0,
             from_seq: 0,
             to_seq: 0,
             last_closure_score: 0,
@@ -226,7 +226,7 @@ pub async fn start_adventure_with_default_cast(
         .expect("update existing act");
 
     adventure_mgr
-        .start_adventure(adventure.id, &|_| {})
+        .start_adventure(adventure.id, None, &|_| {})
         .await
         .expect("start adventure");
 
@@ -245,6 +245,7 @@ pub async fn seed_conversation(
     count: usize,
 ) -> Vec<u16> {
     use living_voices::backend::persistence::message_persistence::insert_messages;
+    use living_voices::backend::persistence::session_persistence::insert_session_messages;
 
     let mut conn = pool.acquire().await.expect("acquire");
     let messages: Vec<Message> = lines
@@ -258,9 +259,24 @@ pub async fn seed_conversation(
         })
         .collect();
 
-    insert_messages(&mut conn, &messages)
-        .await
-        .expect("insert messages")
+    let session_id: Option<String> = sqlx::query_scalar(
+        "SELECT id FROM session WHERE adventure_id = ?1 ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(adventure.id.to_string())
+    .fetch_optional(&mut *conn)
+    .await
+    .expect("query session");
+
+    let stored = match session_id.as_deref() {
+        Some(id) => {
+            let session_id = Uuid::parse_str(id).expect("session id is a uuid");
+            insert_session_messages(&mut conn, session_id, &messages).await
+        }
+        None => insert_messages(&mut conn, &messages).await,
+    }
+    .expect("insert messages");
+
+    stored
         .into_iter()
         .map(|message| message.seq.expect("seeded message has a seq"))
         .collect()

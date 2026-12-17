@@ -86,8 +86,7 @@ async fn outfit_prompt_carries_the_scene_messages() {
 fn composed_prompt_stacks_the_layers_each_framing_carries() {
     let character = mara(Uuid::new_v4())
         .with_appearance_current_body("copper hair, grey eyes, a fresh scar over one eye")
-        .with_appearance_current_outfit("oilskin coat two sizes too big")
-        .with_appearance_current_pose("reaching up to trim the lamp wick");
+        .with_appearance_current_outfit("oilskin coat two sizes too big");
 
     let pose =
         ContextBuilder::compose_character_image_prompt(&character, ImageFraming::FullBodyPose)
@@ -97,7 +96,6 @@ fn composed_prompt_stacks_the_layers_each_framing_carries() {
     assert!(!pose.starts_with("full body"));
     assert!(pose.contains("copper hair, grey eyes, a fresh scar over one eye"));
     assert!(pose.contains("oilskin coat two sizes too big"));
-    assert!(pose.contains("reaching up to trim the lamp wick"));
 
     // The original is drawn from the authored identity, never from the changed body.
     let full_body =
@@ -107,7 +105,6 @@ fn composed_prompt_stacks_the_layers_each_framing_carries() {
     assert!(full_body.starts_with("full body"));
     assert!(full_body.contains("Copper hair, grey eyes, a salt-stained coat"));
     assert!(!full_body.contains("a fresh scar over one eye"));
-    assert!(!full_body.contains("reaching up to trim the lamp wick"));
 
     let portrait =
         ContextBuilder::compose_character_image_prompt(&character, ImageFraming::Portrait)
@@ -115,7 +112,6 @@ fn composed_prompt_stacks_the_layers_each_framing_carries() {
 
     assert!(portrait.starts_with("head and shoulders portrait"));
     assert!(portrait.contains("a fresh scar over one eye"));
-    assert!(!portrait.contains("reaching up to trim the lamp wick"));
 }
 
 #[test]

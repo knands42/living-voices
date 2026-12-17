@@ -1,6 +1,7 @@
 use std::sync::{Arc, RwLock};
 
 use thiserror::Error;
+use uuid::Uuid;
 
 use crate::backend::domain::character::Character;
 use crate::backend::domain::{
@@ -19,6 +20,7 @@ pub enum StateError {
 #[derive(Debug, Default)]
 pub struct AppState {
     pub current_adventure: Option<Adventure>,
+    pub current_session_id: Option<Uuid>,
     pub current_act: Option<Act>,
     pub current_state: Option<State>,
     pub current_facts: Vec<Fact>,
@@ -29,6 +31,7 @@ impl AppState {
     pub fn new() -> Self {
         Self {
             current_adventure: None,
+            current_session_id: None,
             current_act: None,
             current_state: None,
             current_facts: Vec::new(),

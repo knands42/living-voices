@@ -130,7 +130,6 @@ struct CompleteAdventureRow {
     character_appearance: Option<String>,
     character_appearance_current_body: Option<String>,
     character_appearance_current_outfit: String,
-    character_appearance_current_pose: Option<String>,
     character_status: String,
     character_is_player: bool,
     character_tags: String,
@@ -167,7 +166,6 @@ impl FromRow<'_, SqliteRow> for CompleteAdventureRow {
             character_appearance: row.get("character_appearance"),
             character_appearance_current_body: row.get("character_appearance_current_body"),
             character_appearance_current_outfit: row.get("character_appearance_current_outfit"),
-            character_appearance_current_pose: row.get("character_appearance_current_pose"),
             character_status: row.get("character_status"),
             character_is_player: row.get::<bool, _>("character_is_player"),
             character_tags: row.get("character_tags"),
@@ -211,7 +209,6 @@ fn character_from_row(value: &CompleteAdventureRow) -> Result<Character, Persist
     character.loras = parse_loras(&value.character_loras);
     character.appearance_current_body = value.character_appearance_current_body.clone();
     character.appearance_current_outfit = value.character_appearance_current_outfit.clone();
-    character.appearance_current_pose = value.character_appearance_current_pose.clone();
     character.message_example = value.character_message_example.clone();
 
     character_tags
@@ -330,7 +327,6 @@ SELECT a.id                      AS adventure_id,
        c.appearance               AS character_appearance,
        c.appearance_current_body AS character_appearance_current_body,
        c.appearance_current_outfit AS character_appearance_current_outfit,
-       c.appearance_current_pose AS character_appearance_current_pose,
        c.status                   AS character_status,
        c.is_player AS character_is_player,
        COALESCE(ctag.tags, '[]') AS character_tags,

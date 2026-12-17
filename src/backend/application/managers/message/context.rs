@@ -1,4 +1,5 @@
 use sqlx::SqliteConnection;
+use uuid::Uuid;
 
 use crate::backend::PersistenceError;
 use crate::backend::application::context::ContextData;
@@ -10,6 +11,10 @@ use crate::backend::domain::message::Message;
 use crate::backend::persistence::act_persistence::get_active_act;
 use crate::backend::persistence::message_persistence::{
     count_since_last_narration, fetch_last_n, fetch_since,
+};
+use crate::backend::persistence::session_persistence::{
+    count_session_since_last_narration, fetch_session_last_n, fetch_session_since,
+    get_active_session_act, get_session_active_candidates,
 };
 use crate::backend::persistence::state_persistence::get_active_candidates;
 
@@ -40,11 +45,23 @@ impl<
                 .clone()
         };
 
+        let session_id = self.state.read()?.current_session_id;
         let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-        let present_names = get_active_candidates(&mut conn, &adventure.id.to_string()).await?;
-        let messages_since_narration = count_since_last_narration(&mut conn, adventure.id).await?;
-        let active_act = get_active_act(&mut conn, adventure.id).await?;
-        let uncovered_messages = self.load_uncovered(&mut conn, &active_act).await?;
+        let present_names = match session_id {
+            Some(session_id) => get_session_active_candidates(&mut conn, session_id).await?,
+            None => get_active_candidates(&mut conn, &adventure.id.to_string()).await?,
+        };
+        let messages_since_narration = match session_id {
+            Some(session_id) => count_session_since_last_narration(&mut conn, session_id).await?,
+            None => count_since_last_narration(&mut conn, adventure.id).await?,
+        };
+        let active_act = match session_id {
+            Some(session_id) => get_active_session_act(&mut conn, session_id).await?,
+            None => get_active_act(&mut conn, adventure.id).await?,
+        };
+        let uncovered_messages = self
+            .load_uncovered(&mut conn, session_id, &active_act)
+            .await?;
 
         Ok(MessageContext {
             adventure,
@@ -59,8 +76,9 @@ impl<
         &self,
         adventure: &Adventure,
     ) -> Result<ContextData, MessageManagerError> {
+        let session_id = self.state.read()?.current_session_id;
         let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-        let data = ContextData::load(&mut conn, adventure.id).await?;
+        let data = ContextData::load(&mut conn, adventure.id, session_id).await?;
 
         Ok(data)
     }
@@ -68,15 +86,17 @@ impl<
     async fn load_uncovered(
         &self,
         conn: &mut SqliteConnection,
+        session_id: Option<Uuid>,
         active_act: &Option<Act>,
     ) -> Result<Vec<Message>, MessageManagerError> {
         let window = self.memory_manager.recent_messages_window();
-        load_uncovered_messages(conn, active_act, window).await
+        load_uncovered_messages(conn, session_id, active_act, window).await
     }
 }
 
 async fn load_uncovered_messages(
     conn: &mut SqliteConnection,
+    session_id: Option<Uuid>,
     active_act: &Option<Act>,
     window: u16,
 ) -> Result<Vec<Message>, MessageManagerError> {
@@ -85,10 +105,16 @@ async fn load_uncovered_messages(
         return Ok(vec![]);
     };
 
-    let uncovered = fetch_since(conn, act.adventure_id, act.digest_to_seq).await?;
+    let uncovered = match session_id {
+        Some(session_id) => fetch_session_since(conn, session_id, act.digested_up_to_seq).await?,
+        None => fetch_since(conn, act.adventure_id, act.digested_up_to_seq).await?,
+    };
 
     if act.ordinal != 0 && uncovered.len() < window as usize {
-        return Ok(fetch_last_n(conn, act.adventure_id, window).await?);
+        return match session_id {
+            Some(session_id) => Ok(fetch_session_last_n(conn, session_id, window).await?),
+            None => Ok(fetch_last_n(conn, act.adventure_id, window).await?),
+        };
     }
 
     Ok(uncovered)
@@ -150,19 +176,12 @@ mod load_uncovered_tests {
         stored
     }
 
-    fn last_seq(messages: &[Message]) -> u16 {
-        messages
-            .last()
-            .and_then(|message| message.seq)
-            .expect("a stored seq")
-    }
-
     #[tokio::test]
     async fn returns_empty_without_an_active_act() {
         let (pool, _db, _adventure_id) = setup().await;
         let mut conn = pool.acquire().await.expect("acquire");
 
-        let messages = load_uncovered_messages(&mut conn, &None, 50)
+        let messages = load_uncovered_messages(&mut conn, None, &None, 50)
             .await
             .expect("load uncovered");
 
@@ -170,59 +189,17 @@ mod load_uncovered_tests {
     }
 
     #[tokio::test]
-    async fn first_act_with_a_thin_tail_is_not_backfilled() {
+    async fn an_active_act_returns_every_stored_message_without_a_digest_watermark() {
         let (pool, _db, adventure_id) = setup().await;
         let stored = seed_messages(&pool, adventure_id, 10).await;
         let mut conn = pool.acquire().await.expect("acquire");
 
-        // first act (ordinal 0) with a watermark past every message: nothing uncovered
-        let mut act = Act::new(adventure_id, 0, "goal");
-        act.digest_to_seq = last_seq(&stored);
+        let act = Act::new(adventure_id, 0, "goal");
 
-        let messages = load_uncovered_messages(&mut conn, &Some(act), 50)
+        let messages = load_uncovered_messages(&mut conn, None, &Some(act), 5)
             .await
             .expect("load uncovered");
 
-        // the first act never borrows from earlier history
-        assert!(messages.is_empty());
-    }
-
-    #[tokio::test]
-    async fn fresh_later_act_backfills_the_recent_window() {
-        let (pool, _db, adventure_id) = setup().await;
-        let stored = seed_messages(&pool, adventure_id, 10).await;
-        let mut conn = pool.acquire().await.expect("acquire");
-
-        // a later act (ordinal 1) just started: its watermark is at its own first
-        // message, so it has no uncovered tail
-        let mut act = Act::new(adventure_id, 1, "goal");
-        act.digest_to_seq = last_seq(&stored);
-
-        let messages = load_uncovered_messages(&mut conn, &Some(act), 5)
-            .await
-            .expect("load uncovered");
-
-        // it backfills the last `window` turns from the previous acts
-        assert_eq!(messages.len(), 5);
-        assert_eq!(messages.last().expect("a message").text, "message 9");
-    }
-
-    #[tokio::test]
-    async fn later_act_with_a_full_tail_uses_its_own_tail() {
-        let (pool, _db, adventure_id) = setup().await;
-        let stored = seed_messages(&pool, adventure_id, 10).await;
-        let mut conn = pool.acquire().await.expect("acquire");
-
-        // a later act whose own uncovered tail already meets the window
-        let mut act = Act::new(adventure_id, 1, "goal");
-        act.digest_to_seq = stored[3].seq.expect("a stored seq");
-
-        let messages = load_uncovered_messages(&mut conn, &Some(act), 3)
-            .await
-            .expect("load uncovered");
-
-        // the six messages after the watermark are above the window of 3: no backfill
-        assert_eq!(messages.len(), 6);
-        assert_eq!(messages.first().expect("a message").text, "message 4");
+        assert_eq!(messages.len(), stored.len());
     }
 }

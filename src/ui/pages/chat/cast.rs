@@ -337,7 +337,7 @@ fn gallery_thumb(handle: &image::Handle, faded: bool) -> Element<'_, Message> {
         .height(Length::Fixed(GALLERY_THUMB_HEIGHT))
         .content_fit(ContentFit::Cover)
         .border_radius(8)
-        .opacity(if faded { 0.35 } else { 1.0 })
+        .opacity(if faded { 0.35 } else { 1.0_f32 })
         .into()
 }
 
@@ -349,11 +349,6 @@ fn metadata(character: &Character) -> Element<'_, Message> {
         .map(str::trim)
         .filter(|look| !look.is_empty());
     let outfit = character.appearance_current_outfit.trim();
-    let pose = character
-        .appearance_current_pose
-        .as_deref()
-        .map(str::trim)
-        .filter(|pose| !pose.is_empty());
 
     if let Some(look) = look {
         fields = fields.push(field("Appearance", look));
@@ -361,11 +356,8 @@ fn metadata(character: &Character) -> Element<'_, Message> {
     if !outfit.is_empty() {
         fields = fields.push(field("Current clothing", outfit));
     }
-    if let Some(pose) = pose {
-        fields = fields.push(field("Right now", pose));
-    }
 
-    if look.is_none() && outfit.is_empty() && pose.is_none() {
+    if look.is_none() && outfit.is_empty() {
         fields = fields.push(
             text("No appearance details yet.")
                 .size(14.5)

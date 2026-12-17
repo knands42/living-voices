@@ -43,8 +43,9 @@ impl<
             };
 
             let data = {
+                let session_id = self.state.read()?.current_session_id;
                 let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-                ContextData::load(&mut conn, input.adventure.id).await?
+                ContextData::load(&mut conn, input.adventure.id, session_id).await?
             };
             let prompt = ContextBuilder::build_follow_up_prompt(
                 &input.adventure,

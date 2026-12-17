@@ -387,7 +387,9 @@ impl<
                 };
 
                 let outcome = on_tokio(handle, async move {
-                    adventure_manager.start_adventure(adventure_id, &sink).await
+                    adventure_manager
+                        .start_adventure(adventure_id, None, &sink)
+                        .await
                 })
                 .await;
 

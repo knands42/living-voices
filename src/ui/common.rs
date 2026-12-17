@@ -210,23 +210,6 @@ pub fn portrait<'a, Message: 'static>(
         .into()
 }
 
-/// A rounded picture with a hairline frame.
-pub fn picture<'a, Message: 'static>(
-    file_path: &str,
-    width: Length,
-    height: f32,
-    radius: f32,
-    opacity: f32,
-) -> Element<'a, Message> {
-    image(assets::asset_handle(file_path))
-        .width(width)
-        .height(Length::Fixed(height))
-        .content_fit(ContentFit::Cover)
-        .border_radius(radius)
-        .opacity(opacity)
-        .into()
-}
-
 /// A one-pixel divider that fades out at the ends.
 pub fn divider<'a, Message: 'static>() -> Element<'a, Message> {
     container(Space::new().width(Length::Fill).height(Length::Fixed(1.0)))

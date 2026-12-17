@@ -75,14 +75,6 @@ fn render_index_includes_the_summary_once_closed() {
 }
 
 #[test]
-fn render_running_digest_is_empty_until_set() {
-    let mut act = Act::new(Uuid::new_v4(), 1, "recover the crown");
-    assert_eq!(act.render_running_digest(), "");
-    act.running_digest = Some("So far they fled the castle.".to_string());
-    assert_eq!(act.render_running_digest(), "So far they fled the castle.");
-}
-
-#[test]
 fn render_digest_lists_only_closed_acts() {
     let adv = Uuid::new_v4();
     let mut first = Act::new(adv, 1, "escape");

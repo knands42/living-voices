@@ -5,7 +5,7 @@ use crate::backend::application::port::chat_port::{ChatPort, ChatReply, Narrator
 use crate::backend::application::port::memory_port::{ActCloserPort, MemoryDistillerPort};
 use crate::backend::domain::memory::Act;
 use crate::backend::domain::message::Message;
-use crate::backend::persistence::act_persistence::update_active_act_last_closure_score;
+use crate::backend::persistence::session_persistence::update_active_session_act_last_closure_score;
 
 use super::context::MessageContext;
 use super::message_manager::{MessageManager, MessageManagerError};
@@ -37,10 +37,13 @@ impl<
             message_context.adventure.id
         );
 
-        let updated_act = {
-            let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-            update_active_act_last_closure_score(&mut conn, message_context.adventure.id, score)
-                .await?
+        let session_id = self.state.read()?.current_session_id;
+        let updated_act = match session_id {
+            Some(session_id) => {
+                let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
+                update_active_session_act_last_closure_score(&mut conn, session_id, score).await?
+            }
+            None => None,
         };
 
         let Some(last_message) = message_context.uncovered_messages.last() else {
@@ -55,8 +58,10 @@ impl<
             self.check_and_compress_memory(act, &message_context.uncovered_messages);
         }
 
-        let mut guard = self.state.write()?;
-        guard.current_act = updated_act;
+        if let Some(act) = updated_act {
+            let mut guard = self.state.write()?;
+            guard.current_act = Some(act);
+        }
 
         Ok(false)
     }

@@ -24,7 +24,6 @@ struct CharacterRow {
     appearance: Option<String>,
     appearance_current_body: Option<String>,
     appearance_current_outfit: String,
-    appearance_current_pose: Option<String>,
     relations: String,
     loras: String,
     message_example: Option<String>,
@@ -45,7 +44,6 @@ impl FromRow<'_, SqliteRow> for CharacterRow {
             appearance: row.get("appearance"),
             appearance_current_body: row.get("appearance_current_body"),
             appearance_current_outfit: row.get("appearance_current_outfit"),
-            appearance_current_pose: row.get("appearance_current_pose"),
             relations: row.get("relations"),
             loras: row.get("loras"),
             message_example: row.get("message_example"),
@@ -75,7 +73,6 @@ impl TryFrom<CharacterRow> for Character {
         character.loras = parse_loras(&value.loras);
         character.appearance_current_body = value.appearance_current_body;
         character.appearance_current_outfit = value.appearance_current_outfit;
-        character.appearance_current_pose = value.appearance_current_pose;
         character.relations = parse_json_array(Some(value.relations.as_str()))?;
         character.message_example = value.message_example;
         Ok(character)
@@ -95,8 +92,8 @@ pub async fn insert_character(
     character: &Character,
 ) -> Result<(), PersistenceError> {
     sqlx::query(
-        "INSERT INTO character (id, adventure_id, name, genre, headline, backstory, lore, appearance, appearance_current_body, appearance_current_outfit, appearance_current_pose, relations, loras, message_example, status, is_player)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+        "INSERT INTO character (id, adventure_id, name, genre, headline, backstory, lore, appearance, appearance_current_body, appearance_current_outfit, relations, loras, message_example, status, is_player)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
     )
     .bind(character.id.to_string())
     .bind(adventure_id.to_string())
@@ -108,7 +105,6 @@ pub async fn insert_character(
     .bind(&character.appearance)
     .bind(&character.appearance_current_body)
     .bind(&character.appearance_current_outfit)
-    .bind(&character.appearance_current_pose)
     .bind(serde_json::to_string(&character.relations)?)
     .bind(serde_json::to_string(&character.loras)?)
     .bind(character.message_example.as_deref())
@@ -222,20 +218,6 @@ pub async fn update_appearance_current_outfit(
     Ok(())
 }
 
-pub async fn update_appearance_current_pose(
-    conn: &mut SqliteConnection,
-    character_id: Uuid,
-    appearance_current_pose: &str,
-) -> Result<(), PersistenceError> {
-    sqlx::query("UPDATE character SET appearance_current_pose = ?1 WHERE id = ?2")
-        .bind(appearance_current_pose)
-        .bind(character_id.to_string())
-        .execute(conn)
-        .await?;
-
-    Ok(())
-}
-
 pub async fn update_character(
     conn: &mut SqliteConnection,
     character: &Character,
@@ -244,9 +226,9 @@ pub async fn update_character(
         "UPDATE character
          SET name = ?1, genre = ?2, headline = ?3, backstory = ?4, lore = ?5, appearance = ?6,
              appearance_current_body = ?7, appearance_current_outfit = ?8,
-             appearance_current_pose = ?9, relations = ?10, loras = ?11, message_example = ?12,
-             status = ?13, is_player = ?14
-         WHERE id = ?15",
+             relations = ?9, loras = ?10, message_example = ?11,
+             status = ?12, is_player = ?13
+         WHERE id = ?14",
     )
     .bind(&character.name)
     .bind(&character.genre)
@@ -256,7 +238,6 @@ pub async fn update_character(
     .bind(&character.appearance)
     .bind(&character.appearance_current_body)
     .bind(&character.appearance_current_outfit)
-    .bind(&character.appearance_current_pose)
     .bind(serde_json::to_string(&character.relations)?)
     .bind(serde_json::to_string(&character.loras)?)
     .bind(character.message_example.as_deref())

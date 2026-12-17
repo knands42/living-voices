@@ -87,8 +87,6 @@ pub struct Character {
     pub appearance_current_body: Option<String>,
     /// What the character wears right now, kept apart from identity so it can change.
     pub appearance_current_outfit: String,
-    /// The pose and action of the current moment.
-    pub appearance_current_pose: Option<String>,
 }
 
 impl Character {
@@ -117,7 +115,6 @@ impl Character {
             appearance: None,
             appearance_current_body: None,
             appearance_current_outfit: String::new(),
-            appearance_current_pose: None,
             status,
             is_player,
             traits: vec![],
@@ -166,14 +163,6 @@ impl Character {
         appearance_current_outfit: impl Into<String>,
     ) -> Self {
         self.appearance_current_outfit = appearance_current_outfit.into();
-        self
-    }
-
-    pub fn with_appearance_current_pose(
-        mut self,
-        appearance_current_pose: impl Into<String>,
-    ) -> Self {
-        self.appearance_current_pose = Some(appearance_current_pose.into());
         self
     }
 

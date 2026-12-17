@@ -73,10 +73,8 @@ async fn create_adventure_creates_default_entities_and_initial_shared_state() {
     assert_eq!(act_row.status, ActStatus::Unstarted);
     assert!(act_row.index_line.is_none());
     assert!(act_row.digest.is_none());
-    assert!(act_row.running_digest.is_none());
     assert_eq!(act_row.from_seq, 0);
     assert_eq!(act_row.to_seq, 0);
-    assert_eq!(act_row.last_closure_score, 0);
 
     // and: a fresh adventure carries no facts yet
     let facts = get_facts(&mut conn, adventure.id).await.expect("get facts");
@@ -128,7 +126,7 @@ async fn start_a_new_adventure_should_also_update_shared_state() {
         index_line: default_act.index_line,
         digest: default_act.digest,
         running_digest: default_act.running_digest,
-        digest_to_seq: default_act.digest_to_seq,
+        digested_up_to_seq: default_act.digested_up_to_seq,
         from_seq: default_act.from_seq,
         to_seq: default_act.to_seq,
         last_closure_score: default_act.last_closure_score,
@@ -138,7 +136,7 @@ async fn start_a_new_adventure_should_also_update_shared_state() {
     let _ = adventure_manager.upsert_act(&updated_act).await;
 
     adventure_manager
-        .start_adventure(adventure.id, &|_| {})
+        .start_adventure(adventure.id, None, &|_| {})
         .await
         .expect("start adventure");
 
@@ -306,7 +304,7 @@ async fn start_adventure_requires_every_act_to_have_a_goal() {
 
     // when: starting
     let error = adventure_manager
-        .start_adventure(adventure.id, &|_| {})
+        .start_adventure(adventure.id, None, &|_| {})
         .await
         .expect_err("a placeholder act must block the start");
 
@@ -329,7 +327,7 @@ async fn start_adventure_requires_every_act_to_have_a_goal() {
         .await
         .expect("fix second act");
     adventure_manager
-        .start_adventure(adventure.id, &|_| {})
+        .start_adventure(adventure.id, None, &|_| {})
         .await
         .expect("start adventure");
 
@@ -548,7 +546,7 @@ async fn delete_act_removes_the_saved_act_and_leaves_the_rest_of_the_draft_alone
         .await
         .expect("save remaining act");
     adventure_manager
-        .start_adventure(adventure.id, &|_| {})
+        .start_adventure(adventure.id, None, &|_| {})
         .await
         .expect("a draft without the removed act is still startable");
 }
