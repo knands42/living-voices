@@ -621,6 +621,91 @@ pub fn new_adventure_popup(home_state: &State) -> Element<'_, Message> {
     .into()
 }
 
+// --- the import package pop-up ---------------------------------------------
+
+pub fn import_popup(home_state: &State) -> Element<'_, Message> {
+    let importing = home_state.importing;
+    let status = home_state.import_status.as_deref();
+
+    let label = if importing {
+        "Importing the package…"
+    } else {
+        "Path to the .zip package"
+    };
+
+    let mut card = column![
+        common::eyebrow("an imported tale"),
+        text("Bring a story in")
+            .size(26.0)
+            .color(theme::GOLD)
+            .font(common::brand()),
+        text(label)
+            .size(12.0)
+            .color(theme::TEXT_MUTED)
+            .width(Length::Fill)
+            .wrapping(Wrapping::Word),
+        text_input("/path/to/adventure.zip", &home_state.import_path)
+            .on_input(Message::ImportPathChanged)
+            .on_submit(Message::ImportSubmitted)
+            .padding([11.0, 13.0])
+            .size(13.0)
+            .style(theme::composer),
+    ]
+    .spacing(12.0)
+    .width(Length::Fill);
+
+    if let Some(status) = status {
+        card = card.push(
+            text(status.to_string())
+                .size(11.5)
+                .color(theme::ROSE)
+                .width(Length::Fill)
+                .wrapping(Wrapping::Word),
+        );
+    }
+
+    let submit = if importing {
+        button(text("Importing…").size(13.0))
+            .padding([10.0, 22.0])
+            .style(theme::send_button)
+    } else {
+        button(text("Import").size(13.0))
+            .padding([10.0, 22.0])
+            .style(theme::send_button)
+            .on_press(Message::ImportSubmitted)
+    };
+
+    card = card.push(
+        row![
+            button(text("Cancel").size(12.5))
+                .padding([9.0, 16.0])
+                .style(theme::back_button)
+                .on_press(Message::ImportCancelled),
+            Space::new().width(Length::Fill),
+            submit,
+        ]
+        .width(Length::Fill)
+        .align_y(Alignment::Center),
+    );
+
+    let card = container(card.padding(24.0).width(Length::Fill))
+        .width(Length::Fixed(540.0))
+        .style(theme::lightbox_card);
+
+    let card = mouse_area(card).on_press(Message::Noop);
+
+    mouse_area(
+        container(card)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(theme::lightbox),
+    )
+    .on_press(Message::ImportCancelled)
+    .into()
+}
+
 // --- small things ---------------------------------------------------------
 
 pub(super) fn status_badge(status: AdventureStatus) -> Element<'static, Message> {

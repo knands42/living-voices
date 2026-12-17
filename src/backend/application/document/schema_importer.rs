@@ -303,7 +303,7 @@ async fn persist(pool: &SqlitePool, document: &Document) -> Result<Uuid, SchemaI
         ),
         packaged.tone.clone(),
         Lore::new(Uuid::new_v4(), packaged.lore.clone()),
-        AdventureStatus::Draft,
+        AdventureStatus::Private,
         packaged.authored_at,
         chrono::Utc::now(),
     )

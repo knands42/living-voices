@@ -3,7 +3,7 @@ mod header;
 mod preview;
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use iced::widget::image;
 use iced::widget::{Stack, column, container};
@@ -18,7 +18,7 @@ use crate::backend::domain::adventure::{
 };
 use crate::backend::domain::character::ImageFraming;
 use crate::ui::layout;
-use crate::ui::pages::main_hub::body::{body, new_adventure_popup};
+use crate::ui::pages::main_hub::body::{body, import_popup, new_adventure_popup};
 use crate::ui::pages::main_hub::header::header;
 use crate::ui::pages::main_hub::preview::{
     AdventurePreview, PreviewCast, PreviewState, adventure_preview_popup,
@@ -61,6 +61,11 @@ pub enum Message {
     AdventurePreviewClosed,
     ExportAdventure(Uuid),
     AdventureExported(Result<PathBuf, String>),
+    ImportRequested,
+    ImportPathChanged(String),
+    ImportCancelled,
+    ImportSubmitted,
+    ImportFinished(Result<Uuid, String>),
     Noop,
 }
 
@@ -100,6 +105,10 @@ pub struct State {
     preview_token: u64, // TODO: Why this token is needed?
     username: String,
     export_status: Option<String>,
+    import_open: bool,
+    import_path: String,
+    import_status: Option<String>,
+    importing: bool,
     window_width: f32,
     window_height: f32,
 }
@@ -125,6 +134,10 @@ impl State {
             preview_token: 0,
             username: String::new(),
             export_status: None,
+            import_open: false,
+            import_path: String::new(),
+            import_status: None,
+            importing: false,
             window_width: layout::DEFAULT_WINDOW.width,
             window_height: layout::DEFAULT_WINDOW.height,
         };
@@ -196,6 +209,46 @@ impl State {
                     Err(error) => format!("Could not export: {error}"),
                 });
             }
+            Message::ImportRequested => {
+                self.import_open = true;
+                self.import_path.clear();
+                self.import_status = None;
+                self.importing = false;
+            }
+            Message::ImportPathChanged(path) => self.import_path = path,
+            Message::ImportCancelled => {
+                if !self.importing {
+                    self.import_open = false;
+                    self.import_path.clear();
+                    self.import_status = None;
+                }
+            }
+            Message::ImportSubmitted => {
+                if self.importing {
+                    return (Task::none(), Event::None);
+                }
+                let path = self.import_path.trim().to_string();
+                if path.is_empty() {
+                    self.import_status = Some("Paste the path to a .zip package.".to_string());
+                } else {
+                    self.importing = true;
+                    self.import_status = None;
+                    return (self.import_adventure(path), Event::None);
+                }
+            }
+            Message::ImportFinished(result) => {
+                self.importing = false;
+                match result {
+                    Ok(id) => {
+                        log::info!("imported adventure {id}");
+                        self.import_open = false;
+                        self.import_path.clear();
+                        self.import_status = None;
+                        return (self.load(), Event::None);
+                    }
+                    Err(error) => self.import_status = Some(format!("Import failed: {error}")),
+                }
+            }
             Message::SearchChanged(query) => self.query = query,
             Message::TagSelected(tag) => self.active_tag = tag,
             Message::AdventureDraftRequested => {
@@ -240,6 +293,8 @@ impl State {
 
         if self.adventure_draft_open {
             Stack::with_children([page, new_adventure_popup(self)]).into()
+        } else if self.import_open {
+            Stack::with_children([page, import_popup(self)]).into()
         } else if self.preview.is_some() {
             Stack::with_children([page, adventure_preview_popup(self)]).into()
         } else {
@@ -334,6 +389,27 @@ impl State {
                     Some(Ok(path)) => Ok(path),
                     Some(Err(err)) => Err(err),
                     None => Err("export task failed".to_string()),
+                })
+            },
+        )
+    }
+
+    fn import_adventure(&self, path: String) -> Task<Message> {
+        let handle = self.handle.clone();
+        let adventure_manager = self.adventure_manager.clone();
+
+        Task::perform(
+            on_tokio(handle, async move {
+                adventure_manager
+                    .import_adventure(Path::new(&path))
+                    .await
+                    .map_err(|err| err.to_string())
+            }),
+            |result| {
+                Message::ImportFinished(match result {
+                    Some(Ok(id)) => Ok(id),
+                    Some(Err(err)) => Err(err),
+                    None => Err("import task failed".to_string()),
                 })
             },
         )

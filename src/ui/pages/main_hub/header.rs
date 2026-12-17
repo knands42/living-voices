@@ -36,7 +36,14 @@ pub fn header(home_state: &State) -> Element<'_, Message> {
         .style(theme::back_button)
         .on_press(Message::SetupRequested);
 
+    let import = button(text("Import").size(11.5))
+        .padding([7.0, 13.0])
+        .style(theme::back_button)
+        .on_press(Message::ImportRequested);
+
     let mut actions = row![].spacing(8.0).align_y(Alignment::Center);
+
+    actions = actions.push(import);
 
     if narrow {
         actions = actions.push(
