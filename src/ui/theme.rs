@@ -596,8 +596,8 @@ pub fn cover(hue: f32) -> impl Fn(&Theme) -> container::Style {
     }
 }
 
-/// A story in progress, in the row under the banner: quieter than a catalogue
-/// row, with the hue of its own cover.
+/// A story in progress, in the hub shelf: quieter than a catalogue row, with
+/// the hue of its own cover.
 pub fn shelf_card(hue: f32, glow: f32) -> impl Fn(&Theme) -> container::Style {
     move |_theme| {
         container::Style::default()

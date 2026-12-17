@@ -1,6 +1,7 @@
 use crate::backend::domain::adventure::{AdventureStatus, AdventureSummary, OngoingAdventure};
 use crate::ui::pages::main_hub::{Catalogue, Message, State};
 use crate::ui::{common, theme};
+use iced::border::Radius;
 use iced::widget::text::Wrapping;
 use iced::widget::{
     Space, button, column, container, image, mouse_area, row, scrollable, stack, text, text_input,
@@ -8,13 +9,9 @@ use iced::widget::{
 use iced::{Alignment, ContentFit, Element, Length};
 
 const RAIL_LENGTH: f32 = 320.0;
-const PLATE_LENGTH: f32 = 292.0;
-const PLATE_ASPECT: f32 = 232.0 / 292.0;
-const FEATURED_BUTTON_HEIGHT: f32 = 40.0;
-const FEATURED_COMPACT_BELOW: f32 = 1200.0;
-const SHELF_CARD_WIDTH: f32 = 280.0;
-const SHELF_CARD_HEIGHT: f32 = 180.0;
-const SHELF_BANNER_HEIGHT: f32 = 120.0;
+const SHELF_ITEM_HEIGHT: f32 = 96.0;
+const SHELF_THUMB_WIDTH: f32 = 96.0;
+const SHELF_STRIP_CARD_WIDTH: f32 = 300.0;
 const GRID_CARD_WIDTH: f32 = 224.0;
 const GRID_CARD_HEIGHT: f32 = 328.0;
 const GRID_BANNER_HEIGHT: f32 = 178.0;
@@ -28,31 +25,34 @@ pub fn body(home_state: &State) -> Element<'_, Message> {
         return empty_state();
     }
 
-    let main = column![
-        featured(home_state),
-        shelf(home_state),
-        catalogue(home_state)
-    ]
-    .spacing(18.0)
-    .width(Length::Fill);
-
     if !rail_shown(home_state.window_width) {
+        let main = column![shelf(home_state, ShelfLayout::Strip), catalogue(home_state)]
+            .spacing(18.0)
+            .width(Length::Fill);
+
         return scrollable(main)
             .height(Length::Fill)
             .width(Length::Fill)
             .into();
     }
 
-    let rail = column![create_card(), stats(home_state)]
-        .spacing(14.0)
-        .width(Length::Fixed(RAIL_LENGTH));
+    let main = column![catalogue(home_state)]
+        .spacing(18.0)
+        .width(Length::Fill);
+
+    let rail = column![
+        create_card(),
+        stats(home_state),
+        shelf(home_state, ShelfLayout::Column)
+    ]
+    .spacing(14.0)
+    .width(Length::Fill);
 
     row![
         scrollable(main).height(Length::Fill).width(Length::Fill),
-        container(rail)
-            .width(Length::Fixed(RAIL_LENGTH))
+        scrollable(rail)
             .height(Length::Fill)
-            .align_y(Alignment::Start),
+            .width(Length::Fixed(RAIL_LENGTH)),
     ]
     .spacing(14.0)
     .width(Length::Fill)
@@ -64,185 +64,15 @@ fn rail_shown(window_width: f32) -> bool {
     window_width >= super::RAIL_HIDDEN_BELOW
 }
 
-/// The featured card has two sizes only: full and the one it keeps below 1200.
-fn featured_plate(window_width: f32) -> f32 {
-    if window_width >= FEATURED_COMPACT_BELOW {
-        PLATE_LENGTH
-    } else {
-        240.0
-    }
-}
-
-// --- the story of the week ------------------------------------------------
-
-fn featured(home_state: &State) -> Element<'_, Message> {
-    let Some(newest) = home_state
-        .catalogue
-        .adventures
-        .iter()
-        .max_by_key(|adventure| adventure.created_at)
-    else {
-        return empty_state();
-    };
-
-    let hue = common::title_hue(&newest.title);
-    let accent = theme::hsv(hue, 0.45, 0.82);
-    let compact = home_state.window_width < FEATURED_COMPACT_BELOW;
-    let plate_length = featured_plate(home_state.window_width);
-    let title_size = if compact { 29.0 } else { 32.0 };
-
-    let plate_height = plate_length * PLATE_ASPECT;
-    let plate_lore = home_state.catalogue.lore_image(newest.id);
-
-    let art: Element<'_, Message> = match plate_lore {
-        Some(handle) => image(handle.clone())
-            .width(Length::Fill)
-            .height(Length::Fixed(plate_height))
-            .content_fit(ContentFit::Cover)
-            .border_radius(theme::top_radius(12.0))
-            .into(),
-        None => container(common::initials(
-            monogram(&newest.title),
-            hue,
-            (plate_length * 0.19).max(34.0),
-            0.7,
-        ))
-        .width(Length::Fill)
-        .height(Length::Fixed(plate_height))
-        .align_x(Alignment::Center)
-        .align_y(Alignment::Center)
-        .style(theme::cover(hue))
-        .into(),
-    };
-
-    let marks = container(
-        column![
-            container(
-                text("FEATURED")
-                    .size(9.0)
-                    .color(theme::GOLD)
-                    .font(common::semibold()),
-            )
-            .padding([2.0, 7.0])
-            .style(theme::badge(theme::GOLD)),
-            Space::new().height(Length::Fill),
-            status_badge(newest.status),
-        ]
-        .spacing(10.0)
-        .width(Length::Fill)
-        .height(Length::Fill),
-    )
-    .width(Length::Fill)
-    .height(Length::Fill)
-    .padding(16.0)
-    .style(theme::scrim);
-
-    let plate = container(stack([art, marks.into()]))
-        .width(Length::Fixed(plate_length))
-        .height(Length::Fixed(plate_height))
-        .clip(true)
-        .style(theme::cover(hue));
-
-    let facts = row![
-        text(newest.status.as_str().to_uppercase())
-            .size(9.5)
-            .color(accent)
-            .font(common::semibold()),
-        common::dot(4.0, theme::alpha(accent, 0.7)),
-        text(newest.updated_at.format("%b %d, %Y").to_string())
-            .size(10.5)
-            .color(theme::TEXT_DIM),
-    ]
-    .spacing(8.0)
-    .align_y(Alignment::Center);
-
-    let title = text(newest.title.as_str())
-        .size(title_size)
-        .color(theme::GOLD)
-        .font(common::brand());
-    let headline = text(newest.headline.as_str())
-        .size(14.0)
-        .color(theme::TEXT_MUTED)
-        .width(Length::Fill)
-        .wrapping(Wrapping::Word);
-    let tone = text(format!("Tone: {}", newest.tone.as_str()))
-        .size(12.5)
-        .color(theme::alpha(theme::TEXT_MUTED, 0.92))
-        .width(Length::Fill)
-        .wrapping(Wrapping::Word);
-    let started = home_state.catalogue.is_started(newest.id);
-    let action = if newest.status == AdventureStatus::Draft {
-        button(text("Edit the adventure").size(13.0))
-            .padding([11.0, 20.0])
-            .height(Length::Fixed(FEATURED_BUTTON_HEIGHT))
-            .style(theme::send_button)
-            .on_press(Message::EditAdventure(newest.id))
-    } else {
-        button(
-            text(if started {
-                "Continue the story"
-            } else {
-                "Begin the story"
-            })
-            .size(13.0),
-        )
-        .padding([11.0, 20.0])
-        .height(Length::Fixed(FEATURED_BUTTON_HEIGHT))
-        .style(theme::send_button)
-        .on_press(if started {
-            Message::OpenAdventure(newest.id)
-        } else {
-            Message::OpenAdventurePreview(newest.id)
-        })
-    };
-
-    let body = if compact {
-        column![
-            facts,
-            title,
-            headline,
-            common::divider(),
-            row![tone, action]
-                .spacing(12.0)
-                .align_y(Alignment::Center)
-                .width(Length::Fill),
-        ]
-        .spacing(9.0)
-        .width(Length::Fill)
-        .height(Length::Fill)
-    } else {
-        column![
-            facts,
-            title,
-            headline,
-            common::divider(),
-            tone,
-            Space::new().height(Length::Fill),
-            row![action, Space::new().width(Length::Fill)]
-                .spacing(12.0)
-                .align_y(Alignment::Center)
-                .width(Length::Fill),
-        ]
-        .spacing(9.0)
-        .width(Length::Fill)
-        .height(Length::Fill)
-    };
-
-    common::panel(
-        row![
-            plate,
-            container(body).width(Length::Fill).padding([2.0, 0.0]),
-        ]
-        .spacing(20.0)
-        .width(Length::Fill),
-        16.0,
-    )
-    .into()
-}
-
 // --- what you already have open -------------------------------------------
 
-fn shelf(home_state: &State) -> Element<'_, Message> {
+#[derive(Clone, Copy)]
+enum ShelfLayout {
+    Column,
+    Strip,
+}
+
+fn shelf(home_state: &State, layout: ShelfLayout) -> Element<'_, Message> {
     if home_state.catalogue.shelf.is_empty() {
         return column![].spacing(10.0).width(Length::Fill).into();
     }
@@ -254,21 +84,39 @@ fn shelf(home_state: &State) -> Element<'_, Message> {
             .size(10.5)
             .color(theme::TEXT_DIM),
     ]
-    .align_y(Alignment::Center);
+    .align_y(Alignment::Center)
+    .width(Length::Fill);
 
-    let mut cards = row![].spacing(12.0);
-    for entry in &home_state.catalogue.shelf {
-        cards = cards.push(shelf_card(
-            entry,
-            home_state.catalogue.lore_image(entry.adventure.id),
-        ));
-    }
+    let entries: Element<'_, Message> = match layout {
+        ShelfLayout::Column => {
+            let mut cards = column![].spacing(10.0).width(Length::Fill);
+            for entry in &home_state.catalogue.shelf {
+                cards = cards.push(shelf_card(
+                    entry,
+                    home_state.catalogue.lore_image(entry.adventure.id),
+                    layout,
+                ));
+            }
+            cards.into()
+        }
+        ShelfLayout::Strip => {
+            let mut cards = row![].spacing(12.0);
+            for entry in &home_state.catalogue.shelf {
+                cards = cards.push(shelf_card(
+                    entry,
+                    home_state.catalogue.lore_image(entry.adventure.id),
+                    layout,
+                ));
+            }
+            scrollable(container(cards).padding(iced::Padding::ZERO.bottom(10.0)))
+                .horizontal()
+                .width(Length::Fill)
+                .height(Length::Shrink)
+                .into()
+        }
+    };
 
-    let strip = scrollable(container(cards).padding(iced::Padding::ZERO.bottom(10.0)))
-        .horizontal()
-        .width(Length::Fill);
-
-    column![header, strip]
+    column![header, entries]
         .spacing(10.0)
         .width(Length::Fill)
         .into()
@@ -277,6 +125,7 @@ fn shelf(home_state: &State) -> Element<'_, Message> {
 fn shelf_card<'a>(
     entry: &'a OngoingAdventure,
     lore: Option<&'a image::Handle>,
+    layout: ShelfLayout,
 ) -> Element<'a, Message> {
     let adventure = &entry.adventure;
     let hue = common::title_hue(&adventure.title);
@@ -290,53 +139,43 @@ fn shelf_card<'a>(
     let art: Element<'_, Message> = match lore {
         Some(handle) => image(handle.clone())
             .width(Length::Fill)
-            .height(Length::Fixed(SHELF_BANNER_HEIGHT))
+            .height(Length::Fill)
             .content_fit(ContentFit::Cover)
-            .border_radius(theme::top_radius(14.0))
+            .border_radius(left_radius(10.0))
             .into(),
         None => container(
             text(monogram(&adventure.title))
-                .size(34.0)
+                .size(28.0)
                 .color(theme::alpha(theme::TEXT_LIGHT, 0.30))
                 .font(common::brand()),
         )
         .width(Length::Fill)
-        .height(Length::Fixed(SHELF_BANNER_HEIGHT))
+        .height(Length::Fill)
         .align_x(Alignment::Center)
         .align_y(Alignment::Center)
         .style(theme::cover(hue))
         .into(),
     };
 
-    let overlay = container(
-        column![
-            Space::new().height(Length::Fill),
-            text(adventure.title.as_str())
-                .size(14.0)
-                .color(theme::TEXT_LIGHT)
-                .font(common::semibold())
-                .width(Length::Fill)
-                .wrapping(Wrapping::Word),
-        ]
-        .width(Length::Fill)
-        .height(Length::Fill),
-    )
-    .width(Length::Fill)
-    .height(Length::Fill)
-    .padding([10.0, 12.0])
-    .style(theme::scrim);
+    let thumb = container(art)
+        .width(Length::Fixed(SHELF_THUMB_WIDTH))
+        .height(Length::Fill)
+        .clip(true);
 
-    let banner = container(stack([art, overlay.into()]))
+    let title = text(adventure.title.as_str())
+        .size(13.5)
+        .color(theme::TEXT_LIGHT)
+        .font(common::semibold())
         .width(Length::Fill)
-        .height(Length::Fixed(SHELF_BANNER_HEIGHT));
+        .wrapping(Wrapping::Word);
 
     let meta = row![
         text(format!("act {} of {}", entry.current_act, entry.total_acts))
-            .size(10.5)
+            .size(10.0)
             .color(theme::TEXT_DIM),
         Space::new().width(Length::Fill),
         text(entry.last_played.format("%b %d").to_string())
-            .size(10.5)
+            .size(10.0)
             .color(theme::TEXT_DIM),
     ]
     .width(Length::Fill)
@@ -347,30 +186,41 @@ fn shelf_card<'a>(
             progress,
             theme::alpha(accent, 0.95),
             theme::alpha(theme::BRONZE_DIM, 0.55),
-            3.0,
+            2.5,
         ),
         text(format!("{:.0}%", progress * 100.0))
-            .size(10.0)
+            .size(9.5)
             .color(theme::TEXT_DIM),
     ]
-    .spacing(9.0)
+    .spacing(8.0)
     .align_y(Alignment::Center);
 
-    let body = column![meta, foot]
-        .spacing(8.0)
-        .padding([10.0, 12.0])
+    let body = column![title, meta, foot]
+        .spacing(6.0)
+        .padding([9.0, 11.0])
         .width(Length::Fill)
         .height(Length::Fill);
 
     mouse_area(
-        container(column![banner, body])
-            .width(Length::Fixed(SHELF_CARD_WIDTH))
-            .height(Length::Fixed(SHELF_CARD_HEIGHT))
+        container(row![thumb, body])
+            .width(match layout {
+                ShelfLayout::Column => Length::Fill,
+                ShelfLayout::Strip => Length::Fixed(SHELF_STRIP_CARD_WIDTH),
+            })
+            .height(Length::Fixed(SHELF_ITEM_HEIGHT))
             .clip(true)
             .style(theme::shelf_card(hue, 0.0)),
     )
     .on_press(Message::OpenAdventure(adventure.id))
     .into()
+}
+
+fn left_radius(radius: f32) -> Radius {
+    Radius {
+        top_left: radius,
+        bottom_left: radius,
+        ..Radius::default()
+    }
 }
 
 // --- the catalogue --------------------------------------------------------
