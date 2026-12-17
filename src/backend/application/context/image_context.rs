@@ -109,7 +109,13 @@ impl ContextBuilder {
         match framing {
             ImageFraming::Portrait => layers.push(CHAR_PORTRAIT_FRAMING),
             ImageFraming::FullBody => layers.push(CHAR_FULL_BODY_FRAMING),
-            ImageFraming::FullBodyPose => {}
+            ImageFraming::FullBodyPose => {
+                if let Some(pose) = character.appearance_current_pose.as_deref()
+                    && !pose.trim().is_empty()
+                {
+                    layers.push(pose.trim());
+                }
+            }
         }
         if let Some(look) = look {
             layers.push(look);

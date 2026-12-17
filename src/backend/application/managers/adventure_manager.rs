@@ -19,8 +19,8 @@ use crate::backend::persistence::message_persistence::{
 };
 use crate::backend::persistence::session_persistence::{
     activate_first_session_act, create_session, fetch_session_last_n, get_active_session_act,
-    get_all_sessions, get_session_acts, get_session_facts, get_session_state, prune_session,
-    seed_session, upsert_session_facts, upsert_session_state,
+    get_all_sessions, get_session_acts, get_session_character_appearance, get_session_facts,
+    get_session_state, prune_session, seed_session, upsert_session_facts, upsert_session_state,
 };
 use crate::backend::persistence::state_persistence::{
     get_state, insert_default_state, upsert_state,
@@ -237,7 +237,17 @@ impl AdventureManager {
     ) -> Result<MemorySnapshot, AdventureManagerError> {
         let session_id = self.state.read()?.current_session_id;
         let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-        let adventure = get_adventure(&mut conn, adventure_id).await?;
+        let mut adventure = get_adventure(&mut conn, adventure_id).await?;
+
+        if let Some(session_id) = session_id {
+            let appearances = get_session_character_appearance(&mut conn, session_id).await?;
+            for character in &mut adventure.characters {
+                if let Some(appearance) = appearances.get(&character.id) {
+                    character.appearance_current_body = appearance.body.clone();
+                    character.appearance_current_pose = appearance.pose.clone();
+                }
+            }
+        }
 
         let (current_act, current_state, current_facts) = match session_id {
             Some(session_id) => {

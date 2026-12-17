@@ -21,6 +21,9 @@ use crate::backend::{
         update_appearance_current_outfit, update_character,
     },
     persistence::message_persistence::fetch_last_n,
+    persistence::session_persistence::{
+        update_session_character_body, update_session_character_pose,
+    },
     persistence::state_persistence::get_state,
 };
 use crate::config::{ConfigHandle, ImageModel, TextModel};
@@ -384,12 +387,23 @@ impl<PROMPT: PromptPort, IMAGE: ImagePort> CharacterManager<PROMPT, IMAGE> {
         let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
         match kind {
             ImagePromptKind::Body => {
-                update_appearance_current_body(
-                    &mut conn,
-                    character.id,
-                    updated.appearance_current_body.as_deref(),
-                )
-                .await?
+                let session_id = self.state.read()?.current_session_id;
+                if let Some(session_id) = session_id {
+                    update_session_character_body(
+                        &mut conn,
+                        session_id,
+                        character.id,
+                        updated.appearance_current_body.as_deref(),
+                    )
+                    .await?;
+                } else {
+                    update_appearance_current_body(
+                        &mut conn,
+                        character.id,
+                        updated.appearance_current_body.as_deref(),
+                    )
+                    .await?;
+                }
             }
             ImagePromptKind::Outfit => {
                 update_appearance_current_outfit(
@@ -399,7 +413,18 @@ impl<PROMPT: PromptPort, IMAGE: ImagePort> CharacterManager<PROMPT, IMAGE> {
                 )
                 .await?
             }
-            ImagePromptKind::Pose => {}
+            ImagePromptKind::Pose => {
+                let session_id = self.state.read()?.current_session_id;
+                if let Some(session_id) = session_id {
+                    update_session_character_pose(
+                        &mut conn,
+                        session_id,
+                        character.id,
+                        updated.appearance_current_pose.as_deref(),
+                    )
+                    .await?;
+                }
+            }
         }
         drop(conn);
 
@@ -466,7 +491,10 @@ fn set_image_prompt(character: &mut Character, kind: ImagePromptKind, prompt: &s
     match kind {
         ImagePromptKind::Body => character.appearance_current_body = body_change(character, prompt),
         ImagePromptKind::Outfit => character.appearance_current_outfit = prompt.to_string(),
-        ImagePromptKind::Pose => {}
+        ImagePromptKind::Pose => {
+            let pose = prompt.trim();
+            character.appearance_current_pose = (!pose.is_empty()).then(|| pose.to_string());
+        }
     }
 }
 

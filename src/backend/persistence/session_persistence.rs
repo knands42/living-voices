@@ -1,5 +1,6 @@
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Error, FromRow, Row, SqliteConnection};
+use std::collections::HashMap;
 use uuid::Uuid;
 
 use crate::backend::domain::memory::{Act, ActStatus, Fact, State};
@@ -127,6 +128,83 @@ pub async fn seed_session(
     )
     .bind(session_id.to_string())
     .bind(adventure_id.to_string())
+    .execute(&mut *conn)
+    .await?;
+
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Session character
+// ---------------------------------------------------------------------------
+
+/// The per-session mutable appearance, keyed by character id. A character
+/// without a row is simply absent, so a fresh session returns an empty map.
+#[derive(Clone, Debug, Default)]
+pub struct SessionCharacterAppearance {
+    pub body: Option<String>,
+    pub pose: Option<String>,
+}
+
+pub async fn get_session_character_appearance(
+    conn: &mut SqliteConnection,
+    session_id: Uuid,
+) -> Result<HashMap<Uuid, SessionCharacterAppearance>, PersistenceError> {
+    let rows = sqlx::query(
+        "SELECT id, appearance_current_body, appearance_current_pose FROM session_character
+         WHERE session_id = ?1",
+    )
+    .bind(session_id.to_string())
+    .fetch_all(&mut *conn)
+    .await?;
+
+    let mut appearances = HashMap::new();
+    for row in rows {
+        let id: String = row.get("id");
+        appearances.insert(
+            from_str_to_uuid(&id)?,
+            SessionCharacterAppearance {
+                body: row.get("appearance_current_body"),
+                pose: row.get("appearance_current_pose"),
+            },
+        );
+    }
+
+    Ok(appearances)
+}
+
+pub async fn update_session_character_body(
+    conn: &mut SqliteConnection,
+    session_id: Uuid,
+    character_id: Uuid,
+    body: Option<&str>,
+) -> Result<(), PersistenceError> {
+    sqlx::query(
+        "UPDATE session_character SET appearance_current_body = ?1
+         WHERE session_id = ?2 AND id = ?3",
+    )
+    .bind(body)
+    .bind(session_id.to_string())
+    .bind(character_id.to_string())
+    .execute(&mut *conn)
+    .await?;
+
+    Ok(())
+}
+
+pub async fn update_session_character_pose(
+    conn: &mut SqliteConnection,
+    session_id: Uuid,
+    character_id: Uuid,
+    pose: Option<&str>,
+) -> Result<(), PersistenceError> {
+    sqlx::query(
+        "UPDATE session_character SET appearance_current_pose = ?1
+         WHERE session_id = ?2 AND id = ?3",
+    )
+    .bind(pose)
+    .bind(session_id.to_string())
+    .bind(character_id.to_string())
     .execute(&mut *conn)
     .await?;
 
