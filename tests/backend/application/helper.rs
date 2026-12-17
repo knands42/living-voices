@@ -111,11 +111,24 @@ impl ImagePort for StubImage {
 /// A manager that never spawns a server: `start_adventure` asks the handle for
 /// engines, and a test must stay offline.
 pub fn detached_adventure_manager(state: &SharedState, pool: &SqlitePool) -> AdventureManager {
+    use living_voices::backend::application::document::schema_exporter::SchemaExporter;
+    use living_voices::backend::application::document::schema_importer::SchemaImporter;
+    use living_voices::backend::application::gallery::adventure_gallery::AdventureGallery;
+
+    let config = ConfigHandle::default();
+    let gallery_root = config.settings().models.image.output_dir;
+    let character_gallery = CharacterGallery::new(gallery_root.clone());
+    let adventure_gallery = AdventureGallery::new(gallery_root);
+    let schema_exporter = SchemaExporter::new(character_gallery.clone(), adventure_gallery.clone());
+    let schema_importer = SchemaImporter::new(character_gallery, adventure_gallery);
+
     AdventureManager::new(
         state.clone(),
         pool.clone(),
-        ConfigHandle::default(),
+        config,
         EnginesHandle::detached(),
+        schema_exporter,
+        schema_importer,
     )
 }
 

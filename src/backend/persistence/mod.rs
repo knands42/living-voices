@@ -8,6 +8,7 @@ pub mod lore_persistence;
 pub mod message_persistence;
 pub(crate) mod migrator;
 pub mod narrator_persistence;
+pub mod player_persistence;
 pub(crate) mod seeder;
 pub mod session_persistence;
 pub mod state_persistence;

@@ -62,6 +62,7 @@ pub enum SchemaExporterError {
     Encode(#[from] serde_json::Error),
 }
 
+#[derive(Clone, Debug)]
 pub struct SchemaExporter {
     pub character_gallery: CharacterGallery,
     pub adventure_gallery: AdventureGallery,

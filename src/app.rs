@@ -2,6 +2,8 @@ use sqlx::SqlitePool;
 
 use crate::ai::{ActClose, ChatHandler, ComfyImage, MemoryHandler, NarratorHandler};
 use crate::backend::application::director::Director;
+use crate::backend::application::document::schema_exporter::SchemaExporter;
+use crate::backend::application::document::schema_importer::SchemaImporter;
 use crate::backend::application::gallery::adventure_gallery::AdventureGallery;
 use crate::backend::application::gallery::character_gallery::CharacterGallery;
 use crate::backend::application::managers::message::message_manager::MessageManager;
@@ -98,15 +100,26 @@ fn build_context(
 
     let director = Director::new(settings.director.clone());
 
-    let adventures =
-        AdventureManager::new(state.clone(), pool.clone(), config.clone(), engines.clone());
     let gallery_root = image_model.output_dir;
+    let character_gallery = CharacterGallery::new(gallery_root.clone());
+    let adventure_gallery = AdventureGallery::new(gallery_root.clone());
+    let schema_exporter = SchemaExporter::new(character_gallery.clone(), adventure_gallery.clone());
+    let schema_importer = SchemaImporter::new(character_gallery.clone(), adventure_gallery.clone());
+
+    let adventures = AdventureManager::new(
+        state.clone(),
+        pool.clone(),
+        config.clone(),
+        engines.clone(),
+        schema_exporter,
+        schema_importer,
+    );
     let characters = CharacterManager::new(
         state.clone(),
         pool.clone(),
         chat_handler.clone(),
         image_handler,
-        CharacterGallery::new(gallery_root.clone()),
+        character_gallery,
         config,
     );
     let memory_manager = MemoryManager::new(

@@ -261,19 +261,62 @@ fn catalogue(home_state: &State) -> Element<'_, Message> {
         )
     };
 
-    if tags.is_empty() {
-        return column![header, list]
-            .spacing(12.0)
-            .width(Length::Fill)
-            .into();
+    let mine: Vec<&AdventureSummary> = home_state
+        .catalogue
+        .adventures
+        .iter()
+        .filter(|adventure| home_state.is_mine(&adventure.provenance.author))
+        .collect();
+
+    let content = if tags.is_empty() {
+        let mut content = column![header, list].spacing(12.0).width(Length::Fill);
+        if !mine.is_empty() {
+            content = content.push(own_slider(home_state, &mine));
+        }
+        content
+    } else {
+        let mut content = column![
+            header,
+            filter_bar(home_state.active_tag.as_deref(), &tags),
+            list
+        ]
+        .spacing(12.0)
+        .width(Length::Fill);
+        if !mine.is_empty() {
+            content = content.push(own_slider(home_state, &mine));
+        }
+        content
+    };
+
+    content.into()
+}
+
+/// A horizontal shelf under the catalogue, only for the stories this player owns.
+fn own_slider<'a>(home_state: &'a State, mine: &[&'a AdventureSummary]) -> Element<'a, Message> {
+    let mut cards = row![].spacing(GRID_SPACING);
+    for adventure in mine {
+        cards = cards.push(grid_card(
+            adventure,
+            home_state.catalogue.lore_image(adventure.id),
+        ));
     }
 
     column![
-        header,
-        filter_bar(home_state.active_tag.as_deref(), &tags),
-        list
+        row![
+            common::heading("Your adventures"),
+            Space::new().width(Length::Fill),
+            text(format!("{} yours", mine.len()))
+                .size(10.5)
+                .color(theme::TEXT_DIM),
+        ]
+        .align_y(Alignment::Center)
+        .width(Length::Fill),
+        scrollable(container(cards).padding(iced::Padding::ZERO.bottom(10.0)))
+            .horizontal()
+            .width(Length::Fill)
+            .height(Length::Shrink),
     ]
-    .spacing(12.0)
+    .spacing(10.0)
     .width(Length::Fill)
     .into()
 }
@@ -301,11 +344,7 @@ fn grid<'a>(
         let mut line = row![].spacing(GRID_SPACING).width(Length::Fill);
 
         for adventure in chunk {
-            line = line.push(grid_card(
-                adventure,
-                catalogue.lore_image(adventure.id),
-                catalogue.is_started(adventure.id),
-            ));
+            line = line.push(grid_card(adventure, catalogue.lore_image(adventure.id)));
         }
         line = line.push(Space::new().width(Length::Fill));
 
@@ -318,7 +357,6 @@ fn grid<'a>(
 fn grid_card<'a>(
     adventure: &'a AdventureSummary,
     lore: Option<&'a image::Handle>,
-    started: bool,
 ) -> Element<'a, Message> {
     let hue = common::title_hue(&adventure.title);
 
@@ -391,11 +429,7 @@ fn grid_card<'a>(
             .clip(true)
             .style(theme::shelf_card(hue, 0.0)),
     )
-    .on_press(if started {
-        Message::OpenAdventure(adventure.id)
-    } else {
-        Message::OpenAdventurePreview(adventure.id)
-    })
+    .on_press(Message::OpenAdventurePreview(adventure.id))
     .into()
 }
 

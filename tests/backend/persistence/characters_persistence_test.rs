@@ -12,7 +12,7 @@ use living_voices::backend::persistence::characters_persistence::{
 
 async fn setup_adventure(pool: &SqlitePool) -> Uuid {
     let mut conn = pool.acquire().await.expect("acquire");
-    insert_adventure(&mut conn, Uuid::new_v4(), "A", "B", "", vec![])
+    insert_adventure(&mut conn, Uuid::new_v4(), "A", "B", "", "", vec![])
         .await
         .expect("insert adventure")
         .id

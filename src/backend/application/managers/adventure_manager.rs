@@ -1,3 +1,7 @@
+use std::path::{Path, PathBuf};
+
+use crate::backend::application::document::schema_exporter::{SchemaExporter, SchemaExporterError};
+use crate::backend::application::document::schema_importer::{SchemaImporter, SchemaImporterError};
 use crate::backend::application::engines::{EnginesError, EnginesHandle};
 use crate::backend::domain::adventure::{AdventureStatus, OngoingAdventure};
 use crate::backend::domain::character::Character;
@@ -17,6 +21,7 @@ use crate::backend::persistence::lore_persistence::insert_default_lore;
 use crate::backend::persistence::message_persistence::{
     delete_messages, fetch_last_n, insert_messages,
 };
+use crate::backend::persistence::player_persistence::get_username;
 use crate::backend::persistence::session_persistence::{
     activate_first_session_act, create_session, fetch_session_last_n, get_active_session_act,
     get_all_sessions, get_session_acts, get_session_character_appearance, get_session_facts,
@@ -51,6 +56,10 @@ pub enum AdventureManagerError {
     NotDraft(String),
     #[error("could not bring the engines up: {0}")]
     FailureWithEngines(#[from] EnginesError),
+    #[error(transparent)]
+    Export(#[from] SchemaExporterError),
+    #[error(transparent)]
+    Import(#[from] SchemaImporterError),
 }
 
 pub enum AdventureStartEvent {
@@ -66,6 +75,8 @@ pub struct AdventureManager {
     pool: SqlitePool,
     config: ConfigHandle,
     engines: EnginesHandle,
+    schema_exporter: SchemaExporter,
+    schema_importer: SchemaImporter,
 }
 
 impl AdventureManager {
@@ -74,13 +85,24 @@ impl AdventureManager {
         pool: SqlitePool,
         config: ConfigHandle,
         engines: EnginesHandle,
+        schema_exporter: SchemaExporter,
+        schema_importer: SchemaImporter,
     ) -> Self {
         Self {
             state,
             pool,
             config,
             engines,
+            schema_exporter,
+            schema_importer,
         }
+    }
+
+    /// Points exports at another folder; tests use it so they never touch the
+    /// user's `export/` directory.
+    pub fn with_export_dir(mut self, export_dir: impl Into<PathBuf>) -> Self {
+        self.schema_exporter = self.schema_exporter.clone().with_export_dir(export_dir);
+        self
     }
 
     pub async fn create_adventure(
@@ -92,12 +114,14 @@ impl AdventureManager {
         let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
 
         let adventure_id = Uuid::new_v4();
+        let author = get_username(&mut conn).await?;
         let adventure_summary = insert_adventure(
             &mut conn,
             adventure_id,
             title.as_str(),
             headline.as_str(),
             tone.as_str(),
+            &author,
             vec![],
         )
         .await?;
@@ -542,6 +566,51 @@ impl AdventureManager {
             Ok(guard) => MemorySnapshot::from_state(&guard),
             Err(_) => MemorySnapshot::default(),
         }
+    }
+}
+
+impl AdventureManager {
+    /// Writes the authored adventure into `<export_dir>/<key>.zip` and returns
+    /// the package path. Reads the original tables, never the live session, so
+    /// an adventure already in play still exports as the story its author wrote.
+    pub async fn export_adventure(
+        &self,
+        adventure_id: Uuid,
+    ) -> Result<PathBuf, AdventureManagerError> {
+        let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
+        let adventure = get_adventure(&mut conn, adventure_id).await?;
+
+        let mut acts = get_acts(&mut conn, adventure_id).await?;
+        acts.sort_by_key(|act| act.ordinal);
+        let state = get_state(&mut conn, adventure_id)
+            .await?
+            .unwrap_or_else(|| State::new(Uuid::new_v4(), adventure_id));
+        let facts = get_facts(&mut conn, adventure_id).await?;
+
+        let document = self.schema_exporter.export_adventure(
+            &adventure,
+            acts.iter().collect(),
+            &state,
+            facts.iter().collect(),
+        )?;
+
+        Ok(self.schema_exporter.package_path(&document.adventure.key))
+    }
+
+    /// Imports a package as a new adventure and returns its id.
+    pub async fn import_adventure(
+        &self,
+        package_path: &Path,
+    ) -> Result<Uuid, AdventureManagerError> {
+        Ok(self
+            .schema_importer
+            .import_adventure(&self.pool, package_path)
+            .await?)
+    }
+
+    pub async fn get_player_username(&self) -> Result<String, AdventureManagerError> {
+        let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
+        Ok(get_username(&mut conn).await?)
     }
 }
 

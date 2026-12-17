@@ -19,7 +19,7 @@ use crate::backend::{
         characters_persistence::insert_character, db::open_pool, error::PersistenceError,
         fact_persistence::upsert_facts, lore_persistence::insert_lore,
         message_persistence::insert_messages, narrator_persistence::insert_default_narrator,
-        state_persistence::upsert_state,
+        player_persistence::get_username, state_persistence::upsert_state,
     },
 };
 pub const DEFAULT_PLAYER_NAME: &'static str = "Wren Ashby";
@@ -476,15 +476,18 @@ async fn seed_connection(
 ) -> Result<Adventure, PersistenceError> {
     let adventure_id = Uuid::new_v4();
     let tags: Vec<String> = seed.tags.iter().map(|t| t.to_string()).collect();
+    let author = get_username(&mut *tx).await?;
     let adventure_summary = insert_adventure(
         &mut *tx,
         adventure_id,
         seed.title,
         seed.description,
         seed.tone.unwrap_or_default(),
+        &author,
         tags,
     )
     .await?;
+    let provenance = adventure_summary.provenance.clone();
 
     let narrator_id = Uuid::new_v4();
     insert_default_narrator(&mut *tx, narrator_id, adventure_summary.id).await?;
@@ -659,7 +662,8 @@ async fn seed_connection(
         AdventureStatus::Private,
         adventure_summary.created_at,
         adventure_summary.updated_at,
-    );
+    )
+    .with_provenance(provenance);
     adventure.add_tags(seed.tags.iter().map(|t| t.to_string()).collect());
     for character in characters {
         adventure.add_character(character);

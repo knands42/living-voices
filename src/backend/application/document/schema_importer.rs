@@ -69,6 +69,7 @@ pub enum SchemaImporterError {
     Database(#[from] PersistenceError),
 }
 
+#[derive(Clone, Debug)]
 pub struct SchemaImporter {
     pub character_gallery: CharacterGallery,
     pub adventure_gallery: AdventureGallery,
@@ -319,6 +320,7 @@ async fn persist(pool: &SqlitePool, document: &Document) -> Result<Uuid, SchemaI
         &packaged.title,
         &packaged.headline,
         &packaged.tone,
+        &packaged.provenance.author,
         packaged.tags.clone(),
     )
     .await?;

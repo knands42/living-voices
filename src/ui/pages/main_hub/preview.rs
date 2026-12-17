@@ -61,7 +61,7 @@ pub fn adventure_preview_popup(home_state: &State) -> Element<'_, Message> {
     let card_height = (home_state.window_height - 72.0).clamp(MIN_CARD_HEIGHT, MAX_CARD_HEIGHT);
 
     let content = match home_state.preview.as_ref() {
-        Some(PreviewState::Ready(preview)) => ready(preview, card_width, card_height),
+        Some(PreviewState::Ready(preview)) => ready(preview, home_state, card_width, card_height),
         Some(PreviewState::Failed(error)) => failed(error),
         _ => loading(),
     };
@@ -80,7 +80,12 @@ pub fn adventure_preview_popup(home_state: &State) -> Element<'_, Message> {
     .into()
 }
 
-fn ready(preview: &AdventurePreview, width: f32, height: f32) -> Element<'_, Message> {
+fn ready<'a>(
+    preview: &'a AdventurePreview,
+    home_state: &'a State,
+    width: f32,
+    height: f32,
+) -> Element<'a, Message> {
     let adventure = &preview.adventure;
     let hue = common::title_hue(&adventure.title);
 
@@ -94,7 +99,7 @@ fn ready(preview: &AdventurePreview, width: f32, height: f32) -> Element<'_, Mes
             )
             .height(Length::Fill),
             common::divider(),
-            footer(adventure),
+            footer(adventure, home_state),
         ]
         .width(Length::Fill)
         .height(Length::Fill),
@@ -288,10 +293,12 @@ fn portrait_art(member: &PreviewCast, height: f32) -> Element<'_, Message> {
     }
 }
 
-fn footer(adventure: &Adventure) -> Element<'_, Message> {
+fn footer<'a>(adventure: &'a Adventure, home_state: &'a State) -> Element<'a, Message> {
+    let started = home_state.catalogue.is_started(adventure.id);
     let (label, action) = match adventure.status {
         AdventureStatus::Draft => ("Edit the adventure", Message::EditAdventure(adventure.id)),
-        _ => ("Enter the adventure", Message::OpenAdventure(adventure.id)),
+        _ if started => ("Enter the adventure", Message::OpenAdventure(adventure.id)),
+        _ => ("Start a new session", Message::OpenAdventure(adventure.id)),
     };
 
     let tone = if adventure.tone.trim().is_empty() {
@@ -300,23 +307,54 @@ fn footer(adventure: &Adventure) -> Element<'_, Message> {
         adventure.tone.clone()
     };
 
-    container(
-        row![
-            text(format!("Tone: {tone}"))
-                .size(12.0)
-                .color(theme::TEXT_DIM),
-            Space::new().width(Length::Fill),
+    let notice: Element<'a, Message> = match home_state.export_status.as_deref() {
+        Some(status) => text(status.to_string())
+            .size(11.0)
+            .color(theme::TEXT_MUTED)
+            .width(Length::Fill)
+            .wrapping(Wrapping::Word)
+            .into(),
+        None => Space::new().height(Length::Shrink).into(),
+    };
+
+    let mut buttons = row![].spacing(10.0).align_y(Alignment::Center);
+    if home_state.shows_export(&adventure.provenance.author) {
+        buttons = buttons.push(
+            button(text("Export").size(12.5))
+                .padding([8.0, 16.0])
+                .style(theme::back_button)
+                .on_press(Message::ExportAdventure(adventure.id)),
+        );
+    }
+    buttons = buttons
+        .push(
             button(text("Close").size(12.5))
                 .padding([8.0, 16.0])
                 .style(theme::back_button)
                 .on_press(Message::AdventurePreviewClosed),
+        )
+        .push(
             button(text(label).size(13.0))
                 .padding([10.0, 20.0])
                 .style(theme::send_button)
                 .on_press(action),
+        );
+
+    container(
+        column![
+            notice,
+            row![
+                text(format!("Tone: {tone}"))
+                    .size(12.0)
+                    .color(theme::TEXT_DIM),
+                Space::new().width(Length::Fill),
+                buttons,
+            ]
+            .spacing(10.0)
+            .align_y(Alignment::Center)
+            .width(Length::Fill),
         ]
-        .spacing(10.0)
-        .align_y(Alignment::Center)
+        .spacing(6.0)
         .width(Length::Fill),
     )
     .padding([12.0, 22.0])

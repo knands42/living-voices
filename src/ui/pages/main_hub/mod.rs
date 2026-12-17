@@ -41,6 +41,7 @@ pub enum Message {
         lore_images: Vec<(Uuid, PathBuf)>,
     },
     ShelfLoaded(Vec<OngoingAdventure>),
+    PlayerLoaded(String),
     SetupRequested,
     OpenAdventurePreview(Uuid),
     OpenAdventure(Uuid),
@@ -58,6 +59,8 @@ pub enum Message {
         preview: Result<AdventurePreview, String>,
     },
     AdventurePreviewClosed,
+    ExportAdventure(Uuid),
+    AdventureExported(Result<PathBuf, String>),
     Noop,
 }
 
@@ -95,6 +98,8 @@ pub struct State {
     new_adventure_draft: AdventureCreationDraft,
     preview: Option<PreviewState>,
     preview_token: u64, // TODO: Why this token is needed?
+    username: String,
+    export_status: Option<String>,
     window_width: f32,
     window_height: f32,
 }
@@ -118,6 +123,8 @@ impl State {
             new_adventure_draft: AdventureCreationDraft::default(),
             preview: None,
             preview_token: 0,
+            username: String::new(),
+            export_status: None,
             window_width: layout::DEFAULT_WINDOW.width,
             window_height: layout::DEFAULT_WINDOW.height,
         };
@@ -144,10 +151,12 @@ impl State {
                     .collect();
             }
             Message::ShelfLoaded(shelf) => self.catalogue.shelf = shelf,
+            Message::PlayerLoaded(username) => self.username = username,
             Message::SetupRequested => return (Task::none(), Event::Show(Page::Setup)),
             Message::OpenAdventurePreview(adventure_id) => {
                 self.preview_token += 1;
                 self.preview = Some(PreviewState::Loading);
+                self.export_status = None;
                 return (
                     self.load_preview(self.preview_token, adventure_id),
                     Event::None,
@@ -175,6 +184,17 @@ impl State {
             Message::AdventurePreviewClosed => {
                 self.preview = None;
                 self.preview_token += 1;
+                self.export_status = None;
+            }
+            Message::ExportAdventure(adventure_id) => {
+                self.export_status = None;
+                return (self.export_adventure(adventure_id), Event::None);
+            }
+            Message::AdventureExported(result) => {
+                self.export_status = Some(match result {
+                    Ok(path) => format!("Exported to {}", path.display()),
+                    Err(error) => format!("Could not export: {error}"),
+                });
             }
             Message::SearchChanged(query) => self.query = query,
             Message::TagSelected(tag) => self.active_tag = tag,
@@ -241,6 +261,16 @@ impl State {
         }
     }
 
+    pub(super) fn is_mine(&self, author: &str) -> bool {
+        author == self.username
+    }
+
+    /// Until there is a profile page the username is empty and there is no
+    /// author to compare against, so export stays visible for every adventure.
+    pub(super) fn shows_export(&self, author: &str) -> bool {
+        self.username.is_empty() || self.is_mine(author)
+    }
+
     fn load(&self) -> Task<Message> {
         let handle = self.handle.clone();
         let adventure_manager = self.adventure_manager.clone();
@@ -250,6 +280,7 @@ impl State {
             Task::perform(
                 on_tokio(handle.clone(), {
                     let adventure_manager = adventure_manager.clone();
+                    let adventure_gallery = adventure_gallery.clone();
                     async move {
                         let adventures = adventure_manager.get_adventures_summaries().await?;
                         let lore_images = adventures
@@ -272,12 +303,40 @@ impl State {
                 },
             ),
             Task::perform(
-                on_tokio(handle, async move {
-                    adventure_manager.get_ongoing_adventures().await
+                on_tokio(handle.clone(), {
+                    let adventure_manager = adventure_manager.clone();
+                    async move { adventure_manager.get_ongoing_adventures().await }
                 }),
                 |result| Message::ShelfLoaded(loaded(result, "ongoing adventures")),
             ),
+            Task::perform(
+                on_tokio(handle, async move {
+                    adventure_manager.get_player_username().await
+                }),
+                |result| Message::PlayerLoaded(loaded(result, "player username")),
+            ),
         ])
+    }
+
+    fn export_adventure(&self, adventure_id: Uuid) -> Task<Message> {
+        let handle = self.handle.clone();
+        let adventure_manager = self.adventure_manager.clone();
+
+        Task::perform(
+            on_tokio(handle, async move {
+                adventure_manager
+                    .export_adventure(adventure_id)
+                    .await
+                    .map_err(|err| err.to_string())
+            }),
+            |result| {
+                Message::AdventureExported(match result {
+                    Some(Ok(path)) => Ok(path),
+                    Some(Err(err)) => Err(err),
+                    None => Err("export task failed".to_string()),
+                })
+            },
+        )
     }
 
     fn create_adventure(&self, draft: AdventureCreationDraft) -> Task<Message> {

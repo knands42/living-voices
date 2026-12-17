@@ -2,7 +2,8 @@ use crate::backend::application::helper::{
     detached_adventure_manager, setup_db, start_adventure_with_default_cast,
 };
 use living_voices::backend::application::{
-    adventure_manager::AdventureManagerError, state::SharedState,
+    adventure_manager::{AdventureManager, AdventureManagerError},
+    state::SharedState,
 };
 use living_voices::backend::domain::adventure::AdventureStatus;
 use living_voices::backend::domain::memory::{Act, ActStatus, Fact};
@@ -638,4 +639,127 @@ async fn the_hub_lists_every_adventure_and_only_the_ones_underway() {
     assert_eq!(ongoing[0].adventure.id, underway.id);
     assert_eq!(ongoing[0].current_act, 0);
     assert_eq!(ongoing[0].total_acts, 2);
+}
+
+#[tokio::test]
+async fn created_adventures_are_signed_with_the_player_username() {
+    use living_voices::backend::persistence::player_persistence::set_username;
+
+    let (pool, _db) = setup_db().await;
+    let state = SharedState::new();
+    let adventure_manager = detached_adventure_manager(&state, &pool);
+    {
+        let mut conn = pool.acquire().await.expect("acquire");
+        set_username(&mut conn, "Foxu").await.expect("set username");
+    }
+
+    let adventure = adventure_manager
+        .create_adventure("Signed tale".into(), "By the player".into(), "calm".into())
+        .await
+        .expect("create adventure");
+
+    assert_eq!(adventure.provenance.author, "Foxu");
+
+    let mut conn = pool.acquire().await.expect("acquire");
+    let author: String = sqlx::query_scalar("SELECT author FROM adventure WHERE id = ?1")
+        .bind(adventure.id.to_string())
+        .fetch_one(&mut *conn)
+        .await
+        .expect("author");
+    assert_eq!(author, "Foxu");
+}
+
+#[tokio::test]
+async fn seeded_adventures_are_signed_with_the_player_username() {
+    use living_voices::backend::persistence::player_persistence::set_username;
+    use living_voices::backend::persistence::seed_one;
+
+    let (pool, db) = setup_db().await;
+    {
+        let mut conn = pool.acquire().await.expect("acquire");
+        set_username(&mut conn, "Foxu").await.expect("set username");
+    }
+
+    let id = seed_one(db.0.to_string_lossy().as_ref(), "The Ghost Light")
+        .await
+        .expect("seed adventure");
+
+    let author: String = sqlx::query_scalar("SELECT author FROM adventure WHERE id = ?1")
+        .bind(id.to_string())
+        .fetch_one(&pool)
+        .await
+        .expect("author");
+    assert_eq!(author, "Foxu");
+}
+
+#[tokio::test]
+async fn export_and_import_round_trip_through_the_manager() {
+    use living_voices::backend::application::document::schema_exporter::SchemaExporter;
+    use living_voices::backend::application::document::schema_importer::SchemaImporter;
+    use living_voices::backend::application::engines::EnginesHandle;
+    use living_voices::backend::application::gallery::adventure_gallery::AdventureGallery;
+    use living_voices::backend::application::gallery::character_gallery::CharacterGallery;
+    use living_voices::config::{Config, ConfigHandle};
+
+    let (pool, _db) = setup_db().await;
+    let state = SharedState::new();
+    let root = std::env::temp_dir().join(format!(
+        "living_voices_manager_export_{}",
+        uuid::Uuid::new_v4()
+    ));
+    let gallery = root.join("gallery");
+    let export_dir = root.join("export");
+
+    let mut config = Config::default();
+    config.settings.models.image.output_dir = gallery.clone();
+    let character_gallery = CharacterGallery::new(gallery.clone());
+    let adventure_gallery = AdventureGallery::new(gallery);
+    let schema_exporter = SchemaExporter::new(character_gallery.clone(), adventure_gallery.clone())
+        .with_export_dir(&export_dir);
+    let schema_importer = SchemaImporter::new(character_gallery, adventure_gallery);
+    let adventure_manager = AdventureManager::new(
+        state.clone(),
+        pool.clone(),
+        ConfigHandle::new(config),
+        EnginesHandle::detached(),
+        schema_exporter,
+        schema_importer,
+    );
+
+    let adventure = adventure_manager
+        .create_adventure("Salt Road".into(), "A road".into(), "calm".into())
+        .await
+        .expect("create adventure");
+    adventure_manager
+        .upsert_act(&Act::new(adventure.id, 1, "Reach the salt road"))
+        .await
+        .expect("upsert act");
+
+    let package = adventure_manager
+        .export_adventure(adventure.id)
+        .await
+        .expect("export adventure");
+    assert!(
+        package.is_file(),
+        "package missing at {}",
+        package.display()
+    );
+
+    let imported_id = adventure_manager
+        .import_adventure(&package)
+        .await
+        .expect("import adventure");
+
+    let mut conn = pool.acquire().await.expect("acquire");
+    let imported = get_adventure(&mut conn, imported_id)
+        .await
+        .expect("read imported adventure");
+    assert_eq!(imported.title, "Salt Road");
+    assert_eq!(imported.provenance.author, adventure.provenance.author);
+
+    let acts = get_acts(&mut conn, imported_id).await.expect("acts");
+    assert_eq!(acts.len(), 1);
+    assert_eq!(acts[0].goal, "Reach the salt road");
+
+    let _ = std::fs::remove_dir_all(&root);
 }

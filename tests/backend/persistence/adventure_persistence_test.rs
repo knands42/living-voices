@@ -19,13 +19,14 @@ async fn insert_adventure_persists_core_columns() {
         "Tides of Glass",
         "A drowned city",
         "tense",
+        "Mara Venn",
         vec![],
     )
     .await
     .expect("insert");
 
-    let (title, headline, tone): (String, String, String) =
-        sqlx::query_as("SELECT title, headline, tone FROM adventure WHERE id = ?1")
+    let (title, headline, tone, author): (String, String, String, String) =
+        sqlx::query_as("SELECT title, headline, tone, author FROM adventure WHERE id = ?1")
             .bind(adventure_id.to_string())
             .fetch_one(&pool)
             .await
@@ -33,6 +34,7 @@ async fn insert_adventure_persists_core_columns() {
     assert_eq!(title, "Tides of Glass");
     assert_eq!(headline, "A drowned city");
     assert_eq!(tone, "tense");
+    assert_eq!(author, "Mara Venn");
 }
 
 #[tokio::test]
@@ -45,6 +47,7 @@ async fn insert_adventure_normalizes_and_attaches_tags() {
         adventure_id,
         "A",
         "B",
+        "",
         "",
         vec!["Coastal".into(), "Mystery".into()],
     )
@@ -73,6 +76,7 @@ async fn get_adventure_summaries_includes_tags() {
         "A",
         "B",
         "",
+        "",
         vec!["fantasy".into(), "dark".into()],
     )
     .await
@@ -97,7 +101,7 @@ async fn an_authored_provenance_survives_the_round_trip() {
     let (pool, _db) = setup_db().await;
     let mut conn = pool.acquire().await.expect("acquire");
     let adventure_id = Uuid::new_v4();
-    insert_adventure(&mut conn, adventure_id, "A", "B", "", vec![])
+    insert_adventure(&mut conn, adventure_id, "A", "B", "", "", vec![])
         .await
         .expect("insert");
     let adventure = Adventure::new(

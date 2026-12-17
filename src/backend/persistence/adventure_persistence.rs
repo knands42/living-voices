@@ -276,17 +276,19 @@ pub async fn insert_adventure(
     title: &str,
     headline: &str,
     tone: &str,
+    author: &str,
     tags: Vec<String>,
 ) -> Result<AdventureSummary, PersistenceError> {
     let adventure_row: AdventureRow = sqlx::query_as(
-        "INSERT INTO adventure (id, title, headline, tone)
-         VALUES (?1, ?2, ?3, ?4)
+        "INSERT INTO adventure (id, title, headline, tone, author)
+         VALUES (?1, ?2, ?3, ?4, ?5)
          RETURNING *",
     )
     .bind(id.to_string())
     .bind(title)
     .bind(headline)
     .bind(tone)
+    .bind(author)
     .fetch_one(&mut *conn)
     .await?;
 

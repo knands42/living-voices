@@ -11,7 +11,7 @@ use living_voices::backend::persistence::message_persistence::insert_messages;
 
 pub async fn seed_adventure(pool: &SqlitePool) -> AdventureSummary {
     let mut conn = pool.acquire().await.expect("acquire");
-    insert_adventure(&mut conn, Uuid::new_v4(), "A", "B", "", vec![])
+    insert_adventure(&mut conn, Uuid::new_v4(), "A", "B", "", "", vec![])
         .await
         .expect("insert adventure")
 }
