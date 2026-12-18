@@ -80,6 +80,39 @@ fn loras_collects_one_adapter_per_path_from_the_cast() {
 }
 
 #[test]
+fn a_solo_adventure_feeds_its_companion_adapter_and_leaves_the_image_one_home() {
+    // Given the player beside one companion who carries both kinds of adapter
+    let mut adventure = new_adventure();
+    let mut mira = Character::draft(adventure.id);
+    mira.name = "Mira".to_string();
+    mira.loras = vec![
+        Lora::text("sarcasm.gguf", 0.4),
+        Lora::image("mira-look.safetensors", 1.0),
+    ];
+    adventure.add_character(mira);
+    adventure.add_character(Character::new(
+        Uuid::new_v4(),
+        "You".to_string(),
+        "female".to_string(),
+        adventure.id,
+        "A diver",
+        "",
+        CharacterStatus::Present,
+        true,
+    ));
+
+    // When the 1:1 adventure is read for what the chat engine must load
+    let solo = adventure.solo_companion().is_some();
+    let loras = adventure.loras();
+
+    // Then the companion's text adapter comes at its saved scale, image stays with ComfyUI
+    assert!(solo, "one companion is a solo adventure");
+    assert_eq!(loras.len(), 1);
+    assert_eq!(loras[0].name, "sarcasm.gguf");
+    assert_eq!(loras[0].scale, 0.4);
+}
+
+#[test]
 fn status_round_trips_through_its_string_form() {
     for status in [
         AdventureStatus::Draft,

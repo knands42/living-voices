@@ -380,7 +380,7 @@ fn adapter_fields<'a>(character: &'a Character, adapters: &'a Adapters) -> Eleme
             LoraKind::Text,
             &adapters.text,
             "TEXT ADAPTER",
-            "GGUF LoRA for the chat engine: pick one and it is copied into llama/loras when you save.",
+            "GGUF LoRA for the chat engine: pick one and it is copied into llama/loras when you save. Meant for a solo adventure (one companion): the adapter loads into the engine, so in a bigger cast it would tint every voice — the narrator included while it has no engine of its own.",
             "/path/to/voice.gguf",
         ),
         adapter_field(
