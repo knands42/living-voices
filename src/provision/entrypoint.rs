@@ -138,6 +138,9 @@ where
         model::ensure_narrator_model(&mut *on_progress).await?;
     }
     model::ensure_memory_model(&mut *on_progress).await?;
+    if let Err(err) = model::ensure_adapters(&mut *on_progress).await {
+        log::warn!("voice adapters unavailable: {err}");
+    }
     Ok(())
 }
 

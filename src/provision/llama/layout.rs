@@ -25,6 +25,29 @@ pub const MEMORY_MODEL_ALIAS: &str = "qwen2.5-7b-memory-distiller.Q4_K_M.gguf";
 /// The engine binary, shipped next to `models/`.
 pub const LLAMA_SERVER_BIN: &str = "llama-server";
 
+/// Voice adapters live as assets of the `voice-adapters` release. Every one is
+/// trained for the llama-3.1-8b base the chat engine serves, so they come down
+/// with the models and a fresh install can pick a voice in the builder.
+pub const VOICE_ADAPTERS_URL: &str =
+    "https://github.com/knands42/living-voices/releases/download/voice-adapters";
+
+pub const PROVIDED_ADAPTERS: &[&str] = &[
+    "goodness.gguf",
+    "humor.gguf",
+    "impulsiveness.gguf",
+    "loving.gguf",
+    "mathematical.gguf",
+    "nonchalance.gguf",
+    "poeticism.gguf",
+    "remorse.gguf",
+    "sarcasm.gguf",
+    "sycophancy.gguf",
+];
+
+pub fn adapter_url(file: &str) -> String {
+    format!("{VOICE_ADAPTERS_URL}/{file}")
+}
+
 /// Whether the narrator role loads anything the cast engine does not already hold.
 pub fn narrator_has_own_weights() -> bool {
     NARRATOR_MODEL_FILE != CHAT_MODEL_FILE

@@ -61,8 +61,9 @@ pub enum Message {
 
     // gallery lightbox
     GalleryImageOpened(Uuid, usize),
+    PortraitOpened(Uuid),
     GalleryImageStepped(i8),
-    CloseGalleryImage,
+    CloseImage,
 
     // lore lightbox
     ToggleLore,
@@ -131,6 +132,14 @@ impl GallerySlide {
     }
 }
 
+/// What the image lightbox is showing. A portrait is a single image (no
+/// stepping); a gallery entry reuses the pointer into the loaded gallery.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImageViewer {
+    Portrait(Uuid),
+    Gallery(GallerySlide),
+}
+
 pub struct OngoingAdventure {
     pub warming: bool,
     pub adventure: Adventure,
@@ -145,7 +154,7 @@ pub struct OngoingAdventure {
     pub reply_error: Option<String>,
     pub lore_open: bool,
     pub cast_selected: Option<Uuid>,
-    pub gallery_slide: Option<GallerySlide>,
+    pub image_viewer: Option<ImageViewer>,
 }
 
 impl OngoingAdventure {
@@ -171,7 +180,7 @@ impl OngoingAdventure {
             reply_error: None,
             lore_open: false,
             cast_selected: None,
-            gallery_slide: None,
+            image_viewer: None,
         }
     }
 
@@ -294,28 +303,34 @@ impl<
             }
             Message::GalleryImageOpened(character_id, index) => {
                 if let Some(scene) = self.scene.as_mut() {
-                    scene.gallery_slide = Some(GallerySlide {
+                    scene.image_viewer = Some(ImageViewer::Gallery(GallerySlide {
                         character_id,
                         index,
-                    });
+                    }));
+                }
+            }
+            Message::PortraitOpened(character_id) => {
+                if let Some(scene) = self.scene.as_mut() {
+                    scene.image_viewer = Some(ImageViewer::Portrait(character_id));
                 }
             }
             Message::GalleryImageStepped(delta) => {
-                if let Some(scene) = self.scene.as_mut()
-                    && let Some(slide) = scene.gallery_slide
-                {
-                    let stepped = scene
-                        .galleries
-                        .get(&slide.character_id)
-                        .map(|images| slide.stepped(images.len(), delta));
+                if let Some(scene) = self.scene.as_mut() {
+                    let stepped = match scene.image_viewer {
+                        Some(ImageViewer::Gallery(slide)) => scene
+                            .galleries
+                            .get(&slide.character_id)
+                            .map(|images| ImageViewer::Gallery(slide.stepped(images.len(), delta))),
+                        _ => None,
+                    };
                     if let Some(stepped) = stepped {
-                        scene.gallery_slide = Some(stepped);
+                        scene.image_viewer = Some(stepped);
                     }
                 }
             }
-            Message::CloseGalleryImage => {
+            Message::CloseImage => {
                 if let Some(scene) = self.scene.as_mut() {
-                    scene.gallery_slide = None;
+                    scene.image_viewer = None;
                 }
             }
             Message::RevealToggled(rail) => {
@@ -383,17 +398,33 @@ impl<
 
         if scene.lore_open {
             layers.push(lore::lightbox(scene, self.lore_image.as_ref()));
-        } else if let Some(slide) = scene.gallery_slide
-            && let Some(images) = scene.galleries.get(&slide.character_id)
-            && let Some(art) = images.get(slide.index)
-        {
-            layers.push(cast::lightbox(
-                art,
-                slide.index,
-                images.len(),
-                self.window_width,
-                self.window_height,
-            ));
+        } else if let Some(viewer) = scene.image_viewer {
+            match viewer {
+                ImageViewer::Portrait(character_id) => {
+                    if let Some(art) = scene.portraits.get(&character_id) {
+                        layers.push(cast::lightbox(
+                            art,
+                            0,
+                            1,
+                            self.window_width,
+                            self.window_height,
+                        ));
+                    }
+                }
+                ImageViewer::Gallery(slide) => {
+                    if let Some(images) = scene.galleries.get(&slide.character_id)
+                        && let Some(art) = images.get(slide.index)
+                    {
+                        layers.push(cast::lightbox(
+                            art,
+                            slide.index,
+                            images.len(),
+                            self.window_width,
+                            self.window_height,
+                        ));
+                    }
+                }
+            }
         }
 
         // Keep the page under a Stack even when nothing overlays it so the cast

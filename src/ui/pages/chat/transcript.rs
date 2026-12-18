@@ -1,4 +1,4 @@
-use iced::widget::{Space, button, column, container, row, scrollable, text};
+use iced::widget::{Space, button, column, container, mouse_area, row, scrollable, text};
 use iced::{Alignment, Element, Length};
 
 use crate::backend::domain::message::Message as MessageLine;
@@ -176,12 +176,14 @@ fn speech<'a>(chat_state: &'a OngoingAdventure, message: &'a MessageLine) -> Ele
         .max_width(BUBBLE_LENGTH)
         .style(move |_theme| theme::bubble(hue, is_player, 1.0));
 
-    let avatar = match message
-        .character_id
-        .and_then(|id| chat_state.portraits.get(&id))
-    {
-        Some(handle) => common::portrait(handle, hue, AVATAR, 0.55),
-        None => common::initials(&common::initials_of(speaker_name), hue, AVATAR, 0.55),
+    let avatar: Element<'a, Message> = match message.character_id {
+        Some(character_id) => match chat_state.portraits.get(&character_id) {
+            Some(handle) => mouse_area(common::portrait(handle, hue, AVATAR, 0.55))
+                .on_press(Message::PortraitOpened(character_id))
+                .into(),
+            None => common::initials(&common::initials_of(speaker_name), hue, AVATAR, 0.55).into(),
+        },
+        None => common::initials(&common::initials_of(speaker_name), hue, AVATAR, 0.55).into(),
     };
 
     if is_player {

@@ -218,12 +218,19 @@ fn character_page<'a>(
 ) -> Element<'a, Message> {
     let hue = common::name_hue(character.name.as_str());
     let art: Element<'a, Message> = match portrait {
-        Some(handle) => image(handle.clone())
+        Some(handle) => mouse_area(
+            container(
+                image(handle.clone())
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .content_fit(ContentFit::Cover)
+                    .border_radius(12),
+            )
             .width(Length::Fill)
-            .height(Length::Fixed(PORTRAIT_HEIGHT))
-            .content_fit(ContentFit::Cover)
-            .border_radius(12)
-            .into(),
+            .height(Length::Fixed(PORTRAIT_HEIGHT)),
+        )
+        .on_press(Message::PortraitOpened(character.id))
+        .into(),
         None => container(common::initials(
             &common::initials_of(character.name.as_str()),
             hue,
@@ -424,7 +431,7 @@ pub fn lightbox<'a>(
                     button(text("Close").size(12.5).font(common::semibold()))
                         .padding([9.0, 18.0])
                         .style(theme::back_button)
-                        .on_press(Message::CloseGalleryImage),
+                        .on_press(Message::CloseImage),
                 ]
                 .width(Length::Fill)
                 .align_y(Alignment::Center),
@@ -451,7 +458,7 @@ pub fn lightbox<'a>(
             .align_y(Alignment::Center)
             .style(theme::lightbox),
     )
-    .on_press(Message::CloseGalleryImage)
+    .on_press(Message::CloseImage)
     .into()
 }
 
@@ -523,14 +530,17 @@ fn cast_row<'a>(
     portrait: Option<&'a image::Handle>,
 ) -> Element<'a, Message> {
     let hue = common::name_hue(character.name.as_str());
-    let avatar = match portrait {
-        Some(handle) => common::portrait(handle, hue, CAST_AVATAR, 0.55),
+    let avatar: Element<'a, Message> = match portrait {
+        Some(handle) => mouse_area(common::portrait(handle, hue, CAST_AVATAR, 0.55))
+            .on_press(Message::PortraitOpened(character.id))
+            .into(),
         None => common::initials(
             &common::initials_of(character.name.as_str()),
             hue,
             CAST_AVATAR,
             0.55,
-        ),
+        )
+        .into(),
     };
 
     let mut name = row![
