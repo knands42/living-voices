@@ -356,29 +356,70 @@ fn gallery_thumb(
     .into()
 }
 
-/// A single gallery image blown up and centred over a dimmed page.
+/// A single gallery image blown up and centred over a dimmed page, with the
+/// neighbouring images one click away on the side rails.
 pub fn lightbox<'a>(
     handle: &'a image::Handle,
+    index: usize,
+    total: usize,
     window_width: f32,
     window_height: f32,
 ) -> Element<'a, Message> {
     let width = (window_width - 120.0).clamp(320.0, 1180.0);
     let height = (window_height - 180.0).clamp(240.0, 860.0);
 
+    let previous: Element<'a, Message> = if total > 1 {
+        button(text("‹").size(28.0).font(common::brand()))
+            .padding([14.0, 15.0])
+            .style(theme::back_button)
+            .on_press(Message::GalleryImageStepped(-1))
+            .into()
+    } else {
+        Space::new().width(Length::Fixed(54.0)).into()
+    };
+
+    let next: Element<'a, Message> = if total > 1 {
+        button(text("›").size(28.0).font(common::brand()))
+            .padding([14.0, 15.0])
+            .style(theme::back_button)
+            .on_press(Message::GalleryImageStepped(1))
+            .into()
+    } else {
+        Space::new().width(Length::Fixed(54.0)).into()
+    };
+
+    let counter: Element<'a, Message> = if total > 1 {
+        text(format!("{} / {}", index + 1, total))
+            .size(12.0)
+            .color(theme::TEXT_MUTED)
+            .into()
+    } else {
+        Space::new().width(0.0).into()
+    };
+
     let card = container(
         column![
-            container(
-                image(handle.clone())
-                    .width(Length::Fill)
-                    .height(Length::Fill)
-                    .content_fit(ContentFit::Contain)
-                    .border_radius(10),
-            )
+            row![
+                previous,
+                container(
+                    image(handle.clone())
+                        .width(Length::Fill)
+                        .height(Length::Fill)
+                        .content_fit(ContentFit::Contain)
+                        .border_radius(10),
+                )
+                .width(Length::Fill)
+                .height(Length::Fill),
+                next,
+            ]
+            .spacing(10.0)
+            .align_y(Alignment::Center)
             .width(Length::Fill)
             .height(Length::Fill),
             common::divider(),
             container(
                 row![
+                    counter,
                     Space::new().width(Length::Fill),
                     button(text("Close").size(12.5).font(common::semibold()))
                         .padding([9.0, 18.0])

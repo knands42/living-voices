@@ -61,6 +61,7 @@ pub enum Message {
 
     // gallery lightbox
     GalleryImageOpened(Uuid, usize),
+    GalleryImageStepped(i8),
     CloseGalleryImage,
 
     // lore lightbox
@@ -109,6 +110,27 @@ enum Turn {
     Request,
 }
 
+/// Points into the gallery already held for one character; stepping only moves
+/// the index, no copy of the image list is kept for the lightbox.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GallerySlide {
+    pub character_id: Uuid,
+    pub index: usize,
+}
+
+impl GallerySlide {
+    fn stepped(self, len: usize, delta: i8) -> Self {
+        if len == 0 {
+            return self;
+        }
+
+        Self {
+            index: (self.index as isize + isize::from(delta)).rem_euclid(len as isize) as usize,
+            ..self
+        }
+    }
+}
+
 pub struct OngoingAdventure {
     pub warming: bool,
     pub adventure: Adventure,
@@ -123,7 +145,7 @@ pub struct OngoingAdventure {
     pub reply_error: Option<String>,
     pub lore_open: bool,
     pub cast_selected: Option<Uuid>,
-    pub gallery_image: Option<(Uuid, usize)>,
+    pub gallery_slide: Option<GallerySlide>,
 }
 
 impl OngoingAdventure {
@@ -149,7 +171,7 @@ impl OngoingAdventure {
             reply_error: None,
             lore_open: false,
             cast_selected: None,
-            gallery_image: None,
+            gallery_slide: None,
         }
     }
 
@@ -272,12 +294,28 @@ impl<
             }
             Message::GalleryImageOpened(character_id, index) => {
                 if let Some(scene) = self.scene.as_mut() {
-                    scene.gallery_image = Some((character_id, index));
+                    scene.gallery_slide = Some(GallerySlide {
+                        character_id,
+                        index,
+                    });
+                }
+            }
+            Message::GalleryImageStepped(delta) => {
+                if let Some(scene) = self.scene.as_mut()
+                    && let Some(slide) = scene.gallery_slide
+                {
+                    let stepped = scene
+                        .galleries
+                        .get(&slide.character_id)
+                        .map(|images| slide.stepped(images.len(), delta));
+                    if let Some(stepped) = stepped {
+                        scene.gallery_slide = Some(stepped);
+                    }
                 }
             }
             Message::CloseGalleryImage => {
                 if let Some(scene) = self.scene.as_mut() {
-                    scene.gallery_image = None;
+                    scene.gallery_slide = None;
                 }
             }
             Message::RevealToggled(rail) => {
@@ -345,13 +383,17 @@ impl<
 
         if scene.lore_open {
             layers.push(lore::lightbox(scene, self.lore_image.as_ref()));
-        } else if let Some((character_id, index)) = scene.gallery_image
-            && let Some(art) = scene
-                .galleries
-                .get(&character_id)
-                .and_then(|images| images.get(index))
+        } else if let Some(slide) = scene.gallery_slide
+            && let Some(images) = scene.galleries.get(&slide.character_id)
+            && let Some(art) = images.get(slide.index)
         {
-            layers.push(cast::lightbox(art, self.window_width, self.window_height));
+            layers.push(cast::lightbox(
+                art,
+                slide.index,
+                images.len(),
+                self.window_width,
+                self.window_height,
+            ));
         }
 
         // Keep the page under a Stack even when nothing overlays it so the cast
