@@ -160,7 +160,7 @@ impl<
         let width = self.window_width / self.scale_factor();
         let height = self.window_height / self.scale_factor();
         self.main_hub.set_window_size(width, height);
-        self.chat.set_window_width(width);
+        self.chat.set_window_size(width, height);
     }
 
     pub fn view(&self) -> Element<'_, Message> {

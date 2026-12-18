@@ -275,7 +275,7 @@ fn character_page<'a>(
 
     story
         .push(section_divider())
-        .push(gallery_section(gallery))
+        .push(gallery_section(gallery, character.id))
         .push(section_divider())
         .push(metadata(character))
         .into()
@@ -285,7 +285,10 @@ fn section_divider() -> Element<'static, Message> {
     container(common::divider()).padding([8.0, 0.0]).into()
 }
 
-fn gallery_section<'a>(images: &'a [image::Handle]) -> Element<'a, Message> {
+fn gallery_section<'a>(
+    images: &'a [image::Handle],
+    character_id: uuid::Uuid,
+) -> Element<'a, Message> {
     let body: Element<'a, Message> = if images.is_empty() {
         container(
             text("No images generated yet.")
@@ -312,7 +315,7 @@ fn gallery_section<'a>(images: &'a [image::Handle]) -> Element<'a, Message> {
             for _ in 0..GALLERY_COLUMNS {
                 if index < shown {
                     let faded = has_more && index == GALLERY_VISIBLE - 1;
-                    line = line.push(gallery_thumb(&images[index], faded));
+                    line = line.push(gallery_thumb(&images[index], faded, character_id, index));
                     index += 1;
                 } else {
                     line = line.push(Space::new().width(Length::FillPortion(1)));
@@ -331,14 +334,84 @@ fn gallery_section<'a>(images: &'a [image::Handle]) -> Element<'a, Message> {
         .into()
 }
 
-fn gallery_thumb(handle: &image::Handle, faded: bool) -> Element<'_, Message> {
-    image(handle.clone())
+fn gallery_thumb(
+    handle: &image::Handle,
+    faded: bool,
+    character_id: uuid::Uuid,
+    index: usize,
+) -> Element<'_, Message> {
+    mouse_area(
+        container(
+            image(handle.clone())
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .content_fit(ContentFit::Cover)
+                .border_radius(8)
+                .opacity(if faded { 0.35 } else { 1.0_f32 }),
+        )
         .width(Length::FillPortion(1))
-        .height(Length::Fixed(GALLERY_THUMB_HEIGHT))
-        .content_fit(ContentFit::Cover)
-        .border_radius(8)
-        .opacity(if faded { 0.35 } else { 1.0_f32 })
-        .into()
+        .height(Length::Fixed(GALLERY_THUMB_HEIGHT)),
+    )
+    .on_press(Message::GalleryImageOpened(character_id, index))
+    .into()
+}
+
+/// A single gallery image blown up and centred over a dimmed page.
+pub fn lightbox<'a>(
+    handle: &'a image::Handle,
+    window_width: f32,
+    window_height: f32,
+) -> Element<'a, Message> {
+    let width = (window_width - 120.0).clamp(320.0, 1180.0);
+    let height = (window_height - 180.0).clamp(240.0, 860.0);
+
+    let card = container(
+        column![
+            container(
+                image(handle.clone())
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .content_fit(ContentFit::Contain)
+                    .border_radius(10),
+            )
+            .width(Length::Fill)
+            .height(Length::Fill),
+            common::divider(),
+            container(
+                row![
+                    Space::new().width(Length::Fill),
+                    button(text("Close").size(12.5).font(common::semibold()))
+                        .padding([9.0, 18.0])
+                        .style(theme::back_button)
+                        .on_press(Message::CloseGalleryImage),
+                ]
+                .width(Length::Fill)
+                .align_y(Alignment::Center),
+            )
+            .padding([12.0, 18.0])
+            .width(Length::Fill),
+        ]
+        .width(Length::Fill)
+        .height(Length::Fill),
+    )
+    .padding(12.0)
+    .width(Length::Fixed(width))
+    .height(Length::Fixed(height))
+    .clip(true)
+    .style(theme::lightbox_card);
+
+    let card = mouse_area(card).on_press(Message::Noop);
+
+    mouse_area(
+        container(card)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(theme::lightbox),
+    )
+    .on_press(Message::CloseGalleryImage)
+    .into()
 }
 
 fn metadata(character: &Character) -> Element<'_, Message> {

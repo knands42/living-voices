@@ -15,7 +15,7 @@ use std::time::Instant;
 use iced::futures::SinkExt;
 use iced::futures::channel::mpsc::Sender;
 use iced::widget::image;
-use iced::widget::{Space, button, column, container, mouse_area, opaque, row, stack, text};
+use iced::widget::{Space, Stack, button, column, container, mouse_area, opaque, row, stack, text};
 use iced::{Alignment, Background, Element, Length, Task};
 use uuid::Uuid;
 
@@ -58,6 +58,10 @@ pub enum Message {
     // cast rail
     CharacterPicked(Uuid),
     CastPreviewClosed,
+
+    // gallery lightbox
+    GalleryImageOpened(Uuid, usize),
+    CloseGalleryImage,
 
     // lore lightbox
     ToggleLore,
@@ -119,6 +123,7 @@ pub struct OngoingAdventure {
     pub reply_error: Option<String>,
     pub lore_open: bool,
     pub cast_selected: Option<Uuid>,
+    pub gallery_image: Option<(Uuid, usize)>,
 }
 
 impl OngoingAdventure {
@@ -144,6 +149,7 @@ impl OngoingAdventure {
             reply_error: None,
             lore_open: false,
             cast_selected: None,
+            gallery_image: None,
         }
     }
 
@@ -205,6 +211,7 @@ pub struct State<
     open_token: u64,
     spinner: f32,
     window_width: f32,
+    window_height: f32,
     toggle_revealed: Option<layout::Rail>,
 }
 
@@ -237,6 +244,7 @@ impl<
                 open_token: 0,
                 spinner: 0.0,
                 window_width: layout::DEFAULT_WINDOW.width,
+                window_height: layout::DEFAULT_WINDOW.height,
                 toggle_revealed: None,
             },
             Task::none(),
@@ -261,6 +269,16 @@ impl<
             }
             Message::CastPreviewClosed => {
                 return (self.close_cast_preview(), Event::None);
+            }
+            Message::GalleryImageOpened(character_id, index) => {
+                if let Some(scene) = self.scene.as_mut() {
+                    scene.gallery_image = Some((character_id, index));
+                }
+            }
+            Message::CloseGalleryImage => {
+                if let Some(scene) = self.scene.as_mut() {
+                    scene.gallery_image = None;
+                }
             }
             Message::RevealToggled(rail) => {
                 self.toggle_revealed = (self.toggle_revealed != Some(rail)).then_some(rail);
@@ -323,15 +341,28 @@ impl<
         .height(Length::Fill)
         .style(theme::page);
 
-        if !scene.lore_open {
-            return page.into();
+        let mut layers: Vec<Element<'_, Message>> = vec![page.into()];
+
+        if scene.lore_open {
+            layers.push(lore::lightbox(scene, self.lore_image.as_ref()));
+        } else if let Some((character_id, index)) = scene.gallery_image
+            && let Some(art) = scene
+                .galleries
+                .get(&character_id)
+                .and_then(|images| images.get(index))
+        {
+            layers.push(cast::lightbox(art, self.window_width, self.window_height));
         }
 
-        stack![page, lore::lightbox(scene, self.lore_image.as_ref())].into()
+        // Keep the page under a Stack even when nothing overlays it so the cast
+        // rail's scroll state (the open character preview) survives closing a
+        // lightbox instead of snapping back to the cast list.
+        Stack::with_children(layers).into()
     }
 
-    pub fn set_window_width(&mut self, window_width: f32) {
+    pub fn set_window_size(&mut self, window_width: f32, window_height: f32) {
         self.window_width = window_width;
+        self.window_height = window_height;
 
         let laid_out = layout::chat_layout(window_width);
         let revealed_is_docked = self
