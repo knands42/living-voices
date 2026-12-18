@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use crate::backend::domain::adventure::{AdventureStatus, AdventureSummary, OngoingAdventure};
 use crate::ui::pages::main_hub::{Catalogue, Message, State};
 use crate::ui::{common, theme};
@@ -626,33 +628,41 @@ pub fn new_adventure_popup(home_state: &State) -> Element<'_, Message> {
 pub fn import_popup(home_state: &State) -> Element<'_, Message> {
     let importing = home_state.importing;
     let status = home_state.import_status.as_deref();
+    let package = Path::new(&home_state.import_path)
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| home_state.import_path.clone());
 
-    let label = if importing {
-        "Importing the package…"
+    let heading = if importing {
+        "Importing the package"
     } else {
-        "Path to the .zip package"
+        "Could not import"
     };
 
     let mut card = column![
         common::eyebrow("an imported tale"),
-        text("Bring a story in")
+        text(heading)
             .size(26.0)
             .color(theme::GOLD)
             .font(common::brand()),
-        text(label)
-            .size(12.0)
+        text(format!("Package: {package}"))
+            .size(12.5)
             .color(theme::TEXT_MUTED)
             .width(Length::Fill)
             .wrapping(Wrapping::Word),
-        text_input("/path/to/adventure.zip", &home_state.import_path)
-            .on_input(Message::ImportPathChanged)
-            .on_submit(Message::ImportSubmitted)
-            .padding([11.0, 13.0])
-            .size(13.0)
-            .style(theme::composer),
     ]
     .spacing(12.0)
     .width(Length::Fill);
+
+    if importing {
+        card = card.push(
+            text("Unpacking the cast, lore and pages…")
+                .size(12.0)
+                .color(theme::TEXT_DIM)
+                .width(Length::Fill)
+                .wrapping(Wrapping::Word),
+        );
+    }
 
     if let Some(status) = status {
         card = card.push(
@@ -664,29 +674,34 @@ pub fn import_popup(home_state: &State) -> Element<'_, Message> {
         );
     }
 
-    let submit = if importing {
-        button(text("Importing…").size(13.0))
-            .padding([10.0, 22.0])
-            .style(theme::send_button)
+    if importing {
+        card = card.push(
+            row![
+                Space::new().width(Length::Fill),
+                button(text("Importing…").size(13.0))
+                    .padding([10.0, 22.0])
+                    .style(theme::send_button),
+            ]
+            .width(Length::Fill)
+            .align_y(Alignment::Center),
+        );
     } else {
-        button(text("Import").size(13.0))
-            .padding([10.0, 22.0])
-            .style(theme::send_button)
-            .on_press(Message::ImportSubmitted)
-    };
-
-    card = card.push(
-        row![
-            button(text("Cancel").size(12.5))
-                .padding([9.0, 16.0])
-                .style(theme::back_button)
-                .on_press(Message::ImportCancelled),
-            Space::new().width(Length::Fill),
-            submit,
-        ]
-        .width(Length::Fill)
-        .align_y(Alignment::Center),
-    );
+        card = card.push(
+            row![
+                button(text("Close").size(12.5))
+                    .padding([9.0, 16.0])
+                    .style(theme::back_button)
+                    .on_press(Message::ImportCancelled),
+                Space::new().width(Length::Fill),
+                button(text("Choose another").size(13.0))
+                    .padding([10.0, 22.0])
+                    .style(theme::send_button)
+                    .on_press(Message::ImportRequested),
+            ]
+            .width(Length::Fill)
+            .align_y(Alignment::Center),
+        );
+    }
 
     let card = container(card.padding(24.0).width(Length::Fill))
         .width(Length::Fixed(540.0))

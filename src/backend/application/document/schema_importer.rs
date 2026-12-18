@@ -336,7 +336,7 @@ async fn persist(pool: &SqlitePool, document: &Document) -> Result<Uuid, SchemaI
     }
 
     // The document records no live act, so the last one is the one the story was in.
-    let last = packaged.acts.iter().map(|act| act.ordinal).max();
+    let first_act = packaged.acts.iter().map(|act| act.ordinal).min();
     for packaged_act in &packaged.acts {
         let mut act = Act::new(
             adventure_id,
@@ -344,7 +344,7 @@ async fn persist(pool: &SqlitePool, document: &Document) -> Result<Uuid, SchemaI
             packaged_act.goal.clone(),
         );
         act.trigger = packaged_act.trigger.clone();
-        if Some(packaged_act.ordinal) == last {
+        if Some(packaged_act.ordinal) == first_act {
             act.status = ActStatus::Active;
         }
 

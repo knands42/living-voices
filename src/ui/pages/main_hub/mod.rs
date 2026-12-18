@@ -3,7 +3,7 @@ mod header;
 mod preview;
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use iced::widget::image;
 use iced::widget::{Stack, column, container};
@@ -62,9 +62,8 @@ pub enum Message {
     ExportAdventure(Uuid),
     AdventureExported(Result<PathBuf, String>),
     ImportRequested,
-    ImportPathChanged(String),
+    ImportFilePicked(Option<String>),
     ImportCancelled,
-    ImportSubmitted,
     ImportFinished(Result<Uuid, String>),
     Noop,
 }
@@ -210,30 +209,33 @@ impl State {
                 });
             }
             Message::ImportRequested => {
-                self.import_open = true;
+                if self.importing {
+                    return (Task::none(), Event::None);
+                }
+                self.import_open = false;
                 self.import_path.clear();
                 self.import_status = None;
-                self.importing = false;
+                self.importing = true;
+                return (self.pick_import_file(), Event::None);
             }
-            Message::ImportPathChanged(path) => self.import_path = path,
+            Message::ImportFilePicked(file) => match file {
+                Some(path) if !path.trim().is_empty() => {
+                    self.import_path = path;
+                    self.import_open = true;
+                    self.importing = true;
+                    self.import_status = None;
+                    return (self.import_adventure(self.import_path.clone()), Event::None);
+                }
+                _ => {
+                    self.importing = false;
+                    self.import_path.clear();
+                }
+            },
             Message::ImportCancelled => {
                 if !self.importing {
                     self.import_open = false;
                     self.import_path.clear();
                     self.import_status = None;
-                }
-            }
-            Message::ImportSubmitted => {
-                if self.importing {
-                    return (Task::none(), Event::None);
-                }
-                let path = self.import_path.trim().to_string();
-                if path.is_empty() {
-                    self.import_status = Some("Paste the path to a .zip package.".to_string());
-                } else {
-                    self.importing = true;
-                    self.import_status = None;
-                    return (self.import_adventure(path), Event::None);
                 }
             }
             Message::ImportFinished(result) => {
@@ -394,14 +396,29 @@ impl State {
         )
     }
 
+    fn pick_import_file(&self) -> Task<Message> {
+        Task::perform(
+            async move {
+                rfd::AsyncFileDialog::new()
+                    .set_title("Import an adventure package")
+                    .add_filter("Adventure package", &["zip"])
+                    .pick_file()
+                    .await
+                    .map(|file| file.path().to_string_lossy().into_owned())
+            },
+            Message::ImportFilePicked,
+        )
+    }
+
     fn import_adventure(&self, path: String) -> Task<Message> {
         let handle = self.handle.clone();
         let adventure_manager = self.adventure_manager.clone();
+        let path = PathBuf::from(path);
 
         Task::perform(
             on_tokio(handle, async move {
                 adventure_manager
-                    .import_adventure(Path::new(&path))
+                    .import_adventure(&path)
                     .await
                     .map_err(|err| err.to_string())
             }),
