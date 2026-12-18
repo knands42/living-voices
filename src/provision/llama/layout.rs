@@ -11,10 +11,11 @@ pub const NARRATOR_MODEL_FILE: &str = "Llama-3.1-8B-Stheno-v3.4-Q5_K_M.gguf";
 pub const NARRATOR_MODEL_URL: &str = "https://huggingface.co/bartowski/Llama-3.1-8B-Stheno-v3.4-GGUF/resolve/main/Llama-3.1-8B-Stheno-v3.4-Q5_K_M.gguf";
 pub const NARRATOR_MODEL_ALIAS: &str = "Llama-3.1-8B-Stheno-v3.4-Q5_K_M.gguf";
 
-/// The solo companion voice.
-pub const PERSONA_MODEL_FILE: &str = "Llama-3-Lumimaid-8B-v0.1.q5_k_m.gguf";
-pub const PERSONA_MODEL_URL: &str = "https://huggingface.co/NeverSleep/Llama-3-Lumimaid-8B-v0.1-GGUF/resolve/main/Llama-3-Lumimaid-8B-v0.1.q5_k_m.gguf";
-pub const PERSONA_MODEL_ALIAS: &str = "Llama-3-Lumimaid-8B-v0.1.q5_k_m.gguf";
+/// The solo companion voice. Same weights as the cast and narrator: one llama-3.1
+/// base for every role, so any Llama-3.1-8B adapter fits the 1:1 adventure too.
+pub const PERSONA_MODEL_FILE: &str = "Llama-3.1-8B-Stheno-v3.4-Q5_K_M.gguf";
+pub const PERSONA_MODEL_URL: &str = "https://huggingface.co/bartowski/Llama-3.1-8B-Stheno-v3.4-GGUF/resolve/main/Llama-3.1-8B-Stheno-v3.4-Q5_K_M.gguf";
+pub const PERSONA_MODEL_ALIAS: &str = "Llama-3.1-8B-Stheno-v3.4-Q5_K_M.gguf";
 
 /// The background summarizer
 pub const MEMORY_MODEL_FILE: &str = "qwen2.5-7b-memory-distiller.Q4_K_M.gguf";

@@ -151,19 +151,16 @@ impl std::fmt::Debug for LlamaServer {
 
 fn lora_args(loras: &[Lora]) -> Vec<String> {
     let dir = llama_dir().join("loras");
-    let mut args: Vec<String> = loras
+    let scaled: Vec<String> = loras
         .iter()
-        .flat_map(|lora| {
-            let path = dir.join(&lora.name);
-            ["--lora".to_string(), path.display().to_string()]
-        })
+        .map(|lora| format!("{}:{}", dir.join(&lora.name).display(), lora.scale))
         .collect();
 
-    if !args.is_empty() {
-        args.push("--lora-init-without-apply".to_string());
+    if scaled.is_empty() {
+        return Vec::new();
     }
 
-    args
+    vec!["--lora-scaled".to_string(), scaled.join(",")]
 }
 
 /// The log belongs next to the binary, so a test run with a fake server never
@@ -464,10 +461,7 @@ mod test {
             "--lora-scaled",
             &format!(
                 "{}:0.8",
-                llama_dir()
-                    .join("loras")
-                    .join("tide-voice.gguf")
-                    .display()
+                llama_dir().join("loras").join("tide-voice.gguf").display()
             ),
         );
         assert!(
