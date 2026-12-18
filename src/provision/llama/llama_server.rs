@@ -434,7 +434,7 @@ mod test {
 
     #[cfg(unix)]
     #[test]
-    fn spawn_loads_each_adapter_without_applying_it() {
+    fn spawn_applies_each_adapter_at_its_saved_scale() {
         // given a binary that reports what it was called with
         let base = scratch("loras");
         let binary = base.join("llama-server");
@@ -458,18 +458,20 @@ mod test {
         .expect("spawn");
         let recorded = wait_for_argv(&argv);
 
-        // then the adapter is loaded, and a scene decides when it speaks
+        // then the adapter is applied at the strength it was saved with
         assert_pair(
             &recorded,
-            "--lora",
-            &llama_dir()
-                .join("loras")
-                .join("tide-voice.gguf")
-                .display()
-                .to_string(),
+            "--lora-scaled",
+            &format!(
+                "{}:0.8",
+                llama_dir()
+                    .join("loras")
+                    .join("tide-voice.gguf")
+                    .display()
+            ),
         );
         assert!(
-            recorded
+            !recorded
                 .iter()
                 .any(|arg| arg == "--lora-init-without-apply"),
             "{recorded:?}"

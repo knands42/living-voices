@@ -337,7 +337,7 @@ fn cast(character: &Character) -> DocumentCharacter {
     DocumentCharacter {
         key: slug(&character.name),
         name: character.name.clone(),
-        genre: character.genre.clone(),
+        gender: character.gender.clone(),
         headline: character.headline.clone(),
         backstory: character.backstory.clone(),
         lore: character.lore.clone(),

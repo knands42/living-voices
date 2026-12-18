@@ -59,7 +59,7 @@ pub struct DocumentNarrator {
 pub struct DocumentCharacter {
     pub key: String,
     pub name: String,
-    pub genre: String,
+    pub gender: String,
     pub headline: String,
     pub backstory: String,
     pub lore: String,

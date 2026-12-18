@@ -26,7 +26,7 @@ pub const DEFAULT_PLAYER_NAME: &'static str = "Wren Ashby";
 
 pub struct SeedCharacter {
     pub name: &'static str,
-    pub genre: &'static str,
+    pub gender: &'static str,
     pub description: &'static str,
     pub backstory: &'static str,
     pub identity_prompt: &'static str,
@@ -42,7 +42,7 @@ pub struct SeedCharacter {
 
 pub struct SeedPlayer {
     pub name: &'static str,
-    pub genre: &'static str,
+    pub gender: &'static str,
     pub headline: &'static str,
     pub backstory: &'static str,
     pub identity_prompt: &'static str,
@@ -51,7 +51,7 @@ pub struct SeedPlayer {
 
 pub const SEED_PLAYER: SeedPlayer = SeedPlayer {
     name: DEFAULT_PLAYER_NAME,
-    genre: Character::PLACEHOLDER_GENRE,
+    gender: Character::PLACEHOLDER_GENDER,
     headline: "Courier, one crossing short of home",
     backstory: "Carries other people's business across water: parcels, letters, the odd \
                 sealed box. Takes the crossings nobody else will take and does not ask \
@@ -118,7 +118,7 @@ pub const SEED_ADVENTURES: &[SeedAdventure] = &[
         characters: &[
             SeedCharacter {
                 name: "Nell Rourke",
-                genre: "female",
+                gender: "female",
                 description: "Harbour keeper. Keeps the rusted candle in the office.",
                 backstory: "Nell has kept the harbour records for ten years. She has the \
                             only candle from the Mercy and knows the rule for lighting it.",
@@ -141,7 +141,7 @@ Nell: *closes the candle box* "Then we waste the only candle and the Mercy comes
             },
             SeedCharacter {
                 name: "Dell Marrow",
-                genre: "male",
+                gender: "male",
                 description: "Salvage captain. Rows the boat and asks questions.",
                 backstory: "Dell salvages wrecks along the coast. He took the crossing for \
                             the fee and does not believe in ghosts.",
@@ -163,7 +163,7 @@ Dell: "The ghost wants the candle lit. That makes him the only one here on our s
             },
             SeedCharacter {
                 name: "Tam Voss",
-                genre: "male",
+                gender: "male",
                 description: "Ghost of the Mercy's keeper.",
                 backstory: "Tam went down with the Mercy ten years ago. He stays on the deck \
                             until the rusted candle is lit.",
@@ -306,7 +306,7 @@ Tam: "Turn the candle a quarter turn. Then light it and I can go." ((please))"#,
                the spring flood, when the keeper lost her brother on the water.",
         characters: &[SeedCharacter {
             name: "Sable Quint",
-            genre: "female",
+            gender: "female",
             description: "Ferry keeper at Hallow Ford, alone on the water since spring.",
             backstory: "Sable has run the ferry for nineteen years. Her brother took the \
                             oar the night of the spring flood and did not come back. She has \
@@ -504,7 +504,7 @@ async fn seed_connection(
         let mut character = Character::new(
             character_id,
             seed_character.name.to_string(),
-            seed_character.genre.to_string(),
+            seed_character.gender.to_string(),
             adventure_summary.id,
             seed_character.description,
             seed_character.backstory,
@@ -544,7 +544,7 @@ async fn seed_connection(
     let player = Character::new(
         Uuid::new_v4(),
         SEED_PLAYER.name.to_string(),
-        SEED_PLAYER.genre.to_string(),
+        SEED_PLAYER.gender.to_string(),
         adventure_summary.id,
         SEED_PLAYER.headline,
         SEED_PLAYER.backstory,

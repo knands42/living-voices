@@ -187,8 +187,8 @@ fn cast_card(index: usize, character: &Character) -> Element<'_, Message> {
     if character.is_player {
         badges = badges.push(tag("You", theme::GOLD));
     }
-    if !character.genre.trim().is_empty() {
-        badges = badges.push(tag(character.genre.as_str(), theme::TEXT_MUTED));
+    if !character.gender.trim().is_empty() {
+        badges = badges.push(tag(character.gender.as_str(), theme::TEXT_MUTED));
     }
     badges = badges.push(tag(
         character.status.as_str(),
@@ -290,12 +290,12 @@ fn character_editor<'a>(
                 )
             ),
             labelled(
-                "GENRE",
+                "GENDER",
                 edit_field(
-                    character.genre.as_str(),
+                    character.gender.as_str(),
                     "male, female…",
                     character,
-                    |character, value| character.genre = value
+                    |character, value| character.gender = value
                 )
             ),
         ]

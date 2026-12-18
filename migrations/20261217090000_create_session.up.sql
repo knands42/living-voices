@@ -75,7 +75,7 @@ CREATE TABLE session_character
     session_id                TEXT    NOT NULL REFERENCES session (id) ON DELETE CASCADE,
     adventure_id              TEXT    NOT NULL REFERENCES adventure (id) ON DELETE CASCADE,
     name                      TEXT    NOT NULL,
-    genre                     TEXT    NOT NULL,
+    gender                    TEXT    NOT NULL,
     headline                  TEXT    NOT NULL DEFAULT '',
     backstory                 TEXT    NOT NULL DEFAULT '',
     lore                      TEXT    NOT NULL DEFAULT '',

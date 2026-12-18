@@ -405,7 +405,7 @@ fn cast_of(adventure_id: Uuid, cast: &DocumentCharacter) -> Character {
     let mut character = Character::new(
         Uuid::new_v4(),
         cast.name.clone(),
-        cast.genre.clone(),
+        cast.gender.clone(),
         adventure_id,
         cast.headline.clone(),
         cast.backstory.clone(),

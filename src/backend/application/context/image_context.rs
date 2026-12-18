@@ -147,10 +147,10 @@ impl ContextBuilder {
         let mut subject = vec![format!("## {}", character.name)];
         let mut messages_content: Vec<PromptTurn> = Vec::with_capacity(uncovered_messages.len());
 
-        let genre = character.genre.trim();
-        if !genre.is_empty() {
-            subject.push("### Character Genre".to_string());
-            subject.push(genre.to_string());
+        let gender = character.gender.trim();
+        if !gender.is_empty() {
+            subject.push("### Character Gender".to_string());
+            subject.push(gender.to_string());
         }
         if !look.is_empty() {
             subject.push("### Character Look".to_string());

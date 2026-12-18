@@ -84,11 +84,11 @@ pub async fn seed_session(
     .await?;
 
     sqlx::query(
-        "INSERT INTO session_character (id, session_id, adventure_id, name, genre, headline,
+        "INSERT INTO session_character (id, session_id, adventure_id, name, gender, headline,
                                         backstory, lore, appearance, appearance_current_body,
                                         appearance_current_outfit, relations, loras,
                                         message_example, status, is_player, created_at, updated_at)
-         SELECT id, ?1, adventure_id, name, genre, headline, backstory, lore, appearance,
+         SELECT id, ?1, adventure_id, name, gender, headline, backstory, lore, appearance,
                 appearance_current_body, appearance_current_outfit, relations, loras,
                 message_example, status, is_player, created_at, updated_at
          FROM character WHERE adventure_id = ?2",

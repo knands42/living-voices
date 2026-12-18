@@ -613,7 +613,7 @@ fn needs_body_prompt(previous: Option<&Character>, character: &Character) -> boo
 fn body_prompt_inputs(character: &Character) -> (&str, &str, Option<&str>) {
     (
         character.name.as_str(),
-        character.genre.trim(),
+        character.gender.trim(),
         character.appearance.as_deref(),
     )
 }
@@ -630,7 +630,7 @@ fn needs_outfit_prompt(previous: Option<&Character>, character: &Character) -> b
 fn outfit_prompt_inputs(character: &Character) -> (&str, &str, &str) {
     (
         character.name.as_str(),
-        character.genre.trim(),
+        character.gender.trim(),
         character.appearance_current_outfit.trim(),
     )
 }

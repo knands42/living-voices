@@ -191,9 +191,9 @@ fn render_cast_row(frame: &mut Frame, area: Rect, character: &Character) {
         Span::raw(" "),
         Span::styled(character.status.as_str(), muted()),
     ];
-    if !character.genre.trim().is_empty() {
+    if !character.gender.trim().is_empty() {
         role_spans.push(Span::styled(" · ", muted()));
-        role_spans.push(Span::styled(character.genre.as_str(), muted()));
+        role_spans.push(Span::styled(character.gender.as_str(), muted()));
     }
     let role_line = Line::from(role_spans);
     let text_area = Rect {
@@ -389,9 +389,9 @@ fn render_character_overlay(
         Span::raw(" "),
         Span::styled(character.status.as_str(), muted()),
     ];
-    if !character.genre.trim().is_empty() {
+    if !character.gender.trim().is_empty() {
         presence.push(Span::styled(" · ", muted()));
-        presence.push(Span::styled(character.genre.as_str(), muted()));
+        presence.push(Span::styled(character.gender.as_str(), muted()));
     }
 
     let mut lines = vec![

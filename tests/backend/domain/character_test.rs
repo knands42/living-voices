@@ -76,7 +76,7 @@ fn constructor_sets_status() {
 }
 
 #[test]
-fn constructor_sets_genre() {
+fn constructor_sets_gender() {
     let character = Character::new(
         Uuid::new_v4(),
         "Maren".to_string(),
@@ -88,14 +88,14 @@ fn constructor_sets_genre() {
         false,
     );
 
-    assert_eq!(character.genre, "female");
+    assert_eq!(character.gender, "female");
 }
 
 #[test]
-fn draft_carries_the_placeholder_genre() {
+fn draft_carries_the_placeholder_gender() {
     let draft = Character::draft(Uuid::new_v4());
 
-    assert_eq!(draft.genre, Character::PLACEHOLDER_GENRE);
+    assert_eq!(draft.gender, Character::PLACEHOLDER_GENDER);
 }
 
 #[test]

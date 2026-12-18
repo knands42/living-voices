@@ -50,7 +50,7 @@ async fn insert_character_persists_core_columns() {
 }
 
 #[tokio::test]
-async fn genre_round_trips_through_insert_and_update() {
+async fn gender_round_trips_through_insert_and_update() {
     let (pool, _db) = setup_db().await;
     let adventure_id = setup_adventure(&pool).await;
     let mut conn = pool.acquire().await.expect("acquire");
@@ -69,23 +69,23 @@ async fn genre_round_trips_through_insert_and_update() {
         .await
         .expect("insert");
 
-    let inserted: String = sqlx::query_scalar("SELECT genre FROM character WHERE id = ?1")
+    let inserted: String = sqlx::query_scalar("SELECT gender FROM character WHERE id = ?1")
         .bind(mara.id.to_string())
         .fetch_one(&pool)
         .await
-        .expect("genre column");
+        .expect("gender column");
     assert_eq!(inserted, "female");
 
-    mara.genre = "male".to_string();
+    mara.gender = "male".to_string();
     update_character(&mut conn, &mara)
         .await
         .expect("update character");
 
-    let updated: String = sqlx::query_scalar("SELECT genre FROM character WHERE id = ?1")
+    let updated: String = sqlx::query_scalar("SELECT gender FROM character WHERE id = ?1")
         .bind(mara.id.to_string())
         .fetch_one(&pool)
         .await
-        .expect("genre column");
+        .expect("gender column");
     assert_eq!(updated, "male");
 }
 

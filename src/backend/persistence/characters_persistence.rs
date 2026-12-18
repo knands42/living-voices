@@ -17,7 +17,7 @@ struct CharacterRow {
     id: String,
     adventure_id: String,
     name: String,
-    genre: String,
+    gender: String,
     headline: String,
     backstory: String,
     lore: String,
@@ -37,7 +37,7 @@ impl FromRow<'_, SqliteRow> for CharacterRow {
             id: row.get("id"),
             adventure_id: row.get("adventure_id"),
             name: row.get("name"),
-            genre: row.get("genre"),
+            gender: row.get("gender"),
             headline: row.get("headline"),
             backstory: row.get("backstory"),
             lore: row.get("lore"),
@@ -61,7 +61,7 @@ impl TryFrom<CharacterRow> for Character {
         let mut character = Character::new(
             character_id,
             value.name,
-            value.genre,
+            value.gender,
             adventure_id,
             value.headline,
             value.backstory,
@@ -92,13 +92,13 @@ pub async fn insert_character(
     character: &Character,
 ) -> Result<(), PersistenceError> {
     sqlx::query(
-        "INSERT INTO character (id, adventure_id, name, genre, headline, backstory, lore, appearance, appearance_current_body, appearance_current_outfit, relations, loras, message_example, status, is_player)
+        "INSERT INTO character (id, adventure_id, name, gender, headline, backstory, lore, appearance, appearance_current_body, appearance_current_outfit, relations, loras, message_example, status, is_player)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
     )
     .bind(character.id.to_string())
     .bind(adventure_id.to_string())
     .bind(&character.name)
-    .bind(&character.genre)
+    .bind(&character.gender)
     .bind(&character.headline)
     .bind(&character.backstory)
     .bind(&character.lore)
@@ -133,14 +133,14 @@ pub async fn insert_default_player_character(
 ) -> Result<Character, PersistenceError> {
     const DEFAULT_NAME: &str = "You";
     let row = sqlx::query_as::<_, CharacterRow>(
-        "INSERT INTO character (id, adventure_id, name, genre, is_player)
+        "INSERT INTO character (id, adventure_id, name, gender, is_player)
          VALUES (?1, ?2, ?3, ?4, ?5)
          RETURNING *",
     )
     .bind(character_id.to_string())
     .bind(adventure_id.to_string())
     .bind(DEFAULT_NAME)
-    .bind(Character::PLACEHOLDER_GENRE)
+    .bind(Character::PLACEHOLDER_GENDER)
     .bind(true)
     .fetch_one(&mut *conn)
     .await?;
@@ -224,14 +224,14 @@ pub async fn update_character(
 ) -> Result<(), PersistenceError> {
     sqlx::query(
         "UPDATE character
-         SET name = ?1, genre = ?2, headline = ?3, backstory = ?4, lore = ?5, appearance = ?6,
+         SET name = ?1, gender = ?2, headline = ?3, backstory = ?4, lore = ?5, appearance = ?6,
              appearance_current_body = ?7, appearance_current_outfit = ?8,
              relations = ?9, loras = ?10, message_example = ?11,
              status = ?12, is_player = ?13
          WHERE id = ?14",
     )
     .bind(&character.name)
-    .bind(&character.genre)
+    .bind(&character.gender)
     .bind(&character.headline)
     .bind(&character.backstory)
     .bind(&character.lore)
