@@ -60,6 +60,10 @@ where
     T: FnMut(String, u64, Option<u64>),
     M: FnMut(ComfyEvent),
 {
+    if let Err(err) = paths.engine_store().ensure_initialized() {
+        log::warn!("could not write engine manifest: {err}");
+    }
+
     match provision_text_engine(paths, settings, &mut text_engine_callback).await {
         Ok(_) => {
             log::info!("chat, narrator & memory engine setup");

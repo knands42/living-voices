@@ -24,12 +24,19 @@ impl ComfyServer {
         Self::spawn_at(
             &comfy_venv_python(paths),
             &comfy_dir(paths),
+            &paths.comfy_output_dir(),
             COMFY_HOST,
             port,
         )
     }
 
-    fn spawn_at(python: &Path, dir: &Path, host: &str, port: u16) -> Result<Self, String> {
+    fn spawn_at(
+        python: &Path,
+        dir: &Path,
+        output_dir: &Path,
+        host: &str,
+        port: u16,
+    ) -> Result<Self, String> {
         if !python.is_file() {
             return Err(format!("no comfy venv at {}", python.display()));
         }
@@ -49,6 +56,8 @@ impl ComfyServer {
             .arg("--port")
             .arg(port.to_string())
             .arg("--disable-auto-launch")
+            .arg("--output-directory")
+            .arg(output_dir)
             .current_dir(dir)
             .stdin(Stdio::null())
             .stdout(stdout)
@@ -123,7 +132,13 @@ mod test {
         std::fs::write(base.join("main.py"), b"").expect("main");
 
         // when
-        let result = ComfyServer::spawn_at(&base.join("venv/bin/python"), &base, "127.0.0.1", 8188);
+        let result = ComfyServer::spawn_at(
+            &base.join("venv/bin/python"),
+            &base,
+            &base.join("output"),
+            "127.0.0.1",
+            8188,
+        );
 
         // then
         let err = result.err().expect("should refuse");
@@ -141,7 +156,7 @@ mod test {
         fake_python(&python);
 
         // when
-        let result = ComfyServer::spawn_at(&python, &base, "127.0.0.1", 8188);
+        let result = ComfyServer::spawn_at(&python, &base, &base.join("output"), "127.0.0.1", 8188);
 
         // then
         let err = result.err().expect("should refuse");
@@ -160,7 +175,9 @@ mod test {
         std::fs::write(base.join("main.py"), b"").expect("main");
 
         // when
-        let mut server = ComfyServer::spawn_at(&python, &base, "127.0.0.1", 8188).expect("spawn");
+        let mut server =
+            ComfyServer::spawn_at(&python, &base, &base.join("output"), "127.0.0.1", 8188)
+                .expect("spawn");
 
         // then it is up on the comfy url
         assert!(server.is_running(), "child should be alive");

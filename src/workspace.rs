@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 
+use crate::engine_store::{Component, EngineStore};
+
 const CONFIG_FILE: &str = "config.toml";
 #[cfg(debug_assertions)]
 const LOCAL_CONFIG_FILE: &str = "config-local.toml";
@@ -88,8 +90,20 @@ impl RuntimePaths {
             .join(format!("living_voices-v{from_version}-to-v{to_version}.db"))
     }
 
+    pub fn engine_store(&self) -> EngineStore {
+        EngineStore::new(&self.root)
+    }
+
+    pub fn text_engine_dir(&self) -> PathBuf {
+        self.engine_store().component_dir(Component::Text)
+    }
+
+    pub fn media_engine_dir(&self) -> PathBuf {
+        self.engine_store().component_dir(Component::Media)
+    }
+
     pub fn llama_dir(&self) -> PathBuf {
-        self.root.join("llama")
+        self.text_engine_dir()
     }
 
     pub fn llama_models_dir(&self) -> PathBuf {
@@ -101,7 +115,11 @@ impl RuntimePaths {
     }
 
     pub fn comfy_dir(&self) -> PathBuf {
-        self.root.join("comfyui")
+        self.media_engine_dir()
+    }
+
+    pub fn comfy_output_dir(&self) -> PathBuf {
+        self.root.join("comfyui").join("output")
     }
 
     pub fn comfy_models_dir(&self) -> PathBuf {

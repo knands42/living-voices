@@ -246,9 +246,9 @@ fn adapters_live_in_their_engine_loras_dir_and_the_dir_is_created() {
     let image = ImageModel::loras_dir(&paths);
     let text = TextModel::loras_dir(&paths);
 
-    // then each lands beside its engine's models, and exists for the next copy
-    assert!(image.ends_with("comfyui/models/loras"), "{image:?}");
+    // then each lands in its engine component store, and exists for the next copy
+    assert_eq!(image, paths.comfy_loras_dir());
     assert!(image.is_dir(), "{image:?}");
-    assert!(text.ends_with("llama/loras"), "{text:?}");
+    assert_eq!(text, paths.llama_loras_dir());
     assert!(text.is_dir(), "{text:?}");
 }

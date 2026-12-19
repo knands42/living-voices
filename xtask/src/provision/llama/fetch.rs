@@ -3,8 +3,6 @@ use crate::chain::{Base, Link, Step, StepFuture};
 use crate::progress::Progress;
 use living_voices::provision::fetch;
 
-const LLAMA_URL: &str = "https://github.com/ggml-org/llama.cpp/archive/refs/tags/v0.9.0.tar.gz";
-
 pub struct FetchStep {
     base: Base,
 }
@@ -41,10 +39,19 @@ impl FetchStep {
             return Ok(());
         }
 
-        println!("downloading {}", crate::env_or("LLAMA_URL", LLAMA_URL));
+        println!(
+            "downloading {}",
+            crate::env_or(
+                "LLAMA_URL",
+                living_voices::provision::llama::layout::LLAMA_TARBALL_URL
+            )
+        );
         let mut progress = Progress::default();
         fetch::to_file(
-            &crate::env_or("LLAMA_URL", LLAMA_URL),
+            &crate::env_or(
+                "LLAMA_URL",
+                living_voices::provision::llama::layout::LLAMA_TARBALL_URL,
+            ),
             &tarball,
             |file, written, total| progress.report(&file, written, total),
         )

@@ -36,7 +36,7 @@ run-debug: build seed-gallery
     RUST_LOG=${RUST_LOG:-debug,winit=off,tracing=off,cosmic_text=warn} ./target/debug/living_voices
 
 # -------------------- gallery fixtures -------------------- #
-comfy_output := "comfyui/output"
+comfy_output := comfy_runtime / "output"
 gallery_assets := "tests/assets/adventures"
 
 # Mirror the fixtures into the engine's output dir without wiping it: shots the app
@@ -85,10 +85,10 @@ coverage-all:
     cargo llvm-cov --ignore-filename-regex '{{ cov_ignore }}' -- --include-ignored
 
 # -------------------- provisioning -------------------- #
-# Everything the app installs lives under ./provision, relative to this project
+# Build caches live under ./provision; installed engine components under ./engines
 provision_dir := "provision"
 
-llama_runtime := "llama"
+llama_runtime := "engines/text/llama-v0.9.0"
 llama_runtime_bin := llama_runtime / "llama-server"
 model_dir := llama_runtime / "models"
 model_roleplay_url := env("MODEL_ROLEPLAY_URL", "https://huggingface.co/bartowski/L3-8B-Stheno-v3.2-GGUF/resolve/main/L3-8B-Stheno-v3.2-Q5_K_M.gguf")
@@ -99,7 +99,7 @@ model_memory_name := "qwen2.5-7b-memory-distiller.Q4_K_M.gguf"
 comfy_torch_index := env("COMFY_TORCH_INDEX", "https://download.pytorch.org/whl/cu130")
 comfy_python_minor := env("COMFY_PYTHON_MINOR", "3.12")
 
-comfy_runtime := "comfyui"
+comfy_runtime := if os() == "windows" { "engines/media/comfyui-v0.44.1-windows" } else { "engines/media/comfyui-v0.44.1-linux" }
 comfy_main := comfy_runtime / "main.py"
 comfy_ws := comfy_runtime
 comfy_python := if os() == "windows" { comfy_runtime / "python" / "python.exe" } else { comfy_runtime / "python" / "bin" / "python3" }
@@ -129,13 +129,13 @@ provision-status:
     @test -f {{ comfy_main }} && echo "  ComfyUI:      ok" || echo "  ComfyUI:      missing -> just provision-comfy"
     @test -x {{ comfy_python }} && echo "  comfy python: ok ($({{ comfy_python }} --version))" || echo "  comfy python: missing -> just provision-comfy"
     @test -x "{{ comfy_venv_python }}" && echo "  comfy venv:   ok" || echo "  comfy venv:   missing -> just provision-comfy"
-    @if [ -x "{{ comfy_venv_python }}" ] && ! grep -qE 'comfyui[\\/]python' {{ comfy_venv }}/pyvenv.cfg 2>/dev/null; then echo "  comfy venv:   built from the host python -> just provision-clean && just provision-comfy"; fi
+    @if [ -x "{{ comfy_venv_python }}" ] && ! grep -qE 'engines[\\/]media' {{ comfy_venv }}/pyvenv.cfg 2>/dev/null; then echo "  comfy venv:   built from the host python -> just provision-clean && just provision-comfy"; fi
     @test -f {{ comfy_runtime_lock }} && echo "  comfy lock:   ok ($(grep -c 'hash=' {{ comfy_runtime_lock }}) hashes)" || echo "  comfy lock:   missing -> just provision-comfy"
     @test -n "$(ls -A {{ comfy_ws }}/models/unet 2>/dev/null | grep -v '^put_')" && echo "  comfy models: ok" || echo "  comfy models: missing -> just image-models-all (or video-/audio-)"
 
 provision-clean:
-    rm -rf {{ provision_dir }} {{ llama_runtime }} {{ comfy_runtime }}
-    @echo "removed {{ provision_dir }}, {{ llama_runtime }} and {{ comfy_runtime }}"
+    rm -rf {{ provision_dir }} engines installed.json llama comfyui
+    @echo "removed engines, installed.json and legacy engine dirs"
 
 # -------------------- llama.cpp (text engine) -------------------- #
 
@@ -181,7 +181,7 @@ comfy-down:
 
 comfy-start:
     test -f {{ comfy_main }} && test -x "{{ comfy_venv_python }}" || (echo "engine not provisioned -> just provision-comfy" && exit 1)
-    cd {{ comfy_runtime }} && setsid "{{ comfy_venv_python }}" main.py --listen {{ comfy_host }} --port {{ comfy_port }} --disable-auto-launch {{ env_var_or_default("COMFY_EXTRA", "") }} > {{ comfy_log_file }} 2>&1 < /dev/null &
+    cd {{ comfy_runtime }} && setsid "{{ comfy_venv_python }}" main.py --listen {{ comfy_host }} --port {{ comfy_port }} --disable-auto-launch --output-directory {{ justfile_directory() }}/comfyui/output {{ env_var_or_default("COMFY_EXTRA", "") }} > {{ comfy_log_file }} 2>&1 < /dev/null &
     @echo "ComfyUI starting on {{ comfy_url }} (log: {{ comfy_log }})"
 
 provision: provision-llama provision-comfy

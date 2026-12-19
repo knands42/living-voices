@@ -2,10 +2,8 @@ use chrono::{TimeZone, Utc};
 use uuid::Uuid;
 
 use living_voices::backend::persistence::db::{
-    from_str_to_timestamp, from_str_to_uuid, from_timestamp_to_str, open_pool, parse_json_array,
-    to_json_array,
+    from_str_to_timestamp, from_str_to_uuid, from_timestamp_to_str, parse_json_array, to_json_array,
 };
-use living_voices::backend::{SchemaState, apply_schema, inspect_schema, schema_version};
 
 #[test]
 fn timestamp_round_trips_through_rfc3339() {
@@ -77,8 +75,10 @@ fn json_array_round_trips() {
 }
 
 mod test_migration {
+    use living_voices::backend::{
+        SchemaState, apply_schema, inspect_schema, open_pool, schema_version,
+    };
     use uuid::Uuid;
-    use living_voices::backend::{apply_schema, inspect_schema, open_pool, schema_version, SchemaState};
 
     #[tokio::test]
     async fn inspecting_a_fresh_database_reports_every_migration_pending() {

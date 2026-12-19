@@ -2,6 +2,8 @@
 /llama/
 /provision/
 /comfyui/
+/engines/
+/installed.json
 /target
 /dist
 

@@ -4,6 +4,7 @@ pub mod backend;
 pub mod build_info;
 pub mod cli;
 pub mod config;
+pub mod engine_store;
 pub mod provision;
 pub mod startup;
 mod ui;

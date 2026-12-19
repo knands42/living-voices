@@ -7,6 +7,10 @@ pub const COMFY_COMMIT: &str = "49b61c3cd044fb65acd97a960467a00414694146";
 pub const COMFY_HOST: &str = "127.0.0.1";
 pub const COMFY_PORT: u16 = 8188;
 
+pub fn media_engine_id() -> String {
+    format!("comfyui-{COMFY_VERSION}-{}", std::env::consts::OS)
+}
+
 #[cfg(windows)]
 pub const COMFY_LOCK_FILE: &str = "comfy-requirements-windows.lock";
 #[cfg(not(windows))]
