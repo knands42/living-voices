@@ -57,7 +57,12 @@ mod act_closure {
         // when: the player sends the turn that crosses the act cap
         let message_to_send = player_line(&adventure, "What now?");
         let reply = manager
-            .send_message(message_to_send, &|_| {})
+            .send_message(
+                adventure.id,
+                session_id_of(&state),
+                message_to_send,
+                &|_| {},
+            )
             .await
             .expect("send succeeds");
 
@@ -120,7 +125,7 @@ mod act_closure {
         // when: the player sends the turn that crosses the threshold
         let incoming = player_line(&adventure, "What now?");
         let reply = manager
-            .send_message(incoming, &|_| {})
+            .send_message(adventure.id, session_id_of(&state), incoming, &|_| {})
             .await
             .expect("send succeeds");
 
@@ -163,7 +168,12 @@ mod act_closure {
 
         // when: the player sends a turn that does not resolve the act
         let reply = manager
-            .send_message(player_line(&adventure, "What now?"), &|_| {})
+            .send_message(
+                adventure.id,
+                session_id_of(&state),
+                player_line(&adventure, "What now?"),
+                &|_| {},
+            )
             .await
             .expect("send succeeds");
 
@@ -209,7 +219,12 @@ mod routing {
 
         // when: the player speaks
         let reply = manager
-            .send_message(player_line(&adventure, "Is anyone there?"), &|_| {})
+            .send_message(
+                adventure.id,
+                session_id_of(&state),
+                player_line(&adventure, "Is anyone there?"),
+                &|_| {},
+            )
             .await
             .expect("send succeeds");
 
@@ -243,7 +258,12 @@ mod routing {
 
         // when: the player invites anyone to speak
         let reply = manager
-            .send_message(player_line(&adventure, "Someone say something."), &|_| {})
+            .send_message(
+                adventure.id,
+                session_id_of(&state),
+                player_line(&adventure, "Someone say something."),
+                &|_| {},
+            )
             .await
             .expect("send succeeds");
 
@@ -278,7 +298,12 @@ mod routing {
 
         // when: the player aims the line at Kael
         let reply = manager
-            .send_message(player_line(&adventure, "Kael, what do you see?"), &|_| {})
+            .send_message(
+                adventure.id,
+                session_id_of(&state),
+                player_line(&adventure, "Kael, what do you see?"),
+                &|_| {},
+            )
             .await
             .expect("send succeeds");
 
@@ -314,7 +339,7 @@ mod request_new_message {
 
         // when: the player asks for the reply again
         let reply = manager
-            .request_new_message(&|_| {})
+            .request_new_message(adventure.id, session_id_of(&state), &|_| {})
             .await
             .expect("request succeeds");
 
@@ -355,7 +380,12 @@ mod follow_ups {
 
         // when: the player speaks
         manager
-            .send_message(player_line(&adventure, "What now?"), &|_| {})
+            .send_message(
+                adventure.id,
+                session_id_of(&state),
+                player_line(&adventure, "What now?"),
+                &|_| {},
+            )
             .await
             .expect("send succeeds");
 
@@ -401,7 +431,12 @@ mod refusals {
 
         // when: the player speaks
         let error = manager
-            .send_message(player_line(&adventure, "What now?"), &|_| {})
+            .send_message(
+                adventure.id,
+                session_id_of(&state),
+                player_line(&adventure, "What now?"),
+                &|_| {},
+            )
             .await
             .expect_err("an empty reply must not be stored");
 
@@ -430,7 +465,7 @@ mod refusals {
 
         // when: a turn is requested
         let error = manager
-            .request_new_message(&|_| {})
+            .request_new_message(Uuid::new_v4(), Uuid::new_v4(), &|_| {})
             .await
             .expect_err("no adventure means no turn");
 

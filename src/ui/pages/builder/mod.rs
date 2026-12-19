@@ -54,6 +54,7 @@ impl Section {
 pub enum Message {
     BackRequested,
     SectionPicked(Section),
+    ProvidedLorasLoaded(Vec<Lora>),
     Opened(Result<Opened, String>),
     Story(story::Message),
     Cast(cast::Message),
@@ -115,7 +116,7 @@ impl Draft {
         let scene = opened
             .scene
             .unwrap_or_else(|| SceneState::new(Uuid::new_v4(), opened.adventure.id));
-        let story = story::State::load(&opened.adventure.lore.text);
+        let story = story::State::load(&opened.adventure);
         let acts = acts::State::load(opened.acts);
         let opening = opening::State::load(&scene, opened.facts, opened.messages);
         let saved_cast = opened.adventure.characters.clone();
@@ -133,7 +134,7 @@ impl Draft {
 
     fn section_is_done(&self, section: Section) -> bool {
         match section {
-            Section::Story => self.story.is_ready(&self.adventure),
+            Section::Story => self.story.is_ready(),
             Section::Cast => self.cast.is_ready(&self.adventure.characters),
             Section::Acts => self.acts.is_ready(),
             Section::Opening => self.opening.is_ready(),
@@ -156,6 +157,7 @@ pub struct State<P: PromptPort + Clone + 'static, I: ImagePort + Clone + 'static
     handle: tokio::runtime::Handle,
     adventure_manager: AdventureManager,
     character_manager: CharacterManager<P, I>,
+    provided_loras: Vec<Lora>,
     draft: Option<Draft>,
     section: Section,
 }
@@ -166,15 +168,36 @@ impl<P: PromptPort + Clone + 'static, I: ImagePort + Clone + 'static> State<P, I
         character_manager: CharacterManager<P, I>,
         handle: tokio::runtime::Handle,
     ) -> (Self, Task<Message>) {
+        let loras_manager = character_manager.clone();
+        let loras_handle = handle.clone();
+
+        let load_loras = Task::perform(
+            on_tokio(loras_handle, async move {
+                loras_manager.get_default_loras().await
+            }),
+            |result| {
+                let loras = match result {
+                    Some(Ok(loras)) => loras,
+                    Some(Err(err)) => {
+                        log::error!("could not load the provided loras: {err}");
+                        Vec::new()
+                    }
+                    None => Vec::new(),
+                };
+                Message::ProvidedLorasLoaded(loras)
+            },
+        );
+
         (
             Self {
                 handle,
                 adventure_manager,
                 character_manager,
+                provided_loras: Vec::new(),
                 draft: None,
                 section: Section::Story,
             },
-            Task::none(),
+            load_loras,
         )
     }
 
@@ -216,6 +239,7 @@ impl<P: PromptPort + Clone + 'static, I: ImagePort + Clone + 'static> State<P, I
         match message {
             Message::BackRequested => return (Task::none(), Event::Show(Page::MainHub)),
             Message::SectionPicked(section) => self.section = section,
+            Message::ProvidedLorasLoaded(loras) => self.provided_loras = loras,
             Message::Opened(Ok(opened)) => self.draft = Some(Draft::new(opened)),
             Message::Opened(Err(err)) => log::error!("could not open the adventure: {err}"),
             Message::Story(message) => {
@@ -269,7 +293,7 @@ impl<P: PromptPort + Clone + 'static, I: ImagePort + Clone + 'static> State<P, I
                 Section::Story => draft.story.view(&draft.adventure).map(Message::Story),
                 Section::Cast => draft
                     .cast
-                    .view(&draft.adventure.characters)
+                    .view(&draft.adventure.characters, &self.provided_loras)
                     .map(Message::Cast),
                 Section::Acts => draft.acts.view().map(Message::Acts),
                 Section::Opening => draft

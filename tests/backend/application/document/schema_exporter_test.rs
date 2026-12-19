@@ -1,7 +1,9 @@
 use crate::backend::application::document::helper::{
     BANNER, DOCUMENT, PORTRAIT, SIGNATURE, entries, entry_bytes, exported,
 };
-use living_voices::backend::application::document::adventure_document::Document;
+use living_voices::backend::application::document::adventure_document::{
+    Document, DocumentSpeaker,
+};
 
 #[tokio::test]
 async fn exports_a_package_archive_with_the_document_its_seal_and_its_assets() {
@@ -30,5 +32,11 @@ async fn exports_a_package_archive_with_the_document_its_seal_and_its_assets() {
     assert_eq!(document.adventure.key, "salt_ash");
     assert_eq!(document.adventure.cast.len(), 2);
     assert_eq!(document.adventure.state.conditions.len(), 1);
+    assert_eq!(document.adventure.initial_messages.len(), 2);
+    assert!(matches!(
+        document.adventure.initial_messages[0].speaker,
+        DocumentSpeaker::Narrator
+    ));
+    assert_eq!(document.adventure.initial_messages[1].text, "Sit still.");
     assert_eq!(document.files.len(), 3);
 }

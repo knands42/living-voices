@@ -66,6 +66,24 @@ pub async fn prune_session(
     Ok(())
 }
 
+pub async fn delete_session(
+    conn: &mut SqliteConnection,
+    adventure_id: Uuid,
+    session_id: Uuid,
+) -> Result<(), PersistenceError> {
+    let result = sqlx::query("DELETE FROM session WHERE id = ?1 AND adventure_id = ?2")
+        .bind(session_id.to_string())
+        .bind(adventure_id.to_string())
+        .execute(&mut *conn)
+        .await?;
+
+    if result.rows_affected() == 0 {
+        return Err(PersistenceError::Database(sqlx::Error::RowNotFound));
+    }
+
+    Ok(())
+}
+
 pub async fn seed_session(
     conn: &mut SqliteConnection,
     session_id: Uuid,
@@ -719,31 +737,45 @@ pub async fn upsert_session_state(
     let open_threads = serde_json::to_string(&state.open_threads)?;
     let character_conditions = serde_json::to_string(&state.character_conditions)?;
 
-    sqlx::query(
-        "INSERT INTO session_state (id, session_id, adventure_id, day, place, place_description,
-                                    characters_present, open_threads, character_conditions, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
-         ON CONFLICT(session_id, id) DO UPDATE SET
-            day                  = excluded.day,
-            place                = excluded.place,
-            place_description    = excluded.place_description,
-            characters_present   = excluded.characters_present,
-            open_threads         = excluded.open_threads,
-            character_conditions = excluded.character_conditions,
-            updated_at           = excluded.updated_at",
+    let updated_at = from_timestamp_to_str(&state.updated_at);
+    let updated = sqlx::query(
+        "UPDATE session_state
+         SET adventure_id = ?1, day = ?2, place = ?3, place_description = ?4,
+             characters_present = ?5, open_threads = ?6, character_conditions = ?7,
+             updated_at = ?8
+         WHERE session_id = ?9",
     )
-    .bind(state.id.to_string())
-    .bind(session_id.to_string())
     .bind(state.adventure_id.to_string())
     .bind(&state.day)
     .bind(&state.place)
     .bind(&state.place_description)
-    .bind(characters_present)
-    .bind(open_threads)
-    .bind(character_conditions)
-    .bind(from_timestamp_to_str(&state.updated_at))
-    .execute(conn)
+    .bind(&characters_present)
+    .bind(&open_threads)
+    .bind(&character_conditions)
+    .bind(&updated_at)
+    .bind(session_id.to_string())
+    .execute(&mut *conn)
     .await?;
+
+    if updated.rows_affected() == 0 {
+        sqlx::query(
+            "INSERT INTO session_state (id, session_id, adventure_id, day, place, place_description,
+                                        characters_present, open_threads, character_conditions, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        )
+        .bind(state.id.to_string())
+        .bind(session_id.to_string())
+        .bind(state.adventure_id.to_string())
+        .bind(&state.day)
+        .bind(&state.place)
+        .bind(&state.place_description)
+        .bind(&characters_present)
+        .bind(&open_threads)
+        .bind(&character_conditions)
+        .bind(&updated_at)
+        .execute(conn)
+        .await?;
+    }
 
     Ok(())
 }
@@ -779,17 +811,26 @@ pub async fn upsert_session_facts(
 ) -> Result<(), PersistenceError> {
     let encoded = serde_json::to_string(facts)?;
 
-    sqlx::query(
-        "INSERT INTO session_fact (id, session_id, adventure_id, facts)
-         VALUES (?1, ?2, ?3, ?4)
-         ON CONFLICT(session_id, id) DO UPDATE SET facts = excluded.facts",
-    )
-    .bind(Uuid::new_v4().to_string())
-    .bind(session_id.to_string())
-    .bind(adventure_id.to_string())
-    .bind(encoded)
-    .execute(conn)
-    .await?;
+    let updated =
+        sqlx::query("UPDATE session_fact SET adventure_id = ?1, facts = ?2 WHERE session_id = ?3")
+            .bind(adventure_id.to_string())
+            .bind(&encoded)
+            .bind(session_id.to_string())
+            .execute(&mut *conn)
+            .await?;
+
+    if updated.rows_affected() == 0 {
+        sqlx::query(
+            "INSERT INTO session_fact (id, session_id, adventure_id, facts)
+             VALUES (?1, ?2, ?3, ?4)",
+        )
+        .bind(Uuid::new_v4().to_string())
+        .bind(session_id.to_string())
+        .bind(adventure_id.to_string())
+        .bind(encoded)
+        .execute(conn)
+        .await?;
+    }
 
     Ok(())
 }

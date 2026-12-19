@@ -460,7 +460,7 @@ impl<
         }
     }
 
-    pub fn open(&mut self, adventure_id: Uuid) -> Task<Message> {
+    pub fn open(&mut self, adventure_id: Uuid, session_id: Option<Uuid>) -> Task<Message> {
         self.open_token += 1;
         let token = self.open_token;
         self.scene = None;
@@ -495,7 +495,7 @@ impl<
 
                 let outcome = on_tokio(handle, async move {
                     adventure_manager
-                        .start_adventure(adventure_id, None, &sink)
+                        .start_adventure(adventure_id, session_id, &sink)
                         .await
                 })
                 .await;
@@ -865,8 +865,16 @@ impl<
 
                 let (sent, messages, snapshot) = on_tokio(handle, async move {
                     let sent = match turn {
-                        Turn::Send(line) => message_manager.send_message(line, &sink).await,
-                        Turn::Request => message_manager.request_new_message(&sink).await,
+                        Turn::Send(line) => {
+                            message_manager
+                                .send_message(adventure_id, session_id, line, &sink)
+                                .await
+                        }
+                        Turn::Request => {
+                            message_manager
+                                .request_new_message(adventure_id, session_id, &sink)
+                                .await
+                        }
                     }
                     .map(|_| ())
                     .map_err(|err| err.to_string());

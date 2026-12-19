@@ -119,6 +119,10 @@ fn send_current_input(state: &mut CliState, ctx: &DefaultContext, runtime: &Hand
     }
 
     let outgoing = Message::new(adventure.id, Some(player.id), None, text, false);
+    let Some(session_id) = ctx.adventure_manager.current_snapshot().current_session_id else {
+        state.status = Some("open an adventure session before sending".into());
+        return;
+    };
 
     // Instant echo: show the player's line before the model is even called.
     state.messages.push(outgoing.clone());
@@ -134,7 +138,10 @@ fn send_current_input(state: &mut CliState, ctx: &DefaultContext, runtime: &Hand
             let _ = beats.send(ChatEvent::Reply(message));
         };
 
-        if let Err(err) = messages.send_message(outgoing, &sink).await {
+        if let Err(err) = messages
+            .send_message(adventure.id, session_id, outgoing, &sink)
+            .await
+        {
             let _ = tx.send(ChatEvent::Failed(err.to_string()));
         }
     });

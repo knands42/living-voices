@@ -44,10 +44,28 @@ pub enum Message {
         lore_images: Vec<(Uuid, PathBuf)>,
     },
     ShelfLoaded(Vec<OngoingAdventure>),
+    AdventureMenuToggled(Uuid),
+    AdventureDelete(Uuid),
+    AdventureDeleted(Result<(), String>),
+    SessionMenuToggled(Uuid),
+    SessionReset {
+        adventure_id: Uuid,
+        session_id: Uuid,
+    },
+    SessionDelete {
+        adventure_id: Uuid,
+        session_id: Uuid,
+    },
+    SessionResetDone(Result<(), String>),
+    SessionDeleted(Result<(), String>),
     PlayerLoaded(String),
     SetupRequested,
     OpenAdventurePreview(Uuid),
     OpenAdventure(Uuid),
+    OpenSession {
+        adventure_id: Uuid,
+        session_id: Uuid,
+    },
     EditAdventure(Uuid),
     SearchChanged(String),
     TagSelected(Option<String>),
@@ -123,6 +141,8 @@ pub struct State {
     new_adventure_draft: AdventureCreationDraft,
     preview: Option<PreviewState>,
     preview_token: u64, // TODO: Why this token is needed?
+    adventure_menu: Option<Uuid>,
+    session_menu: Option<Uuid>,
     username: String,
     export_status: Option<String>,
     import_open: bool,
@@ -162,6 +182,8 @@ impl State {
             new_adventure_draft: AdventureCreationDraft::default(),
             preview: None,
             preview_token: 0,
+            adventure_menu: None,
+            session_menu: None,
             username: String::new(),
             export_status: None,
             import_open: false,
@@ -191,13 +213,64 @@ impl State {
                 adventures,
                 lore_images,
             } => {
+                if let Some(open) = self.adventure_menu
+                    && !adventures.iter().any(|adventure| adventure.id == open)
+                {
+                    self.adventure_menu = None;
+                }
                 self.catalogue.adventures = adventures;
                 self.catalogue.lore_images = lore_images
                     .into_iter()
                     .map(|(id, path)| (id, image::Handle::from_path(path)))
                     .collect();
             }
-            Message::ShelfLoaded(shelf) => self.catalogue.shelf = shelf,
+            Message::ShelfLoaded(shelf) => {
+                if let Some(open) = self.session_menu
+                    && !shelf.iter().any(|entry| entry.session_id == open)
+                {
+                    self.session_menu = None;
+                }
+                self.catalogue.shelf = shelf;
+            }
+            Message::AdventureMenuToggled(adventure_id) => {
+                self.session_menu = None;
+                self.adventure_menu =
+                    (self.adventure_menu != Some(adventure_id)).then_some(adventure_id);
+            }
+            Message::AdventureDelete(adventure_id) => {
+                self.adventure_menu = None;
+                return (self.delete_adventure(adventure_id), Event::None);
+            }
+            Message::AdventureDeleted(result) => match result {
+                Ok(()) => return (self.load(), Event::None),
+                Err(error) => log::error!("could not delete adventure: {error}"),
+            },
+            Message::SessionMenuToggled(session_id) => {
+                self.adventure_menu = None;
+                self.session_menu = (self.session_menu != Some(session_id)).then_some(session_id);
+            }
+            Message::SessionReset {
+                adventure_id,
+                session_id,
+            } => {
+                self.session_menu = None;
+                return (self.reset_session(adventure_id, session_id), Event::None);
+            }
+            Message::SessionDelete {
+                adventure_id,
+                session_id,
+            } => {
+                self.session_menu = None;
+                return (self.delete_session(adventure_id, session_id), Event::None);
+            }
+            Message::SessionResetDone(result) => match result {
+                Ok(()) => return (self.load(), Event::None),
+                Err(error) => log::error!("could not reset session: {error}"),
+            },
+            Message::SessionDeleted(result) => match result {
+                Ok(()) => return (self.load(), Event::None),
+                Err(error) => log::error!("could not delete session: {error}"),
+            },
             Message::PlayerLoaded(username) => self.username = username,
             Message::SetupRequested => return (Task::none(), Event::Show(Page::Setup)),
             Message::OpenAdventurePreview(adventure_id) => {
@@ -213,6 +286,20 @@ impl State {
                 self.preview = None;
                 self.preview_token += 1;
                 return (Task::none(), self.opened(adventure_id));
+            }
+            Message::OpenSession {
+                adventure_id,
+                session_id,
+            } => {
+                self.preview = None;
+                self.preview_token += 1;
+                return (
+                    Task::none(),
+                    Event::OpenChat {
+                        adventure_id,
+                        session_id: Some(session_id),
+                    },
+                );
             }
             Message::EditAdventure(adventure_id) => {
                 let is_draft = self
@@ -337,8 +424,7 @@ impl State {
             Message::ImportNameTaken => {
                 self.importing = false;
                 self.import_name_taken = true;
-                self.import_status =
-                    Some("That name is already in use. Choose a different one.".to_string());
+                self.import_status = None;
             }
             Message::ImportSubmitted => {
                 if self.importing || self.import_loading_name {
@@ -350,8 +436,6 @@ impl State {
                     return (Task::none(), Event::None);
                 }
                 if self.import_name_taken {
-                    self.import_status =
-                        Some("That name is already in use. Choose a different one.".to_string());
                     return (Task::none(), Event::None);
                 }
                 self.importing = true;
@@ -450,7 +534,10 @@ impl State {
             Some(adventure) if adventure.status == AdventureStatus::Draft => {
                 Event::OpenBuilder(adventure_id)
             }
-            _ => Event::OpenChat(adventure_id),
+            _ => Event::OpenChat {
+                adventure_id,
+                session_id: None,
+            },
         }
     }
 
@@ -610,6 +697,69 @@ impl State {
                 Some(SubmitImport::NameTaken) => Message::ImportNameTaken,
                 Some(SubmitImport::Failed(error)) => Message::ImportFinished(Err(error)),
                 None => Message::ImportFinished(Err("import task failed".to_string())),
+            },
+        )
+    }
+
+    fn delete_adventure(&self, adventure_id: Uuid) -> Task<Message> {
+        let handle = self.handle.clone();
+        let adventure_manager = self.adventure_manager.clone();
+
+        Task::perform(
+            on_tokio(handle, async move {
+                adventure_manager
+                    .delete_adventure(adventure_id)
+                    .await
+                    .map_err(|err| err.to_string())
+            }),
+            |result| {
+                Message::AdventureDeleted(match result {
+                    Some(Ok(())) => Ok(()),
+                    Some(Err(error)) => Err(error),
+                    None => Err("delete adventure task failed".to_string()),
+                })
+            },
+        )
+    }
+
+    fn reset_session(&self, adventure_id: Uuid, session_id: Uuid) -> Task<Message> {
+        let handle = self.handle.clone();
+        let adventure_manager = self.adventure_manager.clone();
+
+        Task::perform(
+            on_tokio(handle, async move {
+                adventure_manager
+                    .reset_adventure_session(adventure_id, session_id)
+                    .await
+                    .map_err(|err| err.to_string())
+            }),
+            |result| {
+                Message::SessionResetDone(match result {
+                    Some(Ok(())) => Ok(()),
+                    Some(Err(error)) => Err(error),
+                    None => Err("reset session task failed".to_string()),
+                })
+            },
+        )
+    }
+
+    fn delete_session(&self, adventure_id: Uuid, session_id: Uuid) -> Task<Message> {
+        let handle = self.handle.clone();
+        let adventure_manager = self.adventure_manager.clone();
+
+        Task::perform(
+            on_tokio(handle, async move {
+                adventure_manager
+                    .delete_adventure_session(adventure_id, session_id)
+                    .await
+                    .map_err(|err| err.to_string())
+            }),
+            |result| {
+                Message::SessionDeleted(match result {
+                    Some(Ok(())) => Ok(()),
+                    Some(Err(error)) => Err(error),
+                    None => Err("delete session task failed".to_string()),
+                })
             },
         )
     }

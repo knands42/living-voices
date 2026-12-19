@@ -13,6 +13,7 @@ use living_voices::backend::persistence::act_persistence::get_acts;
 use living_voices::backend::persistence::adventure_persistence::get_adventure;
 use living_voices::backend::persistence::characters_persistence::insert_character;
 use living_voices::backend::persistence::fact_persistence::get_facts;
+use living_voices::backend::persistence::session_persistence::{create_session, seed_session};
 use living_voices::backend::persistence::state_persistence::get_state;
 use uuid::Uuid;
 
@@ -227,10 +228,22 @@ mod lifecycle {
             .await
             .expect("create adventure");
 
+        // and: it has a freshly seeded session to load
+        let session_id = {
+            let mut conn = pool.acquire().await.expect("acquire");
+            let session_id = create_session(&mut conn, adventure.id)
+                .await
+                .expect("create session");
+            seed_session(&mut conn, session_id, adventure.id)
+                .await
+                .expect("seed session");
+            session_id
+        };
+
         // when: loading it into a fresh manager's state
         let other_manager = detached_adventure_manager(&SharedState::new(), &pool);
         let snapshot = other_manager
-            .load_adventure(adventure.id)
+            .load_adventure(adventure.id, session_id)
             .await
             .expect("load adventure");
 
@@ -1092,7 +1105,6 @@ mod sessions {
     }
 
     #[tokio::test]
-    #[ignore = "reset_adventure_session is still todo!()"]
     async fn reset_adventure_session_wipes_the_live_rows_and_copies_the_authored_ones_again() {
         // given a started adventure whose session diverged from the authored rows
         let (pool, _db) = setup_db().await;
@@ -1137,7 +1149,6 @@ mod sessions {
     }
 
     #[tokio::test]
-    #[ignore = "delete_adventure_session is still todo!()"]
     async fn delete_adventure_session_removes_the_session_and_its_rows() {
         // given a started adventure with one session
         let (pool, _db) = setup_db().await;
@@ -1174,5 +1185,62 @@ mod sessions {
                 .await
                 .expect("count authored acts");
         assert_eq!(authored_acts, 2);
+    }
+}
+
+mod delete_adventure {
+    use super::*;
+
+    #[tokio::test]
+    async fn deleting_an_adventure_removes_it_and_all_its_rows() {
+        // given a started adventure with cast, acts, session and state
+        let (pool, _db) = setup_db().await;
+        let state = SharedState::new();
+        let manager = start_adventure_with_default_cast(&pool, &state).await;
+        let adventure = manager.current_adventure().expect("loaded adventure");
+
+        // when it is deleted
+        manager
+            .delete_adventure(adventure.id)
+            .await
+            .expect("delete adventure");
+
+        // then it is gone from the hub and the loaded state
+        assert!(
+            manager
+                .get_adventures_summaries()
+                .await
+                .expect("summaries")
+                .is_empty()
+        );
+        assert!(manager.current_adventure().is_none());
+
+        // and every child table was emptied with it
+        let mut conn = pool.acquire().await.expect("acquire");
+        for (table, sql) in [
+            ("adventure", "SELECT COUNT(*) FROM adventure"),
+            ("character", "SELECT COUNT(*) FROM character"),
+            ("act", "SELECT COUNT(*) FROM act"),
+            ("state", "SELECT COUNT(*) FROM state"),
+            ("fact", "SELECT COUNT(*) FROM fact"),
+            ("message", "SELECT COUNT(*) FROM message"),
+            ("narrator", "SELECT COUNT(*) FROM narrator"),
+            ("lore", "SELECT COUNT(*) FROM lore"),
+            ("session", "SELECT COUNT(*) FROM session"),
+            ("session_act", "SELECT COUNT(*) FROM session_act"),
+            (
+                "session_character",
+                "SELECT COUNT(*) FROM session_character",
+            ),
+            ("session_state", "SELECT COUNT(*) FROM session_state"),
+            ("session_fact", "SELECT COUNT(*) FROM session_fact"),
+            ("session_message", "SELECT COUNT(*) FROM session_message"),
+        ] {
+            let count: i64 = sqlx::query_scalar(sql)
+                .fetch_one(&mut *conn)
+                .await
+                .expect("count rows");
+            assert_eq!(count, 0, "{table}");
+        }
     }
 }

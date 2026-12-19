@@ -73,7 +73,7 @@ impl<
             ctx.character_manager.gallery().clone(),
             handle.clone(),
         );
-        let (builder, _builder_task) = builder::State::boot(
+        let (builder, builder_task) = builder::State::boot(
             ctx.adventure_manager.clone(),
             ctx.character_manager.clone(),
             handle.clone(),
@@ -104,6 +104,7 @@ impl<
             app,
             Task::batch([
                 hub_task.map(Message::MainHub),
+                builder_task.map(Message::Builder),
                 setup_task.map(Message::Setup),
                 window::latest()
                     .and_then(window::size)
@@ -206,9 +207,12 @@ impl<
                 self.page = Page::Builder;
                 self.builder.open(adventure_id).map(Message::Builder)
             }
-            Event::OpenChat(adventure_id) => {
+            Event::OpenChat {
+                adventure_id,
+                session_id,
+            } => {
                 self.page = Page::Chat;
-                self.chat.open(adventure_id).map(Message::Chat)
+                self.chat.open(adventure_id, session_id).map(Message::Chat)
             }
         }
     }

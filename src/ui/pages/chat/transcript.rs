@@ -1,4 +1,4 @@
-use iced::widget::{Space, button, column, container, mouse_area, row, scrollable, text};
+use iced::widget::{Space, button, column, container, mouse_area, row, text};
 use iced::{Alignment, Element, Length};
 
 use crate::backend::domain::message::Message as MessageLine;
@@ -33,14 +33,7 @@ pub fn transcript(chat_state: &OngoingAdventure, show_act: bool) -> Element<'_, 
         lines = lines.push(working("writing…"));
     }
 
-    let history = scrollable(container(lines).padding([4.0, 8.0]))
-        .direction(scrollable::Direction::Vertical(
-            scrollable::Scrollbar::new()
-                .width(8.0)
-                .scroller_width(6.0)
-                .margin(2.0),
-        ))
-        .style(theme::chat_scrollbar)
+    let history = common::scroll_body(container(lines).padding([4.0, 8.0]))
         .height(Length::Fill)
         .anchor_bottom();
 

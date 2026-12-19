@@ -1,6 +1,6 @@
 use iced::widget::image;
 use iced::widget::text::Wrapping;
-use iced::widget::{Space, button, column, container, mouse_area, row, scrollable, stack, text};
+use iced::widget::{Space, button, column, container, mouse_area, row, stack, text};
 use iced::{Alignment, ContentFit, Element, Length};
 
 use crate::backend::domain::adventure::{Adventure, AdventureStatus};
@@ -104,7 +104,7 @@ fn ready<'a>(
     container(
         column![
             header(preview, hue),
-            scrollable(
+            common::scroll_body(
                 container(body(preview))
                     .padding([16.0, 22.0])
                     .width(Length::Fill),
@@ -309,8 +309,11 @@ fn footer<'a>(adventure: &'a Adventure, home_state: &'a State) -> Element<'a, Me
     let started = home_state.catalogue.is_started(adventure.id);
     let (label, action) = match adventure.status {
         AdventureStatus::Draft => ("Edit the adventure", Message::EditAdventure(adventure.id)),
-        _ if started => ("Enter the adventure", Message::OpenAdventure(adventure.id)),
-        _ => ("Start a new session", Message::OpenAdventure(adventure.id)),
+        _ if started => (
+            "Continue the adventure",
+            Message::OpenAdventure(adventure.id),
+        ),
+        _ => ("Start the adventure", Message::OpenAdventure(adventure.id)),
     };
 
     let tone = if adventure.tone.trim().is_empty() {

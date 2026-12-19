@@ -8,8 +8,8 @@ use crate::backend::application::port::chat_port::{ChatPort, ChatResponseError, 
 use crate::backend::application::port::memory_port::{ActCloserPort, MemoryDistillerPort};
 use crate::backend::application::state::{SharedState, StateError};
 use crate::backend::domain::message::Message;
-use crate::backend::persistence::message_persistence::insert_messages;
 use crate::backend::persistence::session_persistence::insert_session_messages;
+use uuid::Uuid;
 
 pub enum TurnEvent {
     Beat(Message),
@@ -75,6 +75,8 @@ impl<
 
     pub async fn send_message(
         &self,
+        adventure_id: Uuid,
+        session_id: Uuid,
         incoming: Message,
         sink: &TurnSink,
     ) -> Result<Message, MessageManagerError> {
@@ -84,14 +86,18 @@ impl<
             incoming.character_id,
             incoming.narrator_id
         );
-        self.create_message(incoming.clone()).await?;
+        self.create_message(session_id, incoming.clone()).await?;
 
-        let mut input_data = self.gather_data().await?;
-        let chat_reply = self.respond(&input_data).await?;
+        let mut input_data = self.gather_data(adventure_id, session_id).await?;
+        let chat_reply = self.respond(session_id, &input_data).await?;
         let (stored_reply, act_closed) = self
-            .process_respond(chat_reply, &mut input_data, sink)
+            .process_respond(adventure_id, session_id, chat_reply, &mut input_data, sink)
             .await?;
-        if !act_closed && let Err(err) = self.run_follow_ups(stored_reply.clone(), sink).await {
+        if !act_closed
+            && let Err(err) = self
+                .run_follow_ups(adventure_id, session_id, stored_reply.clone(), sink)
+                .await
+        {
             log::warn!("follow-ups stopped: {err}");
         }
 
@@ -100,16 +106,22 @@ impl<
 
     pub async fn request_new_message(
         &self,
+        adventure_id: Uuid,
+        session_id: Uuid,
         sink: &TurnSink,
     ) -> Result<Message, MessageManagerError> {
         log::info!("requesting a new message");
 
-        let mut input_data = self.gather_data().await?;
-        let chat_reply = self.respond(&input_data).await?;
+        let mut input_data = self.gather_data(adventure_id, session_id).await?;
+        let chat_reply = self.respond(session_id, &input_data).await?;
         let (stored_reply, act_closed) = self
-            .process_respond(chat_reply, &mut input_data, sink)
+            .process_respond(adventure_id, session_id, chat_reply, &mut input_data, sink)
             .await?;
-        if !act_closed && let Err(err) = self.run_follow_ups(stored_reply.clone(), sink).await {
+        if !act_closed
+            && let Err(err) = self
+                .run_follow_ups(adventure_id, session_id, stored_reply.clone(), sink)
+                .await
+        {
             log::warn!("follow-ups stopped: {err}");
         }
 
@@ -118,17 +130,12 @@ impl<
 
     pub(super) async fn create_message(
         &self,
+        session_id: Uuid,
         message: Message,
     ) -> Result<Message, MessageManagerError> {
         let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-        let session_id = self.state.read()?.current_session_id;
-        let mut stored = match session_id {
-            Some(session_id) => {
-                insert_session_messages(&mut conn, session_id, std::slice::from_ref(&message))
-                    .await?
-            }
-            None => insert_messages(&mut conn, std::slice::from_ref(&message)).await?,
-        };
+        let mut stored =
+            insert_session_messages(&mut conn, session_id, std::slice::from_ref(&message)).await?;
 
         Ok(stored.remove(0))
     }

@@ -10,15 +10,13 @@ use crate::backend::application::port::memory_port::{
 };
 use crate::backend::application::state::{SharedState, StateError};
 use crate::backend::domain::adventure::Adventure;
-use crate::backend::domain::memory::{Act, ActStatus};
+use crate::backend::domain::memory::{Act, ActStatus, Fact, State};
 use crate::backend::domain::message::Message;
-use crate::backend::persistence::act_persistence::{activate_next_act, close_act, get_active_act};
-use crate::backend::persistence::fact_persistence::upsert_facts;
+use crate::backend::persistence::adventure_persistence::get_adventure_for_session;
 use crate::backend::persistence::session_persistence::{
     activate_next_session_act, close_session_act, get_active_session_act,
     update_session_act_running_digest, upsert_session_facts, upsert_session_state,
 };
-use crate::backend::persistence::state_persistence::upsert_state;
 use crate::config::MemorySettings;
 
 #[derive(Error, Debug)]
@@ -73,18 +71,11 @@ impl<D: MemoryDistillerPort, C: ActCloserPort> MemoryManager<D, C> {
     /// Compress every message not yet covered by the latest summary.
     pub async fn compress_and_update(
         &self,
+        adventure_id: Uuid,
+        session_id: Uuid,
         act: &Act,
         uncovered: &[Message],
     ) -> Result<(), MemoryManagerError> {
-        let adventure = {
-            let guard = self.state.read()?;
-            let Some(adventure) = guard.current_adventure.as_ref() else {
-                log::warn!("compression requested with no loaded adventure; skipping");
-                return Ok(());
-            };
-            adventure.clone()
-        };
-
         let Some(last) = uncovered.last() else {
             log::debug!("nothing to compress: no uncovered messages");
             return Ok(());
@@ -93,10 +84,16 @@ impl<D: MemoryDistillerPort, C: ActCloserPort> MemoryManager<D, C> {
             .seq
             .ok_or_else(|| MemoryManagerError::MissingSequence(last.text.clone()))?;
 
-        let session_id = self.session_id();
         let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
+        let Some(adventure) = self
+            .load_managed_adventure(&mut conn, adventure_id, session_id)
+            .await?
+        else {
+            log::warn!("compression requested with no loaded adventure; skipping");
+            return Ok(());
+        };
 
-        let data = ContextData::load(&mut conn, adventure.id, session_id).await?;
+        let data = ContextData::load(&mut conn, session_id).await?;
         log::debug!(
             "distilling {} uncovered messages for act {}",
             uncovered.len(),
@@ -120,27 +117,26 @@ impl<D: MemoryDistillerPort, C: ActCloserPort> MemoryManager<D, C> {
 
     pub async fn close_current_act(
         &self,
+        adventure_id: Uuid,
+        session_id: Uuid,
         act: &Act,
         uncovered_messages: &[Message],
     ) -> Result<(), MemoryManagerError> {
-        let adventure = {
-            let guard = self.state.read()?;
-            let Some(adventure) = guard.current_adventure.as_ref() else {
-                log::warn!("act close requested with no loaded adventure; skipping");
-                return Ok(());
-            };
-            adventure.clone()
-        };
-
-        let session_id = self.session_id();
         let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
+        let Some(adventure) = self
+            .load_managed_adventure(&mut conn, adventure_id, session_id)
+            .await?
+        else {
+            log::warn!("act close requested with no loaded adventure; skipping");
+            return Ok(());
+        };
 
         log::info!("closing act {} for adventure {}", act.id, adventure.id);
         if uncovered_messages.is_empty() {
             log::debug!("closing act {} with no uncovered messages", act.id);
         }
 
-        let data = ContextData::load(&mut conn, adventure.id, session_id).await?;
+        let data = ContextData::load(&mut conn, session_id).await?;
 
         // Distill first so facts/state can be up to date
         let distilled = {
@@ -174,15 +170,24 @@ impl<D: MemoryDistillerPort, C: ActCloserPort> MemoryManager<D, C> {
         .await
     }
 
-    fn session_id(&self) -> Option<Uuid> {
-        self.state.read().ok()?.current_session_id
+    async fn load_managed_adventure(
+        &self,
+        conn: &mut sqlx::SqliteConnection,
+        adventure_id: Uuid,
+        session_id: Uuid,
+    ) -> Result<Option<Adventure>, MemoryManagerError> {
+        match get_adventure_for_session(conn, adventure_id, session_id).await {
+            Ok(adventure) => Ok(Some(adventure)),
+            Err(PersistenceError::Database(sqlx::Error::RowNotFound)) => Ok(None),
+            Err(err) => Err(err.into()),
+        }
     }
 
     async fn persist_close(
         &self,
         conn: &mut sqlx::SqliteConnection,
         adventure: &Adventure,
-        session_id: Option<Uuid>,
+        session_id: Uuid,
         act: &Act,
         distilled: DistilledMemory,
         closed: ClosedAct,
@@ -195,47 +200,29 @@ impl<D: MemoryDistillerPort, C: ActCloserPort> MemoryManager<D, C> {
         let state = distilled
             .state
             .into_state(adventure.id, adventure.player_name());
-
         let status = ActStatus::from(closed.status).to_string();
-        let next_act = match session_id {
-            Some(session_id) => {
-                upsert_session_facts(&mut tx, session_id, adventure.id, &facts).await?;
-                upsert_session_state(&mut tx, session_id, &state).await?;
-                update_session_act_running_digest(
-                    &mut tx,
-                    session_id,
-                    act.id,
-                    &distilled.running_digest,
-                    to_seq,
-                )
-                .await?;
-                close_session_act(
-                    &mut tx,
-                    session_id,
-                    act.id,
-                    &closed.index_line,
-                    &closed.digest,
-                    &status,
-                    to_seq,
-                )
-                .await?;
-                activate_next_session_act(&mut tx, session_id, to_seq + 1).await?
-            }
-            None => {
-                upsert_facts(&mut tx, adventure.id, &facts).await?;
-                upsert_state(&mut tx, &state).await?;
-                close_act(
-                    &mut tx,
-                    act.id,
-                    &closed.index_line,
-                    &closed.digest,
-                    &status,
-                    to_seq,
-                )
-                .await?;
-                activate_next_act(&mut tx, adventure.id, to_seq + 1).await?
-            }
-        };
+
+        upsert_session_facts(&mut tx, session_id, adventure.id, &facts).await?;
+        upsert_session_state(&mut tx, session_id, &state).await?;
+        update_session_act_running_digest(
+            &mut tx,
+            session_id,
+            act.id,
+            &distilled.running_digest,
+            to_seq,
+        )
+        .await?;
+        close_session_act(
+            &mut tx,
+            session_id,
+            act.id,
+            &closed.index_line,
+            &closed.digest,
+            &status,
+            to_seq,
+        )
+        .await?;
+        let next_act = activate_next_session_act(&mut tx, session_id, to_seq + 1).await?;
 
         tx.commit().await.map_err(PersistenceError::from)?;
 
@@ -244,12 +231,7 @@ impl<D: MemoryDistillerPort, C: ActCloserPort> MemoryManager<D, C> {
             log::info!("adventure {} complete: no further acts", adventure.id);
         }
 
-        {
-            let mut guard = self.state.write()?;
-            guard.current_act = next_act;
-            guard.current_state = Some(state);
-            guard.current_facts = facts;
-        }
+        self.update_guard(adventure.id, session_id, next_act, Some(state), facts)?;
         Ok(())
     }
 
@@ -257,7 +239,7 @@ impl<D: MemoryDistillerPort, C: ActCloserPort> MemoryManager<D, C> {
         &self,
         conn: &mut sqlx::SqliteConnection,
         adventure: &Adventure,
-        session_id: Option<Uuid>,
+        session_id: Uuid,
         act: &Act,
         distilled: DistilledMemory,
         digested_up_to_seq: u16,
@@ -270,33 +252,40 @@ impl<D: MemoryDistillerPort, C: ActCloserPort> MemoryManager<D, C> {
             .state
             .into_state(adventure.id, adventure.player_name());
 
-        let refreshed_act = match session_id {
-            Some(session_id) => {
-                upsert_session_facts(&mut tx, session_id, adventure.id, &facts).await?;
-                upsert_session_state(&mut tx, session_id, &state).await?;
-                update_session_act_running_digest(
-                    &mut tx,
-                    session_id,
-                    act.id,
-                    &distilled.running_digest,
-                    digested_up_to_seq,
-                )
-                .await?;
-                tx.commit().await.map_err(PersistenceError::from)?;
-                get_active_session_act(conn, session_id).await?
-            }
-            None => {
-                upsert_facts(&mut tx, adventure.id, &facts).await?;
-                upsert_state(&mut tx, &state).await?;
-                tx.commit().await.map_err(PersistenceError::from)?;
-                get_active_act(conn, adventure.id).await?
-            }
-        };
+        upsert_session_facts(&mut tx, session_id, adventure.id, &facts).await?;
+        upsert_session_state(&mut tx, session_id, &state).await?;
+        update_session_act_running_digest(
+            &mut tx,
+            session_id,
+            act.id,
+            &distilled.running_digest,
+            digested_up_to_seq,
+        )
+        .await?;
+        tx.commit().await.map_err(PersistenceError::from)?;
+        let refreshed_act = get_active_session_act(conn, session_id).await?;
 
+        self.update_guard(adventure.id, session_id, refreshed_act, Some(state), facts)?;
+        Ok(())
+    }
+
+    fn update_guard(
+        &self,
+        adventure_id: Uuid,
+        session_id: Uuid,
+        next_act: Option<Act>,
+        state: Option<State>,
+        facts: Vec<Fact>,
+    ) -> Result<(), MemoryManagerError> {
+        let mut guard = self.state.write()?;
+        if guard.current_session_id == Some(session_id)
+            && guard
+                .current_adventure
+                .as_ref()
+                .is_some_and(|current| current.id == adventure_id)
         {
-            let mut guard = self.state.write()?;
-            guard.current_act = refreshed_act;
-            guard.current_state = Some(state);
+            guard.current_act = next_act;
+            guard.current_state = state;
             guard.current_facts = facts;
         }
         Ok(())

@@ -4,9 +4,10 @@ use crate::backend::application::document::helper::{
 use crate::backend::application::helper::setup_db;
 use living_voices::backend::application::document::schema_importer::SchemaImporterError;
 use living_voices::backend::application::document::schema_sign::SchemaSignError;
+use living_voices::backend::domain::adventure::AdventureOrigin;
 use living_voices::backend::persistence::{
     act_persistence::get_acts, adventure_persistence::get_adventure, fact_persistence::get_facts,
-    state_persistence::get_state,
+    message_persistence::fetch_since, state_persistence::get_state,
 };
 
 #[tokio::test]
@@ -37,6 +38,7 @@ async fn imports_a_package_as_a_playable_adventure_and_versions_repeated_titles(
 
     assert_eq!(stored.title, "Salt & Ash");
     assert_eq!(stored.provenance.author, "Ada");
+    assert_eq!(stored.origin, AdventureOrigin::Imported);
     assert_eq!(stored.provenance.license.as_deref(), Some("CC-BY-4.0"));
     assert_eq!(stored.narrator.name, "The Keeper");
     assert_eq!(stored.narrator.instructions, "Speak in hushed registers.");
@@ -67,6 +69,13 @@ async fn imports_a_package_as_a_playable_adventure_and_versions_repeated_titles(
         get_acts(&mut conn, id).await.expect("acts")[0].goal,
         "Reach the frozen tavern"
     );
+
+    let messages = fetch_since(&mut conn, id, 0).await.expect("messages");
+    assert_eq!(messages.len(), 2);
+    assert_eq!(messages[0].narrator_id, Some(stored.narrator.id));
+    assert!(messages[0].character_id.is_none());
+    assert_eq!(messages[1].character_id, Some(mara.id));
+    assert!(messages[1].narrator_id.is_none());
 
     // and the assets were unpacked where the galleries and the image engine look for them
     assert!(gallery.join("adventures").join(PORTRAIT).is_file());

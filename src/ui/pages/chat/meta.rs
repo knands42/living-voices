@@ -1,5 +1,5 @@
 use iced::widget::text::Wrapping;
-use iced::widget::{Space, column, container, row, scrollable, text};
+use iced::widget::{Space, column, container, row, text};
 use iced::{Alignment, Element, Length};
 
 use crate::backend::domain::memory::{CharacterCondition, Fact, State as SceneState};
@@ -45,9 +45,7 @@ pub fn meta_rail(chat_state: &OngoingAdventure) -> Element<'_, Message> {
     }
 
     let rail = column![
-        scrollable(notes)
-            .style(theme::chat_scrollbar)
-            .height(Length::Fill),
+        common::scroll_body(notes).height(Length::Fill),
         time_and_place(scene)
     ]
     .spacing(14.0)

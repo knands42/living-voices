@@ -8,15 +8,11 @@ use crate::backend::application::port::memory_port::{ActCloserPort, MemoryDistil
 use crate::backend::domain::adventure::Adventure;
 use crate::backend::domain::memory::Act;
 use crate::backend::domain::message::Message;
-use crate::backend::persistence::act_persistence::get_active_act;
-use crate::backend::persistence::message_persistence::{
-    count_since_last_narration, fetch_last_n, fetch_since,
-};
+use crate::backend::persistence::adventure_persistence::get_adventure_for_session;
 use crate::backend::persistence::session_persistence::{
     count_session_since_last_narration, fetch_session_last_n, fetch_session_since,
     get_active_session_act, get_session_active_candidates,
 };
-use crate::backend::persistence::state_persistence::get_active_candidates;
 
 use super::message_manager::{MessageManager, MessageManagerError};
 
@@ -35,30 +31,23 @@ impl<
     ACT: ActCloserPort + Clone + 'static,
 > MessageManager<CHAT, NARRATOR, MEMORY, ACT>
 {
-    pub(super) async fn gather_data(&self) -> Result<MessageContext, MessageManagerError> {
-        let adventure = {
-            let guard = self.state.read()?;
-            guard
-                .current_adventure
-                .as_ref()
-                .ok_or(MessageManagerError::NoAdventure)?
-                .clone()
-        };
-
-        let session_id = self.state.read()?.current_session_id;
+    pub(super) async fn gather_data(
+        &self,
+        adventure_id: Uuid,
+        session_id: Uuid,
+    ) -> Result<MessageContext, MessageManagerError> {
         let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-        let present_names = match session_id {
-            Some(session_id) => get_session_active_candidates(&mut conn, session_id).await?,
-            None => get_active_candidates(&mut conn, &adventure.id.to_string()).await?,
+        let adventure = match get_adventure_for_session(&mut conn, adventure_id, session_id).await {
+            Ok(adventure) => adventure,
+            Err(PersistenceError::Database(sqlx::Error::RowNotFound)) => {
+                return Err(MessageManagerError::NoAdventure);
+            }
+            Err(err) => return Err(err.into()),
         };
-        let messages_since_narration = match session_id {
-            Some(session_id) => count_session_since_last_narration(&mut conn, session_id).await?,
-            None => count_since_last_narration(&mut conn, adventure.id).await?,
-        };
-        let active_act = match session_id {
-            Some(session_id) => get_active_session_act(&mut conn, session_id).await?,
-            None => get_active_act(&mut conn, adventure.id).await?,
-        };
+        let present_names = get_session_active_candidates(&mut conn, session_id).await?;
+        let messages_since_narration =
+            count_session_since_last_narration(&mut conn, session_id).await?;
+        let active_act = get_active_session_act(&mut conn, session_id).await?;
         let uncovered_messages = self
             .load_uncovered(&mut conn, session_id, &active_act)
             .await?;
@@ -74,11 +63,10 @@ impl<
 
     pub(super) async fn load_context(
         &self,
-        adventure: &Adventure,
+        session_id: Uuid,
     ) -> Result<ContextData, MessageManagerError> {
-        let session_id = self.state.read()?.current_session_id;
         let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-        let data = ContextData::load(&mut conn, adventure.id, session_id).await?;
+        let data = ContextData::load(&mut conn, session_id).await?;
 
         Ok(data)
     }
@@ -86,7 +74,7 @@ impl<
     async fn load_uncovered(
         &self,
         conn: &mut SqliteConnection,
-        session_id: Option<Uuid>,
+        session_id: Uuid,
         active_act: &Option<Act>,
     ) -> Result<Vec<Message>, MessageManagerError> {
         let window = self.memory_manager.recent_messages_window();
@@ -96,7 +84,7 @@ impl<
 
 async fn load_uncovered_messages(
     conn: &mut SqliteConnection,
-    session_id: Option<Uuid>,
+    session_id: Uuid,
     active_act: &Option<Act>,
     window: u16,
 ) -> Result<Vec<Message>, MessageManagerError> {
@@ -105,16 +93,10 @@ async fn load_uncovered_messages(
         return Ok(vec![]);
     };
 
-    let uncovered = match session_id {
-        Some(session_id) => fetch_session_since(conn, session_id, act.digested_up_to_seq).await?,
-        None => fetch_since(conn, act.adventure_id, act.digested_up_to_seq).await?,
-    };
+    let uncovered = fetch_session_since(conn, session_id, act.digested_up_to_seq).await?;
 
     if act.ordinal != 0 && uncovered.len() < window as usize {
-        return match session_id {
-            Some(session_id) => Ok(fetch_session_last_n(conn, session_id, window).await?),
-            None => Ok(fetch_last_n(conn, act.adventure_id, window).await?),
-        };
+        return Ok(fetch_session_last_n(conn, session_id, window).await?);
     }
 
     Ok(uncovered)
@@ -124,8 +106,10 @@ async fn load_uncovered_messages(
 mod load_uncovered_tests {
     use super::*;
     use crate::backend::persistence::db::open_pool;
-    use crate::backend::persistence::message_persistence::insert_messages;
     use crate::backend::persistence::migrator::run_migrations;
+    use crate::backend::persistence::session_persistence::{
+        create_session, insert_session_messages,
+    };
     use sqlx::SqlitePool;
     use std::path::{Path, PathBuf};
     use uuid::Uuid;
@@ -140,7 +124,7 @@ mod load_uncovered_tests {
         }
     }
 
-    async fn setup() -> (SqlitePool, TempDb, Uuid) {
+    async fn setup() -> (SqlitePool, TempDb, Uuid, Uuid) {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join(format!("load_uncovered_test_{}.db", Uuid::new_v4()));
         let db = TempDb(path);
@@ -158,17 +142,25 @@ mod load_uncovered_tests {
             .execute(&mut *conn)
             .await
             .expect("insert adventure");
+        let session_id = create_session(&mut conn, adventure_id)
+            .await
+            .expect("create session");
 
-        (pool, db, adventure_id)
+        (pool, db, adventure_id, session_id)
     }
 
-    async fn seed_messages(pool: &SqlitePool, adventure_id: Uuid, count: usize) -> Vec<Message> {
+    async fn seed_messages(
+        pool: &SqlitePool,
+        adventure_id: Uuid,
+        session_id: Uuid,
+        count: usize,
+    ) -> Vec<Message> {
         let mut conn = pool.acquire().await.expect("acquire");
         let mut stored = Vec::with_capacity(count);
         for i in 0..count {
             let message = Message::new(adventure_id, None, None, format!("message {i}"), false);
             stored.extend(
-                insert_messages(&mut conn, std::slice::from_ref(&message))
+                insert_session_messages(&mut conn, session_id, std::slice::from_ref(&message))
                     .await
                     .expect("insert message"),
             );
@@ -178,10 +170,10 @@ mod load_uncovered_tests {
 
     #[tokio::test]
     async fn returns_empty_without_an_active_act() {
-        let (pool, _db, _adventure_id) = setup().await;
+        let (pool, _db, _adventure_id, session_id) = setup().await;
         let mut conn = pool.acquire().await.expect("acquire");
 
-        let messages = load_uncovered_messages(&mut conn, None, &None, 50)
+        let messages = load_uncovered_messages(&mut conn, session_id, &None, 50)
             .await
             .expect("load uncovered");
 
@@ -190,13 +182,13 @@ mod load_uncovered_tests {
 
     #[tokio::test]
     async fn an_active_act_returns_every_stored_message_without_a_digest_watermark() {
-        let (pool, _db, adventure_id) = setup().await;
-        let stored = seed_messages(&pool, adventure_id, 10).await;
+        let (pool, _db, adventure_id, session_id) = setup().await;
+        let stored = seed_messages(&pool, adventure_id, session_id, 10).await;
         let mut conn = pool.acquire().await.expect("acquire");
 
         let act = Act::new(adventure_id, 0, "goal");
 
-        let messages = load_uncovered_messages(&mut conn, None, &Some(act), 5)
+        let messages = load_uncovered_messages(&mut conn, session_id, &Some(act), 5)
             .await
             .expect("load uncovered");
 

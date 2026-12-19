@@ -5,8 +5,8 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
 use crate::backend::application::document::adventure_document::{
-    Document, DocumentAct, DocumentAdventure, DocumentCharacter, DocumentFile, DocumentNarrator,
-    DocumentProvenance, DocumentState, SCHEMA_VERSION,
+    Document, DocumentAct, DocumentAdventure, DocumentCharacter, DocumentFile, DocumentMessage,
+    DocumentNarrator, DocumentProvenance, DocumentSpeaker, DocumentState, SCHEMA_VERSION,
 };
 use crate::backend::application::document::schema_sign::{
     DOCUMENT_FILE, SIGNATURE_FILE, Signature, hash_and_copy,
@@ -21,6 +21,7 @@ use crate::backend::domain::adventure::Adventure;
 use crate::backend::domain::character::Character;
 use crate::backend::domain::lora::LoraKind;
 use crate::backend::domain::memory::{Act, Fact, State};
+use crate::backend::domain::message::Message;
 use crate::config::{ImageModel, TextModel, base_dir};
 use uuid::Uuid;
 
@@ -116,12 +117,17 @@ impl SchemaExporter {
             .adventure_manager
             .get_authored_facts(adventure_id)
             .await?;
+        let messages = self
+            .adventure_manager
+            .get_authored_messages(adventure_id, u16::MAX as usize)
+            .await?;
 
         let document = self.build_document(
             &adventure,
             acts.iter().collect(),
             &state,
             facts.iter().collect(),
+            &messages,
         )?;
 
         Ok(self.package_path(&document.adventure.key))
@@ -133,6 +139,7 @@ impl SchemaExporter {
         acts: Vec<&Act>,
         state: &State,
         facts: Vec<&Fact>,
+        messages: &[Message],
     ) -> Result<Document, SchemaExporterError> {
         let mut acts: Vec<DocumentAct> = acts
             .into_iter()
@@ -174,7 +181,29 @@ impl SchemaExporter {
                     open_threads: state.open_threads.clone(),
                     conditions: state.character_conditions.clone(),
                 },
-                initial_messages: Vec::new(),
+                initial_messages: messages
+                    .iter()
+                    .map(|message| {
+                        let speaker = message
+                            .character_id
+                            .and_then(|id| {
+                                adventure
+                                    .characters
+                                    .iter()
+                                    .find(|character| character.id == id)
+                            })
+                            .map(|character| DocumentSpeaker::Character {
+                                key: slug(&character.name),
+                            })
+                            .unwrap_or(DocumentSpeaker::Narrator);
+
+                        DocumentMessage {
+                            speaker,
+                            text: message.text.clone(),
+                            ooc: message.ooc,
+                        }
+                    })
+                    .collect(),
             },
             files: Vec::new(),
         };

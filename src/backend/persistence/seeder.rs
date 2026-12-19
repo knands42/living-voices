@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use sqlx::{Sqlite, SqlitePool};
 use uuid::Uuid;
 
-use crate::backend::domain::adventure::AdventureStatus;
+use crate::backend::domain::adventure::{AdventureOrigin, AdventureStatus};
 use crate::backend::persistence::adventure_persistence::update_adventure;
 use crate::backend::{
     domain::{
@@ -663,7 +663,8 @@ async fn seed_connection(
         adventure_summary.created_at,
         adventure_summary.updated_at,
     )
-    .with_provenance(provenance);
+    .with_provenance(provenance)
+    .with_origin(AdventureOrigin::Seeded);
     adventure.add_tags(seed.tags.iter().map(|t| t.to_string()).collect());
     for character in characters {
         adventure.add_character(character);

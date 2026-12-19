@@ -9,7 +9,7 @@ use living_voices::backend::domain::adventure::Adventure;
 use living_voices::backend::domain::character::{Character, CharacterStatus};
 use living_voices::backend::domain::memory::Fact;
 use living_voices::backend::domain::message::Message;
-use living_voices::backend::persistence::fact_persistence::upsert_facts;
+use living_voices::backend::persistence::session_persistence::upsert_session_facts;
 use living_voices::config::DirectorSettings;
 use uuid::Uuid;
 
@@ -248,7 +248,8 @@ mod autonomous_prompt {
 
         let mut conn = pool.acquire().await.expect("acquire");
         let fact = Fact::new("mira", "fears deep water");
-        upsert_facts(&mut conn, adventure.id, &[fact])
+        let session_id = session_id_for(&mut conn, adventure.id).await;
+        upsert_session_facts(&mut conn, session_id, adventure.id, &[fact])
             .await
             .expect("upsert fact");
 
@@ -616,16 +617,28 @@ mod fixtures {
     use living_voices::backend::domain::memory::{Act, ActStatus};
     use living_voices::backend::domain::narrator::Narrator;
 
+    pub(super) async fn session_id_for(conn: &mut SqliteConnection, adventure_id: Uuid) -> Uuid {
+        let id: String = sqlx::query_scalar(
+            "SELECT id FROM session WHERE adventure_id = ?1 ORDER BY created_at DESC LIMIT 1",
+        )
+        .bind(adventure_id.to_string())
+        .fetch_one(&mut *conn)
+        .await
+        .expect("session exists");
+        Uuid::parse_str(&id).expect("session uuid")
+    }
+
     pub(super) async fn seed_player_message(
         pool: &SqlitePool,
         adventure: &Adventure,
         author: &Character,
         text: &str,
     ) {
-        use living_voices::backend::persistence::message_persistence::insert_messages;
+        use living_voices::backend::persistence::session_persistence::insert_session_messages;
         let mut conn = pool.acquire().await.expect("acquire");
+        let session_id = session_id_for(&mut conn, adventure.id).await;
         let message = Message::new(adventure.id, Some(author.id), None, text, false);
-        insert_messages(&mut conn, std::slice::from_ref(&message))
+        insert_session_messages(&mut conn, session_id, std::slice::from_ref(&message))
             .await
             .expect("insert");
     }
@@ -636,10 +649,11 @@ mod fixtures {
         author: &Character,
         text: &str,
     ) {
-        use living_voices::backend::persistence::message_persistence::insert_messages;
+        use living_voices::backend::persistence::session_persistence::insert_session_messages;
         let mut conn = pool.acquire().await.expect("acquire");
+        let session_id = session_id_for(&mut conn, adventure.id).await;
         let message = Message::new(adventure.id, Some(author.id), None, text, false);
-        insert_messages(&mut conn, std::slice::from_ref(&message))
+        insert_session_messages(&mut conn, session_id, std::slice::from_ref(&message))
             .await
             .expect("insert");
     }
@@ -648,8 +662,9 @@ mod fixtures {
         conn: &mut SqliteConnection,
         adventure: &Adventure,
     ) -> Vec<Message> {
-        use living_voices::backend::persistence::message_persistence::fetch_last_n;
-        fetch_last_n(conn, adventure.id, 50)
+        use living_voices::backend::persistence::session_persistence::fetch_session_last_n;
+        let session_id = session_id_for(conn, adventure.id).await;
+        fetch_session_last_n(conn, session_id, 50)
             .await
             .expect("fetch messages")
     }
@@ -658,7 +673,8 @@ mod fixtures {
         conn: &mut SqliteConnection,
         adventure: &Adventure,
     ) -> ContextData {
-        ContextData::load(conn, adventure.id, None)
+        let session_id = session_id_for(conn, adventure.id).await;
+        ContextData::load(conn, session_id)
             .await
             .expect("load context data")
     }

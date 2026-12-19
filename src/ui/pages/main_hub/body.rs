@@ -6,9 +6,10 @@ use crate::ui::{common, theme};
 use iced::border::Radius;
 use iced::widget::text::Wrapping;
 use iced::widget::{
-    Space, button, column, container, image, mouse_area, row, scrollable, stack, text, text_input,
+    Space, button, column, container, image, mouse_area, row, stack, text, text_input,
 };
 use iced::{Alignment, ContentFit, Element, Length};
+use uuid::Uuid;
 
 const RAIL_LENGTH: f32 = 320.0;
 const SHELF_ITEM_HEIGHT: f32 = 96.0;
@@ -32,7 +33,7 @@ pub fn body(home_state: &State) -> Element<'_, Message> {
             .spacing(18.0)
             .width(Length::Fill);
 
-        return scrollable(main)
+        return common::scroll_body(main)
             .height(Length::Fill)
             .width(Length::Fill)
             .into();
@@ -51,8 +52,10 @@ pub fn body(home_state: &State) -> Element<'_, Message> {
     .width(Length::Fill);
 
     row![
-        scrollable(main).height(Length::Fill).width(Length::Fill),
-        scrollable(rail)
+        common::scroll_body(main)
+            .height(Length::Fill)
+            .width(Length::Fill),
+        common::scroll_body(rail)
             .height(Length::Fill)
             .width(Length::Fixed(RAIL_LENGTH)),
     ]
@@ -97,6 +100,7 @@ fn shelf(home_state: &State, layout: ShelfLayout) -> Element<'_, Message> {
                     entry,
                     home_state.catalogue.lore_image(entry.adventure.id),
                     layout,
+                    home_state.session_menu == Some(entry.session_id),
                 ));
             }
             cards.into()
@@ -108,10 +112,10 @@ fn shelf(home_state: &State, layout: ShelfLayout) -> Element<'_, Message> {
                     entry,
                     home_state.catalogue.lore_image(entry.adventure.id),
                     layout,
+                    home_state.session_menu == Some(entry.session_id),
                 ));
             }
-            scrollable(container(cards).padding(iced::Padding::ZERO.bottom(10.0)))
-                .horizontal()
+            common::scroll_strip(container(cards).padding(iced::Padding::ZERO.bottom(10.0)))
                 .width(Length::Fill)
                 .height(Length::Shrink)
                 .into()
@@ -128,6 +132,7 @@ fn shelf_card<'a>(
     entry: &'a OngoingAdventure,
     lore: Option<&'a image::Handle>,
     layout: ShelfLayout,
+    menu_open: bool,
 ) -> Element<'a, Message> {
     let adventure = &entry.adventure;
     let hue = common::title_hue(&adventure.title);
@@ -172,9 +177,12 @@ fn shelf_card<'a>(
         .wrapping(Wrapping::Word);
 
     let meta = row![
-        text(format!("act {} of {}", entry.current_act, entry.total_acts))
-            .size(10.0)
-            .color(theme::TEXT_DIM),
+        text(format!(
+            "{} · act {} of {}",
+            entry.session_name, entry.current_act, entry.total_acts
+        ))
+        .size(9.5)
+        .color(theme::TEXT_DIM),
         Space::new().width(Length::Fill),
         text(entry.last_played.format("%b %d").to_string())
             .size(10.0)
@@ -203,17 +211,100 @@ fn shelf_card<'a>(
         .width(Length::Fill)
         .height(Length::Fill);
 
-    mouse_area(
+    let card = mouse_area(
         container(row![thumb, body])
-            .width(match layout {
-                ShelfLayout::Column => Length::Fill,
-                ShelfLayout::Strip => Length::Fixed(SHELF_STRIP_CARD_WIDTH),
-            })
-            .height(Length::Fixed(SHELF_ITEM_HEIGHT))
+            .width(Length::Fill)
+            .height(Length::Fill)
             .clip(true)
             .style(theme::shelf_card(hue, 0.0)),
     )
-    .on_press(Message::OpenAdventure(adventure.id))
+    .on_press(Message::OpenSession {
+        adventure_id: adventure.id,
+        session_id: entry.session_id,
+    });
+
+    let mut controls = column![
+        button(text("⋯").size(14.0))
+            .padding([2.0, 7.0])
+            .style(theme::back_button)
+            .on_press(Message::SessionMenuToggled(entry.session_id))
+    ]
+    .spacing(4.0)
+    .align_x(Alignment::End);
+
+    if menu_open {
+        controls = controls.push(session_menu(entry));
+    }
+
+    let overlay = container(controls)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_x(Alignment::End)
+        .align_y(Alignment::Start)
+        .padding([5.0, 6.0]);
+
+    container(stack([card.into(), overlay.into()]))
+        .width(match layout {
+            ShelfLayout::Column => Length::Fill,
+            ShelfLayout::Strip => Length::Fixed(SHELF_STRIP_CARD_WIDTH),
+        })
+        .height(Length::Fixed(SHELF_ITEM_HEIGHT))
+        .into()
+}
+
+fn session_menu(entry: &OngoingAdventure) -> Element<'_, Message> {
+    dropdown(vec![
+        menu_option(
+            "Reset session",
+            Message::SessionReset {
+                adventure_id: entry.adventure.id,
+                session_id: entry.session_id,
+            },
+        ),
+        menu_option(
+            "Delete session",
+            Message::SessionDelete {
+                adventure_id: entry.adventure.id,
+                session_id: entry.session_id,
+            },
+        ),
+    ])
+}
+
+fn adventure_menu(adventure: &AdventureSummary) -> Element<'_, Message> {
+    dropdown(vec![menu_option(
+        "Delete adventure",
+        Message::AdventureDelete(adventure.id),
+    )])
+}
+
+fn dropdown<'a>(items: Vec<Element<'a, Message>>) -> Element<'a, Message> {
+    mouse_area(
+        container(column(items).spacing(4.0).width(Length::Fill))
+            .padding(iced::Padding {
+                top: 6.0,
+                right: 0.0,
+                bottom: 10.0,
+                left: 0.0,
+            })
+            .width(Length::Fixed(156.0))
+            .style(theme::menu),
+    )
+    .on_press(Message::Noop)
+    .into()
+}
+
+fn menu_option<'a>(label: &'a str, message: Message) -> Element<'a, Message> {
+    button(
+        text(label)
+            .size(11.5)
+            .width(Length::Fill)
+            .align_x(Alignment::Start),
+    )
+    .padding([8.0, 12.0])
+    .width(Length::Fill)
+    .style(theme::menu_item)
+    .on_press(message)
     .into()
 }
 
@@ -231,64 +322,61 @@ fn catalogue(home_state: &State) -> Element<'_, Message> {
     let query = home_state.query.trim().to_lowercase();
     let tags = collect_tags(home_state);
 
-    let filtered: Vec<&AdventureSummary> = home_state
+    let library: Vec<&AdventureSummary> = home_state
         .catalogue
         .adventures
         .iter()
+        .filter(|adventure| !adventure.origin.is_local())
         .filter(|adventure| matches_query(adventure, &query))
         .filter(|adventure| matches_tag(adventure, home_state.active_tag.as_deref()))
         .collect();
-
-    let header = row![
-        common::heading("The library"),
-        text(format!(
-            "{} of {}",
-            filtered.len(),
-            home_state.catalogue.adventures.len()
-        ))
-        .size(10.5)
-        .color(theme::TEXT_DIM),
-        Space::new().width(Length::Fill),
-    ]
-    .spacing(10.0)
-    .align_y(Alignment::Center);
-
-    let list = if filtered.is_empty() {
-        no_matches()
-    } else {
-        grid(
-            &filtered,
-            columns_for(home_state.window_width),
-            &home_state.catalogue,
-        )
-    };
+    let library_total = home_state
+        .catalogue
+        .adventures
+        .iter()
+        .filter(|adventure| !adventure.origin.is_local())
+        .count();
 
     let mine: Vec<&AdventureSummary> = home_state
         .catalogue
         .adventures
         .iter()
-        .filter(|adventure| home_state.is_mine(&adventure.provenance.author))
+        .filter(|adventure| adventure.origin.is_local())
         .collect();
 
-    let content = if tags.is_empty() {
-        let mut content = column![header, list].spacing(12.0).width(Length::Fill);
-        if !mine.is_empty() {
-            content = content.push(own_slider(home_state, &mine));
+    let mut content = column![].spacing(12.0).width(Length::Fill);
+
+    if library_total > 0 {
+        content = content.push(
+            row![
+                common::heading("The library"),
+                text(format!("{} of {}", library.len(), library_total))
+                    .size(10.5)
+                    .color(theme::TEXT_DIM),
+                Space::new().width(Length::Fill),
+            ]
+            .spacing(10.0)
+            .align_y(Alignment::Center),
+        );
+        if !tags.is_empty() {
+            content = content.push(filter_bar(home_state.active_tag.as_deref(), &tags));
         }
-        content
-    } else {
-        let mut content = column![
-            header,
-            filter_bar(home_state.active_tag.as_deref(), &tags),
-            list
-        ]
-        .spacing(12.0)
-        .width(Length::Fill);
-        if !mine.is_empty() {
-            content = content.push(own_slider(home_state, &mine));
-        }
-        content
-    };
+        let list = if library.is_empty() {
+            no_matches()
+        } else {
+            grid(
+                &library,
+                columns_for(home_state.window_width),
+                &home_state.catalogue,
+                home_state.adventure_menu,
+            )
+        };
+        content = content.push(list);
+    }
+
+    if !mine.is_empty() {
+        content = content.push(own_slider(home_state, &mine));
+    }
 
     content.into()
 }
@@ -300,6 +388,7 @@ fn own_slider<'a>(home_state: &'a State, mine: &[&'a AdventureSummary]) -> Eleme
         cards = cards.push(grid_card(
             adventure,
             home_state.catalogue.lore_image(adventure.id),
+            home_state.adventure_menu == Some(adventure.id),
         ));
     }
 
@@ -313,8 +402,7 @@ fn own_slider<'a>(home_state: &'a State, mine: &[&'a AdventureSummary]) -> Eleme
         ]
         .align_y(Alignment::Center)
         .width(Length::Fill),
-        scrollable(container(cards).padding(iced::Padding::ZERO.bottom(10.0)))
-            .horizontal()
+        common::scroll_strip(container(cards).padding(iced::Padding::ZERO.bottom(10.0)))
             .width(Length::Fill)
             .height(Length::Shrink),
     ]
@@ -339,6 +427,7 @@ fn grid<'a>(
     adventures: &[&'a AdventureSummary],
     columns: usize,
     catalogue: &'a Catalogue,
+    adventure_menu: Option<Uuid>,
 ) -> Element<'a, Message> {
     let mut rows = column![].spacing(GRID_SPACING).width(Length::Fill);
 
@@ -346,7 +435,11 @@ fn grid<'a>(
         let mut line = row![].spacing(GRID_SPACING).width(Length::Fill);
 
         for adventure in chunk {
-            line = line.push(grid_card(adventure, catalogue.lore_image(adventure.id)));
+            line = line.push(grid_card(
+                adventure,
+                catalogue.lore_image(adventure.id),
+                adventure_menu == Some(adventure.id),
+            ));
         }
         line = line.push(Space::new().width(Length::Fill));
 
@@ -359,6 +452,7 @@ fn grid<'a>(
 fn grid_card<'a>(
     adventure: &'a AdventureSummary,
     lore: Option<&'a image::Handle>,
+    menu_open: bool,
 ) -> Element<'a, Message> {
     let hue = common::title_hue(&adventure.title);
 
@@ -424,15 +518,39 @@ fn grid_card<'a>(
     .width(Length::Fill)
     .height(Length::Fill);
 
-    mouse_area(
+    let card = mouse_area(
         container(column![banner, body])
-            .width(Length::Fixed(GRID_CARD_WIDTH))
-            .height(Length::Fixed(GRID_CARD_HEIGHT))
+            .width(Length::Fill)
+            .height(Length::Fill)
             .clip(true)
             .style(theme::shelf_card(hue, 0.0)),
     )
-    .on_press(Message::OpenAdventurePreview(adventure.id))
-    .into()
+    .on_press(Message::OpenAdventurePreview(adventure.id));
+
+    let mut controls = column![
+        button(text("⋯").size(14.0))
+            .padding([2.0, 7.0])
+            .style(theme::back_button)
+            .on_press(Message::AdventureMenuToggled(adventure.id))
+    ]
+    .spacing(4.0)
+    .align_x(Alignment::End);
+
+    if menu_open {
+        controls = controls.push(adventure_menu(adventure));
+    }
+
+    let overlay = container(controls)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_x(Alignment::End)
+        .align_y(Alignment::Start)
+        .padding([5.0, 6.0]);
+
+    container(stack([card.into(), overlay.into()]))
+        .width(Length::Fixed(GRID_CARD_WIDTH))
+        .height(Length::Fixed(GRID_CARD_HEIGHT))
+        .into()
 }
 
 fn no_matches() -> Element<'static, Message> {

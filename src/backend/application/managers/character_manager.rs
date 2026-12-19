@@ -21,9 +21,6 @@ use crate::backend::{
         update_appearance_current_outfit, update_character,
     },
     persistence::message_persistence::fetch_last_n,
-    persistence::session_persistence::{
-        update_session_character_body, update_session_character_pose,
-    },
     persistence::state_persistence::get_state,
 };
 use crate::config::{ConfigHandle, ImageModel, TextModel};
@@ -103,7 +100,12 @@ impl<PROMPT: PromptPort, IMAGE: ImagePort> CharacterManager<PROMPT, IMAGE> {
 
         {
             let mut guard = self.state.write()?;
-            if let Some(adventure) = &mut guard.current_adventure {
+            if guard
+                .current_adventure
+                .as_ref()
+                .is_some_and(|adventure| adventure.id == character.adventure_id)
+                && let Some(adventure) = &mut guard.current_adventure
+            {
                 adventure.add_character(character.clone());
             }
         }
@@ -156,15 +158,21 @@ impl<PROMPT: PromptPort, IMAGE: ImagePort> CharacterManager<PROMPT, IMAGE> {
 
         {
             let mut guard = self.state.write()?;
-            if let Some(adventure) = &mut guard.current_adventure {
-                adventure
-                    .characters
-                    .retain(|existing| existing.id != character.id);
-            }
-            if let Some(state) = &mut guard.current_state {
-                state
-                    .characters_present
-                    .retain(|name| name != &character.name);
+            if guard
+                .current_adventure
+                .as_ref()
+                .is_some_and(|adventure| adventure.id == character.adventure_id)
+            {
+                if let Some(adventure) = &mut guard.current_adventure {
+                    adventure
+                        .characters
+                        .retain(|existing| existing.id != character.id);
+                }
+                if let Some(state) = &mut guard.current_state {
+                    state
+                        .characters_present
+                        .retain(|name| name != &character.name);
+                }
             }
         }
 
@@ -181,18 +189,24 @@ impl<PROMPT: PromptPort, IMAGE: ImagePort> CharacterManager<PROMPT, IMAGE> {
 
         {
             let mut guard = self.state.write()?;
-            if let Some(adventure) = &mut guard.current_adventure
-                && let Some(existing) = adventure
-                    .characters
-                    .iter_mut()
-                    .find(|c| c.id == character.id)
+            if guard
+                .current_adventure
+                .as_ref()
+                .is_some_and(|adventure| adventure.id == character.adventure_id)
             {
-                *existing = character.clone();
-            }
-            if let Some(player) = &mut guard.player
-                && player.id == character.id
-            {
-                *player = character.clone();
+                if let Some(adventure) = &mut guard.current_adventure
+                    && let Some(existing) = adventure
+                        .characters
+                        .iter_mut()
+                        .find(|c| c.id == character.id)
+                {
+                    *existing = character.clone();
+                }
+                if let Some(player) = &mut guard.player
+                    && player.id == character.id
+                {
+                    *player = character.clone();
+                }
             }
         }
 
@@ -323,15 +337,8 @@ impl<PROMPT: PromptPort, IMAGE: ImagePort> CharacterManager<PROMPT, IMAGE> {
         };
 
         let destination = {
-            let guard = self.state.read()?;
-            let Some(adventure) = guard.current_adventure.as_ref() else {
-                log::warn!(
-                    "no loaded adventure; skipping the image of {}",
-                    character.name
-                );
-                return Ok(());
-            };
-
+            let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
+            let adventure = get_adventure(&mut conn, character.adventure_id).await?;
             self.gallery.prefix(&adventure.title, character, framing)
         };
 
@@ -366,26 +373,18 @@ impl<PROMPT: PromptPort, IMAGE: ImagePort> CharacterManager<PROMPT, IMAGE> {
                     .collect()
             })
             .unwrap_or_default();
+        let messages = fetch_last_n(&mut conn, character.adventure_id, 50).await?;
 
         let prompt = match kind {
-            ImagePromptKind::Body => {
-                let messages = fetch_last_n(&mut conn, character.adventure_id, 50).await?;
-                ContextBuilder::build_current_body_prompt(
-                    &adventure, character, conditions, &messages,
-                )?
-            }
-            ImagePromptKind::Outfit => {
-                let messages = fetch_last_n(&mut conn, character.adventure_id, 50).await?;
-                ContextBuilder::build_outfit_char_prompt(
-                    &adventure, character, conditions, &messages,
-                )?
-            }
-            ImagePromptKind::Pose => {
-                let messages = fetch_last_n(&mut conn, character.adventure_id, 50).await?;
-                ContextBuilder::build_pose_body_prompt(
-                    &adventure, character, conditions, &messages,
-                )?
-            }
+            ImagePromptKind::Body => ContextBuilder::build_current_body_prompt(
+                &adventure, character, conditions, &messages,
+            )?,
+            ImagePromptKind::Outfit => ContextBuilder::build_outfit_char_prompt(
+                &adventure, character, conditions, &messages,
+            )?,
+            ImagePromptKind::Pose => ContextBuilder::build_pose_body_prompt(
+                &adventure, character, conditions, &messages,
+            )?,
         };
 
         // Do not hold the database connection while the model call is in flight.
@@ -405,23 +404,12 @@ impl<PROMPT: PromptPort, IMAGE: ImagePort> CharacterManager<PROMPT, IMAGE> {
         let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
         match kind {
             ImagePromptKind::Body => {
-                let session_id = self.state.read()?.current_session_id;
-                if let Some(session_id) = session_id {
-                    update_session_character_body(
-                        &mut conn,
-                        session_id,
-                        character.id,
-                        updated.appearance_current_body.as_deref(),
-                    )
-                    .await?;
-                } else {
-                    update_appearance_current_body(
-                        &mut conn,
-                        character.id,
-                        updated.appearance_current_body.as_deref(),
-                    )
-                    .await?;
-                }
+                update_appearance_current_body(
+                    &mut conn,
+                    character.id,
+                    updated.appearance_current_body.as_deref(),
+                )
+                .await?
             }
             ImagePromptKind::Outfit => {
                 update_appearance_current_outfit(
@@ -431,22 +419,16 @@ impl<PROMPT: PromptPort, IMAGE: ImagePort> CharacterManager<PROMPT, IMAGE> {
                 )
                 .await?
             }
-            ImagePromptKind::Pose => {
-                let session_id = self.state.read()?.current_session_id;
-                if let Some(session_id) = session_id {
-                    update_session_character_pose(
-                        &mut conn,
-                        session_id,
-                        character.id,
-                        updated.appearance_current_pose.as_deref(),
-                    )
-                    .await?;
-                }
-            }
+            ImagePromptKind::Pose => {}
         }
         drop(conn);
 
-        self.update_image_prompt_shared_state(character.id, kind, &generated_prompt)?;
+        self.update_image_prompt_shared_state(
+            character.adventure_id,
+            character.id,
+            kind,
+            &generated_prompt,
+        )?;
         log::info!("stored {} prompt for {}", kind.label(), character.name);
 
         Ok(updated)
@@ -454,6 +436,7 @@ impl<PROMPT: PromptPort, IMAGE: ImagePort> CharacterManager<PROMPT, IMAGE> {
 
     fn update_image_prompt_shared_state(
         &self,
+        adventure_id: Uuid,
         character_id: Uuid,
         kind: ImagePromptKind,
         prompt: &str,
@@ -461,21 +444,27 @@ impl<PROMPT: PromptPort, IMAGE: ImagePort> CharacterManager<PROMPT, IMAGE> {
         let mut guard = self.state.write()?;
 
         let mut stored = false;
-        if let Some(adventure) = &mut guard.current_adventure
-            && let Some(character) = adventure
-                .characters
-                .iter_mut()
-                .find(|character| character.id == character_id)
+        if guard
+            .current_adventure
+            .as_ref()
+            .is_some_and(|adventure| adventure.id == adventure_id)
         {
-            set_image_prompt(character, kind, prompt);
-            stored = true;
-        }
+            if let Some(adventure) = &mut guard.current_adventure
+                && let Some(character) = adventure
+                    .characters
+                    .iter_mut()
+                    .find(|character| character.id == character_id)
+            {
+                set_image_prompt(character, kind, prompt);
+                stored = true;
+            }
 
-        if let Some(player) = &mut guard.player
-            && player.id == character_id
-        {
-            set_image_prompt(player, kind, prompt);
-            stored = true;
+            if let Some(player) = &mut guard.player
+                && player.id == character_id
+            {
+                set_image_prompt(player, kind, prompt);
+                stored = true;
+            }
         }
 
         if !stored {

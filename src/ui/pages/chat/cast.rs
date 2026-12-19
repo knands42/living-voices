@@ -130,7 +130,7 @@ fn cast_pane<'a>(scene: &'a OngoingAdventure) -> Element<'a, Message> {
         column![
             head,
             common::divider(),
-            scrollable(rows).height(Length::Fill),
+            common::scroll_body(rows).height(Length::Fill),
         ]
         .spacing(12.0)
         .height(Length::Fill),
@@ -166,9 +166,7 @@ fn preview_pane(scene: &OngoingAdventure) -> Element<'_, Message> {
         column![
             preview_head(),
             common::divider(),
-            scrollable(container(body).width(Length::Fill))
-                .style(theme::chat_scrollbar)
-                .height(Length::Fill),
+            common::scroll_body(container(body).width(Length::Fill)).height(Length::Fill),
         ]
         .spacing(12.0)
         .height(Length::Fill),

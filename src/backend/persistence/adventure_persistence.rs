@@ -1,5 +1,5 @@
 use crate::backend::domain::adventure::{
-    AdventureStatus, AdventureSummary, OngoingAdventure, Provenance,
+    AdventureOrigin, AdventureStatus, AdventureSummary, OngoingAdventure, Provenance,
 };
 use crate::backend::domain::character::{Character, CharacterStatus};
 use crate::backend::domain::lora::Lora;
@@ -27,6 +27,7 @@ struct AdventureRow {
     author: String,
     license: Option<String>,
     status: String,
+    origin: String,
     adventure_tags: String,
     created_at: String,
     updated_at: String,
@@ -42,6 +43,7 @@ impl FromRow<'_, SqliteRow> for AdventureRow {
             author: row.get("author"),
             license: row.get("license"),
             status: row.get("status"),
+            origin: row.get("origin"),
             adventure_tags: row
                 .try_get("adventure_tags")
                 .ok()
@@ -55,6 +57,8 @@ impl FromRow<'_, SqliteRow> for AdventureRow {
 
 struct OngoingRow {
     adventure: AdventureRow,
+    session_id: String,
+    session_name: String,
     current_act: i64,
     total_acts: i64,
 }
@@ -63,6 +67,8 @@ impl FromRow<'_, SqliteRow> for OngoingRow {
     fn from_row(row: &SqliteRow) -> Result<Self, sqlx::Error> {
         Ok(Self {
             adventure: AdventureRow::from_row(row)?,
+            session_id: row.get("session_id"),
+            session_name: row.get("session_name"),
             current_act: row.get("current_act"),
             total_acts: row.get("total_acts"),
         })
@@ -73,9 +79,12 @@ impl TryFrom<OngoingRow> for OngoingAdventure {
     type Error = PersistenceError;
     fn try_from(value: OngoingRow) -> Result<Self, Self::Error> {
         let summary = AdventureSummary::try_from(value.adventure)?;
+        let session_id = from_str_to_uuid(&value.session_id)?;
         let last_played = summary.updated_at;
 
         Ok(OngoingAdventure::new(
+            session_id,
+            value.session_name,
             summary,
             value.current_act as usize,
             value.total_acts as usize,
@@ -106,7 +115,8 @@ impl TryFrom<AdventureRow> for AdventureSummary {
         .with_provenance(Provenance {
             author: value.author,
             license: value.license,
-        }))
+        })
+        .with_origin(AdventureOrigin::from_str(&value.origin)))
     }
 }
 
@@ -118,6 +128,7 @@ struct FullAdventureRow {
     adventure_author: String,
     adventure_license: Option<String>,
     adventure_status: String,
+    adventure_origin: String,
     adventure_created_at: String,
     adventure_updated_at: String,
     adventure_tags: String,
@@ -154,6 +165,7 @@ impl FromRow<'_, SqliteRow> for FullAdventureRow {
             adventure_author: row.get("adventure_author"),
             adventure_license: row.get("adventure_license"),
             adventure_status: row.get("adventure_status"),
+            adventure_origin: row.get("adventure_origin"),
             adventure_created_at: row.get("adventure_created_at"),
             adventure_updated_at: row.get("adventure_updated_at"),
             adventure_tags: row.get("adventure_tags"),
@@ -265,10 +277,12 @@ impl TryFrom<FullAdventureRow> for Adventure {
 
         new_adventure.add_tags(normalized_tags);
         new_adventure.add_character(character);
-        new_adventure = new_adventure.with_provenance(Provenance {
-            author: value.adventure_author,
-            license: value.adventure_license,
-        });
+        new_adventure = new_adventure
+            .with_provenance(Provenance {
+                author: value.adventure_author,
+                license: value.adventure_license,
+            })
+            .with_origin(AdventureOrigin::from_str(&value.adventure_origin));
 
         Ok(new_adventure)
     }
@@ -316,6 +330,7 @@ SELECT a.id                      AS adventure_id,
        a.author                  AS adventure_author,
        a.license                 AS adventure_license,
        a.status                  AS adventure_status,
+       a.origin                  AS adventure_origin,
        a.created_at              AS adventure_created_at,
        a.updated_at              AS adventure_updated_at,
        COALESCE(at.tags, '[]')   AS adventure_tags,
@@ -465,6 +480,37 @@ pub async fn get_adventure(
         .ok_or_else(|| PersistenceError::Database(sqlx::Error::RowNotFound))
 }
 
+pub async fn get_adventure_for_session(
+    conn: &mut SqliteConnection,
+    adventure_id: Uuid,
+    session_id: Uuid,
+) -> Result<Adventure, PersistenceError> {
+    let session_belongs: Option<String> =
+        sqlx::query_scalar("SELECT id FROM session WHERE id = ?1 AND adventure_id = ?2")
+            .bind(session_id.to_string())
+            .bind(adventure_id.to_string())
+            .fetch_optional(&mut *conn)
+            .await?;
+    if session_belongs.is_none() {
+        return Err(PersistenceError::Database(sqlx::Error::RowNotFound));
+    }
+
+    let mut adventure = get_adventure(conn, adventure_id).await?;
+    let appearances =
+        crate::backend::persistence::session_persistence::get_session_character_appearance(
+            conn, session_id,
+        )
+        .await?;
+    for character in &mut adventure.characters {
+        if let Some(appearance) = appearances.get(&character.id) {
+            character.appearance_current_body = appearance.body.clone();
+            character.appearance_current_pose = appearance.pose.clone();
+        }
+    }
+
+    Ok(adventure)
+}
+
 pub async fn get_adventure_summaries(
     conn: &mut SqliteConnection,
 ) -> Result<Vec<AdventureSummary>, PersistenceError> {
@@ -477,6 +523,7 @@ SELECT a.id,
        a.author,
        a.license,
        a.status,
+       a.origin,
        a.created_at,
        a.updated_at,
        COALESCE(at.tags, '[]') AS adventure_tags
@@ -513,20 +560,25 @@ SELECT a.id,
        a.author,
        a.license,
        a.status,
+       a.origin,
        a.created_at,
        a.updated_at,
        COALESCE(at.tags, '[]') AS adventure_tags,
+       s.id AS session_id,
+       s.session_name,
        active.ordinal AS current_act,
-       (SELECT COUNT(*) FROM act WHERE adventure_id = a.id) AS total_acts
-FROM adventure AS a
-JOIN act AS active
-  ON active.adventure_id = a.id AND active.status = 'active'
+       (SELECT COUNT(*) FROM session_act WHERE session_id = s.id) AS total_acts
+FROM session AS s
+JOIN adventure AS a
+  ON a.id = s.adventure_id
+JOIN session_act AS active
+  ON active.session_id = s.id AND active.status = 'active'
 LEFT JOIN (SELECT adventure_id,
                   json_group_array(tag) AS tags
            FROM adventure_tag
            GROUP BY adventure_id) AS at
   ON at.adventure_id = a.id
-ORDER BY a.updated_at DESC
+ORDER BY s.updated_at DESC
 "#,
     )
     .fetch_all(&mut *conn)
@@ -545,6 +597,29 @@ pub async fn attach_tag(
         .bind(normalize(tag))
         .execute(conn)
         .await?;
+
+    Ok(())
+}
+
+pub async fn delete_adventure(
+    conn: &mut SqliteConnection,
+    adventure_id: Uuid,
+) -> Result<(), PersistenceError> {
+    let id = adventure_id.to_string();
+
+    sqlx::query("DELETE FROM character WHERE adventure_id = ?1")
+        .bind(&id)
+        .execute(&mut *conn)
+        .await?;
+
+    let result = sqlx::query("DELETE FROM adventure WHERE id = ?1")
+        .bind(&id)
+        .execute(&mut *conn)
+        .await?;
+
+    if result.rows_affected() == 0 {
+        return Err(PersistenceError::Database(sqlx::Error::RowNotFound));
+    }
 
     Ok(())
 }
@@ -568,7 +643,7 @@ pub async fn update_adventure(
     adventure: &Adventure,
 ) -> Result<(), PersistenceError> {
     sqlx::query(
-        "UPDATE adventure SET title = ?1, headline = ?2, tone = ?3, status = ?4, author = ?5, license = ?6 WHERE id = ?7",
+        "UPDATE adventure SET title = ?1, headline = ?2, tone = ?3, status = ?4, author = ?5, license = ?6, origin = ?7 WHERE id = ?8",
     )
     .bind(&adventure.title)
     .bind(&adventure.headline)
@@ -576,6 +651,7 @@ pub async fn update_adventure(
     .bind(adventure.status.as_str())
     .bind(&adventure.provenance.author)
     .bind(&adventure.provenance.license)
+    .bind(adventure.origin.as_str())
     .bind(adventure.id.to_string())
     .execute(&mut *conn)
     .await?;

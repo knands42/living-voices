@@ -16,6 +16,7 @@ use living_voices::backend::domain::character::{Character, CharacterStatus};
 use living_voices::backend::domain::lora::Lora;
 use living_voices::backend::domain::lore::Lore;
 use living_voices::backend::domain::memory::{Act, CharacterCondition, Fact, State};
+use living_voices::backend::domain::message::Message;
 use living_voices::backend::domain::narrator::Narrator;
 use living_voices::backend::persistence::{
     act_persistence::upsert_act,
@@ -23,6 +24,7 @@ use living_voices::backend::persistence::{
     characters_persistence::insert_character,
     fact_persistence::upsert_facts,
     lore_persistence::insert_lore,
+    message_persistence::insert_messages,
     narrator_persistence::insert_default_narrator,
     state_persistence::upsert_state,
 };
@@ -273,6 +275,23 @@ pub async fn seed_fixture(
     upsert_facts(&mut conn, adventure.id, std::slice::from_ref(fact))
         .await
         .expect("insert facts");
+    let narrator_line = Message::new(
+        adventure.id,
+        None,
+        Some(adventure.narrator.id),
+        "The tide turns.",
+        false,
+    );
+    let mara_id = adventure
+        .characters
+        .iter()
+        .find(|character| character.name == "Mara Venn")
+        .expect("mara")
+        .id;
+    let mara_line = Message::new(adventure.id, Some(mara_id), None, "Sit still.", false);
+    insert_messages(&mut conn, &[narrator_line, mara_line])
+        .await
+        .expect("insert messages");
     update_adventure(&mut conn, adventure)
         .await
         .expect("update adventure");

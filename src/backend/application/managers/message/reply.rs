@@ -5,6 +5,7 @@ use crate::backend::application::port::memory_port::{ActCloserPort, MemoryDistil
 use crate::backend::domain::adventure::Adventure;
 use crate::backend::domain::character::Character;
 use crate::backend::domain::message::Message;
+use uuid::Uuid;
 
 use super::context::MessageContext;
 use super::message_manager::{MessageManager, MessageManagerError};
@@ -20,10 +21,11 @@ impl<
 {
     pub(super) async fn respond(
         &self,
+        session_id: Uuid,
         input: &MessageContext,
     ) -> Result<ChatReply, MessageManagerError> {
         let active_characters = input.adventure.active_characters(&input.present_names);
-        let data = self.load_context(&input.adventure).await?;
+        let data = self.load_context(session_id).await?;
 
         for attempt in 1..=REPLY_ATTEMPTS {
             let reply = self
@@ -120,6 +122,8 @@ impl<
 
     pub(super) async fn process_respond(
         &self,
+        adventure_id: Uuid,
+        session_id: Uuid,
         chat_reply: ChatReply,
         message_context: &mut MessageContext,
         sink: &TurnSink,
@@ -128,7 +132,7 @@ impl<
             .adventure
             .message_from_reply(&chat_reply.replier, &chat_reply.reply)
             .ok_or(MessageManagerError::EmptyReply)?;
-        let stored_reply = self.create_message(reply_message).await?;
+        let stored_reply = self.create_message(session_id, reply_message).await?;
         sink(TurnEvent::Beat(stored_reply.clone()));
 
         message_context
@@ -136,7 +140,13 @@ impl<
             .push(stored_reply.clone());
 
         let act_closed = self
-            .check_and_update_current_act(chat_reply, message_context, sink)
+            .check_and_update_current_act(
+                adventure_id,
+                session_id,
+                chat_reply,
+                message_context,
+                sink,
+            )
             .await?;
 
         Ok((stored_reply, act_closed))

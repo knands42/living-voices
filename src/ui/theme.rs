@@ -348,6 +348,36 @@ pub fn back_button(_theme: &Theme, status: button::Status) -> button::Style {
     }
 }
 
+/// A dropdown sheet for the small per-card action menus.
+pub fn menu(_theme: &Theme) -> container::Style {
+    container::Style::default()
+        .background(BG_PANEL_ALT)
+        .border(
+            Border::default()
+                .rounded(8.0)
+                .width(1.0)
+                .color(alpha(BRONZE_DIM, 0.95)),
+        )
+        .shadow(Shadow {
+            color: alpha(BG_DEEPEST, 0.55),
+            offset: Vector::new(0.0, 6.0),
+            blur_radius: 16.0,
+        })
+}
+
+/// One row of a dropdown: flat, no corners, same background as the sheet.
+pub fn menu_item(_theme: &Theme, status: button::Status) -> button::Style {
+    let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
+
+    button::Style {
+        background: None,
+        text_color: if hovered { GOLD } else { TEXT_LIGHT },
+        border: Border::default(),
+        shadow: Shadow::default(),
+        ..button::Style::default()
+    }
+}
+
 pub fn send_button(_theme: &Theme, status: button::Status) -> button::Style {
     let (background, text_color) = match status {
         button::Status::Hovered => (Some(Background::Color(alpha(GOLD, 0.88))), BG_DEEPEST),

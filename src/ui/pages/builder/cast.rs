@@ -4,7 +4,7 @@ use iced::{Alignment, Background, Border, Element, Length};
 use uuid::Uuid;
 
 use crate::backend::domain::character::{Character, CharacterStatus};
-use crate::backend::domain::lora::LoraKind;
+use crate::backend::domain::lora::{Lora, LoraKind};
 use crate::ui::pages::builder::widgets::{
     caption, editor, empty_state, field, hinted, labelled, pill, section_header, surface, tag,
 };
@@ -120,7 +120,11 @@ impl State {
         None
     }
 
-    pub fn view<'a>(&'a self, characters: &'a [Character]) -> Element<'a, Message> {
+    pub fn view<'a>(
+        &'a self,
+        characters: &'a [Character],
+        provided: &'a [Lora],
+    ) -> Element<'a, Message> {
         let action = if self.edited(characters).is_some() {
             pill("Save", 150.0, true, Message::EditClosed)
         } else {
@@ -135,7 +139,9 @@ impl State {
         .align_y(Alignment::Center);
 
         let body: Element<'a, Message> = match self.edited(characters) {
-            Some(character) => character_editor(character, &self.backstory, &self.adapters),
+            Some(character) => {
+                character_editor(character, &self.backstory, &self.adapters, provided)
+            }
             None => grid(characters),
         };
 
@@ -256,6 +262,7 @@ fn character_editor<'a>(
     character: &'a Character,
     backstory: &'a text_editor::Content,
     adapters: &'a Adapters,
+    provided: &'a [Lora],
 ) -> Element<'a, Message> {
     let mut heading = row![
         text(character.name.as_str())
@@ -324,7 +331,7 @@ fn character_editor<'a>(
             )
         ),
         look_fields(character),
-        adapter_fields(character, adapters),
+        adapter_fields(character, adapters, provided),
     ]
     .spacing(18.0)
     .width(Length::Fill);
@@ -373,16 +380,13 @@ fn look_fields(character: &Character) -> Element<'_, Message> {
     .into()
 }
 
-fn adapter_fields<'a>(character: &'a Character, adapters: &'a Adapters) -> Element<'a, Message> {
+fn adapter_fields<'a>(
+    character: &'a Character,
+    adapters: &'a Adapters,
+    provided: &'a [Lora],
+) -> Element<'a, Message> {
     row![
-        adapter_field(
-            character,
-            LoraKind::Text,
-            &adapters.text,
-            "TEXT ADAPTER",
-            "GGUF LoRA for the chat engine: pick one and it is copied into llama/loras when you save. Meant for a solo adventure (one companion): the adapter loads into the engine, so in a bigger cast it would tint every voice — the narrator included while it has no engine of its own.",
-            "/path/to/voice.gguf",
-        ),
+        text_adapter_field(character, &adapters.text, provided),
         adapter_field(
             character,
             LoraKind::Image,
@@ -394,6 +398,83 @@ fn adapter_fields<'a>(character: &'a Character, adapters: &'a Adapters) -> Eleme
     ]
     .spacing(24.0)
     .into()
+}
+
+fn text_adapter_field<'a>(
+    character: &'a Character,
+    choice: &'a AdapterChoice,
+    provided: &'a [Lora],
+) -> Element<'a, Message> {
+    let hint = "GGUF LoRA for the chat engine: pick one of the provided voices or type a path, and it is copied into llama/loras when you save. Meant for a solo adventure (one companion): the adapter loads into the engine, so in a bigger cast it would tint every voice — the narrator included while it has no engine of its own.";
+    let selected = match choice {
+        AdapterChoice::Picked(source) => Some(source.as_str()),
+        AdapterChoice::Cleared => None,
+        AdapterChoice::Untouched => character
+            .loras
+            .iter()
+            .find(|lora| lora.kind == LoraKind::Text)
+            .map(|lora| lora.name.as_str()),
+    };
+
+    let chips: Vec<Element<'a, Message>> = provided
+        .iter()
+        .filter(|lora| lora.kind == LoraKind::Text)
+        .map(|lora| {
+            let is_selected = selected == Some(lora.name.as_str());
+            let source = if is_selected {
+                String::new()
+            } else {
+                lora.name.clone()
+            };
+
+            button(text(lora.name.as_str()).size(11.0))
+                .padding([5.0, 10.0])
+                .style(theme::chip(is_selected))
+                .on_press(Message::AdapterEdited {
+                    kind: LoraKind::Text,
+                    source,
+                })
+                .into()
+        })
+        .collect();
+
+    let field: Element<'a, Message> = if chips.is_empty() {
+        text_adapter_input(character, choice)
+    } else {
+        column![
+            caption("PROVIDED VOICE ADAPTERS"),
+            row(chips).spacing(6.0).wrap(),
+            text_adapter_input(character, choice),
+        ]
+        .spacing(8.0)
+        .width(Length::Fill)
+        .into()
+    };
+
+    hinted("TEXT ADAPTER", hint, field)
+}
+
+fn text_adapter_input<'a>(
+    character: &'a Character,
+    choice: &'a AdapterChoice,
+) -> Element<'a, Message> {
+    let value = match choice {
+        AdapterChoice::Picked(source) => source.as_str(),
+        AdapterChoice::Cleared => "",
+        AdapterChoice::Untouched => character
+            .loras
+            .iter()
+            .find(|lora| lora.kind == LoraKind::Text)
+            .map(|lora| lora.name.as_str())
+            .unwrap_or_default(),
+    };
+
+    field(value, "/path/to/voice.gguf", move |source| {
+        Message::AdapterEdited {
+            kind: LoraKind::Text,
+            source,
+        }
+    })
 }
 
 fn adapter_field<'a>(

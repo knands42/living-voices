@@ -29,6 +29,14 @@ impl AdventureGallery {
         copy_dir(&from, &self.adventure_dir(to_title))
     }
 
+    pub fn delete_adventure_gallery(&self, title: &str) -> std::io::Result<()> {
+        let directory = self.adventure_dir(title);
+        if directory.is_dir() {
+            fs::remove_dir_all(directory)?;
+        }
+        Ok(())
+    }
+
     /// Every presentation image of the adventure, ordered.
     pub fn all_presentation_images(&self, adventure_title: &str) -> Vec<PathBuf> {
         ordered_shots(self.numbered_shots_for_adventure_presentation(adventure_title))

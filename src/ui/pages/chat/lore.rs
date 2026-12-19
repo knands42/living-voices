@@ -1,6 +1,6 @@
 use iced::widget::image;
 use iced::widget::text::Wrapping;
-use iced::widget::{Space, button, column, container, mouse_area, row, scrollable, text};
+use iced::widget::{Space, button, column, container, mouse_area, row, text};
 use iced::{Alignment, Element, Length};
 
 use crate::ui::pages::chat::{Message, OngoingAdventure};
@@ -58,7 +58,7 @@ pub fn lightbox<'a>(
                 adventure.headline.as_str(),
                 HEADER_HEIGHT,
             ),
-            scrollable(container(body).padding([16.0, 22.0]).width(Length::Fill))
+            common::scroll_body(container(body).padding([16.0, 22.0]).width(Length::Fill))
                 .height(Length::Fill),
             common::divider(),
             footer,

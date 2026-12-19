@@ -6,6 +6,7 @@ use crate::backend::application::port::memory_port::{ActCloserPort, MemoryDistil
 use crate::backend::domain::memory::Act;
 use crate::backend::domain::message::Message;
 use crate::backend::persistence::session_persistence::update_active_session_act_last_closure_score;
+use uuid::Uuid;
 
 use super::context::MessageContext;
 use super::message_manager::{MessageManager, MessageManagerError};
@@ -19,6 +20,8 @@ impl<
 {
     pub(super) async fn check_and_update_current_act(
         &self,
+        adventure_id: Uuid,
+        session_id: Uuid,
         chat_reply: ChatReply,
         message_context: &mut MessageContext,
         sink: &TurnSink,
@@ -37,36 +40,51 @@ impl<
             message_context.adventure.id
         );
 
-        let session_id = self.state.read()?.current_session_id;
-        let updated_act = match session_id {
-            Some(session_id) => {
-                let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-                update_active_session_act_last_closure_score(&mut conn, session_id, score).await?
-            }
-            None => None,
+        let updated_act = {
+            let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
+            update_active_session_act_last_closure_score(&mut conn, session_id, score).await?
         };
 
         let Some(last_message) = message_context.uncovered_messages.last() else {
             return Ok(false);
         };
         if should_close_act(score, last_message, self.director.get_max_act_messages()) {
-            self.close_current_act(message_context, sink).await?;
+            self.close_current_act(adventure_id, session_id, message_context, sink)
+                .await?;
             return Ok(true);
         }
 
         if let Some(act) = message_context.active_act.as_ref() {
-            self.check_and_compress_memory(act, &message_context.uncovered_messages);
+            self.check_and_compress_memory(
+                adventure_id,
+                session_id,
+                act,
+                &message_context.uncovered_messages,
+            );
         }
 
         if let Some(act) = updated_act {
             let mut guard = self.state.write()?;
-            guard.current_act = Some(act);
+            if guard.current_session_id == Some(session_id)
+                && guard
+                    .current_adventure
+                    .as_ref()
+                    .is_some_and(|current| current.id == adventure_id)
+            {
+                guard.current_act = Some(act);
+            }
         }
 
         Ok(false)
     }
 
-    fn check_and_compress_memory(&self, act: &Act, uncovered_messages: &[Message]) {
+    fn check_and_compress_memory(
+        &self,
+        adventure_id: Uuid,
+        session_id: Uuid,
+        act: &Act,
+        uncovered_messages: &[Message],
+    ) {
         if !self
             .memory_manager
             .needs_compression(uncovered_messages.len())
@@ -83,7 +101,10 @@ impl<
         let act = act.clone();
         let uncovered = uncovered_messages.to_vec();
         tokio::spawn(async move {
-            if let Err(err) = memory.compress_and_update(&act, &uncovered).await {
+            if let Err(err) = memory
+                .compress_and_update(adventure_id, session_id, &act, &uncovered)
+                .await
+            {
                 log::error!("memory compression failed: {err}");
             }
         });
@@ -91,6 +112,8 @@ impl<
 
     async fn close_current_act(
         &self,
+        adventure_id: Uuid,
+        session_id: Uuid,
         input: &mut MessageContext,
         sink: &TurnSink,
     ) -> Result<(), MessageManagerError> {
@@ -107,7 +130,7 @@ impl<
         if let Some(last_message) = input.uncovered_messages.last()
             && last_message.narrator_id.is_none()
         {
-            let data = self.load_context(&input.adventure).await?;
+            let data = self.load_context(session_id).await?;
             let prompt = ContextBuilder::build_act_transition_prompt(
                 &input.adventure,
                 &data,
@@ -120,7 +143,7 @@ impl<
                 .message_from_reply(Message::NARRATOR_SPEAKER_NAME, &narration_reply)
             {
                 Some(narration_message) => {
-                    let stored_message = self.create_message(narration_message).await?;
+                    let stored_message = self.create_message(session_id, narration_message).await?;
                     input.uncovered_messages.push(stored_message.clone());
                     sink(TurnEvent::Beat(stored_message));
                 }
@@ -131,7 +154,7 @@ impl<
         }
 
         self.memory_manager
-            .close_current_act(act, &input.uncovered_messages)
+            .close_current_act(adventure_id, session_id, act, &input.uncovered_messages)
             .await?;
         log::info!("act {} closed", act.id);
 

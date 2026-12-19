@@ -5,18 +5,19 @@ use crate::backend::application::document::adventure_document::{
 };
 use crate::backend::application::engines::{EnginesError, EnginesHandle};
 use crate::backend::application::gallery::adventure_gallery::AdventureGallery;
-use crate::backend::domain::adventure::{AdventureStatus, OngoingAdventure};
+use crate::backend::domain::adventure::{AdventureOrigin, AdventureStatus, OngoingAdventure};
 use crate::backend::domain::character::Character;
 use crate::backend::domain::lore::Lore;
 use crate::backend::domain::memory::{Act, ActStatus, Fact, State};
 use crate::backend::domain::message::Message;
 use crate::backend::domain::narrator::Narrator;
 use crate::backend::persistence::act_persistence::{
-    delete_act, get_active_act, get_acts, insert_default_act, upsert_act,
+    delete_act, get_acts, insert_default_act, upsert_act,
 };
 use crate::backend::persistence::adventure_persistence::{
-    find_adventure_by_title, get_adventure_summaries, get_adventure_title_variant_if_taken,
-    get_ongoing_adventures, update_adventure, update_adventure_status,
+    delete_adventure as delete_adventure_rows, find_adventure_by_title, get_adventure_for_session,
+    get_adventure_summaries, get_adventure_title_variant_if_taken, get_ongoing_adventures,
+    update_adventure, update_adventure_status,
 };
 use crate::backend::persistence::characters_persistence::{
     insert_character, insert_default_player_character,
@@ -30,8 +31,8 @@ use crate::backend::persistence::message_persistence::{
 };
 use crate::backend::persistence::player_persistence::get_username;
 use crate::backend::persistence::session_persistence::{
-    activate_first_session_act, create_session, fetch_session_last_n, get_active_session_act,
-    get_all_sessions, get_session_acts, get_session_character_appearance, get_session_facts,
+    activate_first_session_act, create_session, delete_session, fetch_session_last_n,
+    get_active_session_act, get_all_sessions, get_session_acts, get_session_facts,
     get_session_state, prune_session, seed_session, upsert_session_facts, upsert_session_state,
 };
 use crate::backend::persistence::state_persistence::{
@@ -233,7 +234,13 @@ impl AdventureManager {
 
         if upserted_act.status == ActStatus::Active {
             let mut guard = self.state.write()?;
-            guard.current_act = Some(upserted_act.clone());
+            if guard
+                .current_adventure
+                .as_ref()
+                .is_some_and(|adventure| adventure.id == upserted_act.adventure_id)
+            {
+                guard.current_act = Some(upserted_act.clone());
+            }
         }
 
         Ok(())
@@ -251,49 +258,27 @@ impl AdventureManager {
     pub async fn load_adventure(
         &self,
         adventure_id: Uuid,
+        session_id: Uuid,
     ) -> Result<MemorySnapshot, AdventureManagerError> {
-        let session_id = self.state.read()?.current_session_id;
         let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-        let mut adventure = get_adventure(&mut conn, adventure_id).await?;
+        let adventure = get_adventure_for_session(&mut conn, adventure_id, session_id).await?;
 
-        if let Some(session_id) = session_id {
-            let appearances = get_session_character_appearance(&mut conn, session_id).await?;
-            for character in &mut adventure.characters {
-                if let Some(appearance) = appearances.get(&character.id) {
-                    character.appearance_current_body = appearance.body.clone();
-                    character.appearance_current_pose = appearance.pose.clone();
-                }
-            }
-        }
-
-        let (current_act, current_state, current_facts) = match session_id {
-            Some(session_id) => {
-                let acts = get_session_acts(&mut conn, session_id).await?;
-                let current_act = match get_active_session_act(&mut conn, session_id).await? {
-                    Some(act) => Some(act),
-                    None => acts.iter().min_by_key(|act| act.ordinal).cloned(),
-                };
-                let current_state = get_session_state(&mut conn, session_id).await?;
-                let current_facts = get_session_facts(&mut conn, session_id).await?;
-                (current_act, current_state, current_facts)
-            }
-            None => {
-                let acts = get_acts(&mut conn, adventure_id).await?;
-                let current_act = match get_active_act(&mut conn, adventure_id).await? {
-                    Some(act) => Some(act),
-                    None => acts.iter().min_by_key(|act| act.ordinal).cloned(),
-                };
-                let current_state = get_state(&mut conn, adventure_id).await?;
-                let current_facts = get_facts(&mut conn, adventure_id).await?;
-                (current_act, current_state, current_facts)
-            }
+        let (current_act, current_state, current_facts) = {
+            let acts = get_session_acts(&mut conn, session_id).await?;
+            let current_act = match get_active_session_act(&mut conn, session_id).await? {
+                Some(act) => Some(act),
+                None => acts.iter().min_by_key(|act| act.ordinal).cloned(),
+            };
+            let current_state = get_session_state(&mut conn, session_id).await?;
+            let current_facts = get_session_facts(&mut conn, session_id).await?;
+            (current_act, current_state, current_facts)
         };
 
         let player = adventure.characters.iter().find(|c| c.is_player).cloned();
         {
             let mut guard = self.state.write()?;
             guard.current_adventure = Some(adventure);
-            guard.current_session_id = session_id;
+            guard.current_session_id = Some(session_id);
             guard.current_act = current_act;
             guard.current_state = current_state;
             guard.current_facts = current_facts;
@@ -336,12 +321,7 @@ impl AdventureManager {
             }
         };
 
-        {
-            let mut guard = self.state.write()?;
-            guard.current_session_id = Some(session_id);
-        }
-
-        self.load_adventure(adventure_id).await?;
+        self.load_adventure(adventure_id, session_id).await?;
         sink(AdventureStartEvent::AdventureStarted);
 
         self.config.set_text_role(match adventure.solo_companion() {
@@ -567,7 +547,8 @@ impl AdventureManager {
         .with_provenance(crate::backend::domain::adventure::Provenance {
             author: packaged.provenance.author.clone(),
             license: packaged.provenance.license.clone(),
-        });
+        })
+        .with_origin(AdventureOrigin::Imported);
 
         let mut tx = self.pool.begin().await.map_err(PersistenceError::from)?;
 
@@ -658,12 +639,64 @@ impl AdventureManager {
         Ok(adventure_id)
     }
 
+    pub async fn delete_adventure(&self, adventure_id: Uuid) -> Result<(), AdventureManagerError> {
+        let mut tx = self.pool.begin().await.map_err(PersistenceError::from)?;
+        let adventure = get_adventure(&mut *tx, adventure_id).await?;
+        delete_adventure_rows(&mut *tx, adventure_id).await?;
+        tx.commit().await.map_err(PersistenceError::from)?;
+
+        {
+            let mut guard = self.state.write()?;
+            if guard
+                .current_adventure
+                .as_ref()
+                .is_some_and(|current| current.id == adventure_id)
+            {
+                guard.current_adventure = None;
+                guard.current_session_id = None;
+                guard.current_act = None;
+                guard.current_state = None;
+                guard.current_facts.clear();
+                guard.player = None;
+            }
+        }
+
+        if let Err(err) = self
+            .adventure_gallery
+            .delete_adventure_gallery(&adventure.title)
+        {
+            log::warn!(
+                "could not delete the gallery of '{}': {err}",
+                adventure.title
+            );
+        }
+
+        log::info!("adventure deleted: {adventure_id} '{}'", adventure.title);
+        Ok(())
+    }
+
     pub async fn delete_adventure_session(
         &self,
         adventure_id: Uuid,
         session_id: Uuid,
     ) -> Result<(), AdventureManagerError> {
-        todo!()
+        let mut tx = self.pool.begin().await.map_err(PersistenceError::from)?;
+        delete_session(&mut *tx, adventure_id, session_id).await?;
+        tx.commit().await.map_err(PersistenceError::from)?;
+
+        let was_current = self.state.read()?.current_session_id == Some(session_id);
+        if was_current {
+            let mut guard = self.state.write()?;
+            guard.current_adventure = None;
+            guard.current_session_id = None;
+            guard.current_act = None;
+            guard.current_state = None;
+            guard.current_facts.clear();
+            guard.player = None;
+        }
+
+        log::info!("session deleted: {session_id} of adventure {adventure_id}");
+        Ok(())
     }
 
     pub async fn reset_adventure_session(
@@ -671,7 +704,7 @@ impl AdventureManager {
         adventure_id: Uuid,
         session_id: Uuid,
     ) -> Result<(), AdventureManagerError> {
-        todo!()
+        self.reset_session(adventure_id, session_id).await
     }
 
     /// Copies an adventure's authored content into a fresh draft under a unique
@@ -866,7 +899,17 @@ impl AdventureManager {
         seed_session(&mut conn, session_id, adventure_id).await?;
         conn.commit().await.map_err(PersistenceError::from)?;
 
-        self.load_adventure(adventure_id).await?;
+        let is_current = {
+            let guard = self.state.read()?;
+            guard.current_session_id == Some(session_id)
+                && guard
+                    .current_adventure
+                    .as_ref()
+                    .is_some_and(|adventure| adventure.id == adventure_id)
+        };
+        if is_current {
+            self.load_adventure(adventure_id, session_id).await?;
+        }
         Ok(())
     }
 

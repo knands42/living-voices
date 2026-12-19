@@ -28,13 +28,15 @@ pub enum Message {
 pub struct State {
     lore: text_editor::Content,
     changed: bool,
+    ready: bool,
 }
 
 impl State {
-    pub fn load(lore: &str) -> Self {
+    pub fn load(adventure: &Adventure) -> Self {
         Self {
-            lore: text_editor::Content::with_text(lore),
+            lore: text_editor::Content::with_text(&adventure.lore.text),
             changed: false,
+            ready: saved_story_is_ready(adventure),
         }
     }
 
@@ -61,6 +63,7 @@ impl State {
             Message::Saved(Ok(saved)) => {
                 *adventure = saved;
                 self.changed = false;
+                self.ready = saved_story_is_ready(adventure);
             }
             Message::Saved(Err(err)) => log::error!("could not save the story: {err}"),
         }
@@ -159,12 +162,8 @@ impl State {
         self.lore.text()
     }
 
-    pub fn is_ready(&self, adventure: &Adventure) -> bool {
-        !adventure.title.trim().is_empty()
-            && !adventure.headline.trim().is_empty()
-            && !adventure.tone.trim().is_empty()
-            && !adventure.narrator.name.trim().is_empty()
-            && !self.lore.text().trim().is_empty()
+    pub fn is_ready(&self) -> bool {
+        self.ready
     }
 
     pub fn can_save(&self, adventure: &Adventure) -> bool {
@@ -174,6 +173,14 @@ impl State {
     fn is_dirty(&self, adventure: &Adventure) -> bool {
         self.changed || self.lore.text() != adventure.lore.text
     }
+}
+
+fn saved_story_is_ready(adventure: &Adventure) -> bool {
+    !adventure.title.trim().is_empty()
+        && !adventure.headline.trim().is_empty()
+        && !adventure.tone.trim().is_empty()
+        && !adventure.narrator.name.trim().is_empty()
+        && !adventure.lore.text.trim().is_empty()
 }
 
 fn lore_length(content: &text_editor::Content) -> Element<'_, Message> {

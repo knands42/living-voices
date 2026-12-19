@@ -55,6 +55,36 @@ pub struct Provenance {
     pub license: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum AdventureOrigin {
+    #[default]
+    Created,
+    Seeded,
+    Imported,
+}
+
+impl AdventureOrigin {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            AdventureOrigin::Created => "created",
+            AdventureOrigin::Seeded => "seeded",
+            AdventureOrigin::Imported => "imported",
+        }
+    }
+
+    pub fn from_str(value: &str) -> Self {
+        match value {
+            "seeded" => AdventureOrigin::Seeded,
+            "imported" => AdventureOrigin::Imported,
+            _ => AdventureOrigin::Created,
+        }
+    }
+
+    pub fn is_local(self) -> bool {
+        self == AdventureOrigin::Created
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct AdventureSummary {
     pub id: Uuid,
@@ -63,6 +93,7 @@ pub struct AdventureSummary {
     pub tone: String,
     pub status: AdventureStatus,
     pub provenance: Provenance,
+    pub origin: AdventureOrigin,
     pub tags: Vec<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -86,6 +117,7 @@ impl AdventureSummary {
             tone: tone.into(),
             status,
             provenance: Provenance::default(),
+            origin: AdventureOrigin::Created,
             tags,
             created_at,
             updated_at,
@@ -94,6 +126,11 @@ impl AdventureSummary {
 
     pub fn with_provenance(mut self, provenance: Provenance) -> Self {
         self.provenance = provenance;
+        self
+    }
+
+    pub fn with_origin(mut self, origin: AdventureOrigin) -> Self {
+        self.origin = origin;
         self
     }
 
@@ -107,6 +144,8 @@ impl AdventureSummary {
 
 #[derive(Debug, Clone)]
 pub struct OngoingAdventure {
+    pub session_id: Uuid,
+    pub session_name: String,
     pub adventure: AdventureSummary,
     pub current_act: usize,
     pub total_acts: usize,
@@ -115,12 +154,16 @@ pub struct OngoingAdventure {
 
 impl OngoingAdventure {
     pub fn new(
+        session_id: Uuid,
+        session_name: impl Into<String>,
         adventure: AdventureSummary,
         current_act: usize,
         total_acts: usize,
         last_played: DateTime<Utc>,
     ) -> Self {
         Self {
+            session_id,
+            session_name: session_name.into(),
             adventure,
             current_act,
             total_acts,
@@ -140,6 +183,7 @@ pub struct Adventure {
     pub status: AdventureStatus,
     pub characters: Vec<Character>,
     pub provenance: Provenance,
+    pub origin: AdventureOrigin,
     pub tags: Vec<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -167,6 +211,7 @@ impl Adventure {
             tone: tone.into(),
             status,
             provenance: Provenance::default(),
+            origin: AdventureOrigin::Created,
             tags: Vec::new(),
             created_at,
             updated_at,
@@ -175,6 +220,11 @@ impl Adventure {
 
     pub fn with_provenance(mut self, provenance: Provenance) -> Self {
         self.provenance = provenance;
+        self
+    }
+
+    pub fn with_origin(mut self, origin: AdventureOrigin) -> Self {
+        self.origin = origin;
         self
     }
 

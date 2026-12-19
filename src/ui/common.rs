@@ -4,7 +4,9 @@ use std::hash::{Hash, Hasher};
 use crate::backend::domain::character::Character;
 use crate::ui::{assets, theme};
 use iced::widget::text::Wrapping;
-use iced::widget::{Container, Space, canvas, column, container, image, progress_bar, stack, text};
+use iced::widget::{
+    Container, Space, canvas, column, container, image, progress_bar, scrollable, stack, text,
+};
 use iced::{Alignment, ContentFit, Element, Font, Length};
 
 // Typography
@@ -89,6 +91,36 @@ pub fn panel<'a, Message: 'static>(
     padding: f32,
 ) -> Container<'a, Message> {
     container(content).padding(padding).style(theme::panel)
+}
+
+const SCROLLBAR_WIDTH: f32 = 8.0;
+const SCROLLER_WIDTH: f32 = 6.0;
+const SCROLLBAR_MARGIN: f32 = 2.0;
+
+pub fn scroll_body<'a, Message: 'static>(
+    content: impl Into<Element<'a, Message>>,
+) -> scrollable::Scrollable<'a, Message> {
+    scrollable(content)
+        .direction(scrollable::Direction::Vertical(
+            scrollable::Scrollbar::new()
+                .width(SCROLLBAR_WIDTH)
+                .scroller_width(SCROLLER_WIDTH)
+                .margin(SCROLLBAR_MARGIN),
+        ))
+        .style(theme::chat_scrollbar)
+}
+
+pub fn scroll_strip<'a, Message: 'static>(
+    content: impl Into<Element<'a, Message>>,
+) -> scrollable::Scrollable<'a, Message> {
+    scrollable(content)
+        .direction(scrollable::Direction::Horizontal(
+            scrollable::Scrollbar::new()
+                .width(SCROLLBAR_WIDTH)
+                .scroller_width(SCROLLER_WIDTH)
+                .margin(SCROLLBAR_MARGIN),
+        ))
+        .style(theme::chat_scrollbar)
 }
 
 /// A full-width picture with a scrim and three lines laid over it, or a

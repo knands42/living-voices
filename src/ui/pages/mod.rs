@@ -17,5 +17,8 @@ pub enum Event {
     None,
     Show(Page),
     OpenBuilder(Uuid),
-    OpenChat(Uuid),
+    OpenChat {
+        adventure_id: Uuid,
+        session_id: Option<Uuid>,
+    },
 }

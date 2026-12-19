@@ -26,7 +26,9 @@ mod compress_and_distill_path {
         let facts_before = fact_count(&pool).await;
 
         // when: compressing
-        let result = manager.compress_and_update(&act, &[]).await;
+        let result = manager
+            .compress_and_update(Uuid::new_v4(), Uuid::new_v4(), &act, &[])
+            .await;
 
         // then: it succeeds without touching the database
         assert!(result.is_ok());
@@ -48,10 +50,17 @@ mod compress_and_distill_path {
             .expect("has active act");
         drop(conn);
 
+        let session_id = state
+            .read()
+            .expect("state lock")
+            .current_session_id
+            .expect("a session is loaded");
         let manager = setup_memory_manager(&state, &pool);
 
         // when: compressing with an empty uncovered tail
-        let result = manager.compress_and_update(&active_act, &[]).await;
+        let result = manager
+            .compress_and_update(adventure.id, session_id, &active_act, &[])
+            .await;
 
         // then: it succeeds without writing memory
         assert!(result.is_ok());
@@ -72,7 +81,9 @@ mod close_current_act {
         let facts_before = fact_count(&pool).await;
 
         // when: closing the act
-        let result = memory_manager.close_current_act(&act, &[]).await;
+        let result = memory_manager
+            .close_current_act(Uuid::new_v4(), Uuid::new_v4(), &act, &[])
+            .await;
 
         // then: it succeeds without writing memory
         assert!(result.is_ok());
@@ -90,6 +101,11 @@ mod close_current_act {
             .current_adventure()
             .expect("current adventure");
         let memory_manager = setup_memory_manager(&state, &pool);
+        let session_id = state
+            .read()
+            .expect("state lock")
+            .current_session_id
+            .expect("a session is loaded");
         let seqs = seed_conversation(&pool, &adventure, CONVERSATION, 3).await;
 
         let mut conn = pool.acquire().await.expect("acquire");
@@ -106,7 +122,7 @@ mod close_current_act {
 
         // when: closing the act through the real memory model
         memory_manager
-            .close_current_act(&first_act, &uncovered)
+            .close_current_act(adventure.id, session_id, &first_act, &uncovered)
             .await
             .expect("close succeeds");
 
