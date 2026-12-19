@@ -30,6 +30,8 @@ pub struct AppContext<
     I: ImagePort + Clone + 'static,
 > {
     pub adventure_manager: AdventureManager,
+    pub schema_exporter: SchemaExporter,
+    pub schema_importer: SchemaImporter,
     pub character_manager: CharacterManager<P, I>,
     pub message_manager: MessageManager<C, N, M, A>,
     pub adventure_gallery: AdventureGallery,
@@ -103,16 +105,23 @@ fn build_context(
     let gallery_root = image_model.output_dir;
     let character_gallery = CharacterGallery::new(gallery_root.clone());
     let adventure_gallery = AdventureGallery::new(gallery_root.clone());
-    let schema_exporter = SchemaExporter::new(character_gallery.clone(), adventure_gallery.clone());
-    let schema_importer = SchemaImporter::new(character_gallery.clone(), adventure_gallery.clone());
 
     let adventures = AdventureManager::new(
         state.clone(),
         pool.clone(),
         config.clone(),
         engines.clone(),
-        schema_exporter,
-        schema_importer,
+        adventure_gallery.clone(),
+    );
+    let schema_exporter = SchemaExporter::new(
+        character_gallery.clone(),
+        adventure_gallery.clone(),
+        adventures.clone(),
+    );
+    let schema_importer = SchemaImporter::new(
+        character_gallery.clone(),
+        adventure_gallery.clone(),
+        adventures.clone(),
     );
     let characters = CharacterManager::new(
         state.clone(),
@@ -140,9 +149,11 @@ fn build_context(
 
     Ok(AppContext {
         adventure_manager: adventures,
+        schema_exporter,
+        schema_importer,
         character_manager: characters,
         message_manager: messages,
-        adventure_gallery: AdventureGallery::new(gallery_root),
+        adventure_gallery,
         engines,
     })
 }

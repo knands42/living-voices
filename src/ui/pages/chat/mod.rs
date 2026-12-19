@@ -142,6 +142,7 @@ pub enum ImageViewer {
 
 pub struct OngoingAdventure {
     pub warming: bool,
+    pub session_id: Uuid,
     pub adventure: Adventure,
     pub act: Act,
     pub scene_state: SceneState,
@@ -164,10 +165,12 @@ impl OngoingAdventure {
         scene_state: SceneState,
         facts: Vec<Fact>,
         messages: Vec<MessageLine>,
+        session_id: Uuid,
         warming: bool,
     ) -> Self {
         Self {
             warming,
+            session_id,
             adventure,
             act,
             scene_state,
@@ -585,6 +588,10 @@ impl<
             log::error!("the adventure opened without an adventure row");
             return Task::none();
         };
+        let Some(session_id) = snapshot.current_session_id else {
+            log::error!("the adventure opened without a session");
+            return Task::none();
+        };
         let Some(act) = snapshot.current_act else {
             log::error!("the adventure opened without an act");
             return Task::none();
@@ -594,7 +601,6 @@ impl<
             return Task::none();
         };
 
-        let adventure_id = adventure.id;
         let adventure_title = adventure.title.clone();
         let cast = adventure.characters.clone();
         let companion = adventure.solo_companion().map(|only| only.id);
@@ -606,6 +612,7 @@ impl<
             scene_state,
             snapshot.current_facts,
             Vec::new(),
+            session_id,
             !self.engines_ready,
         ));
 
@@ -616,7 +623,7 @@ impl<
         }
 
         Task::batch([
-            self.load_messages(token, adventure_id),
+            self.load_messages(token, session_id),
             self.load_portraits(token, adventure_title, cast),
         ])
     }
@@ -724,14 +731,14 @@ impl<
             .filter(|scene| scene.adventure_id() == adventure_id)
     }
 
-    fn load_messages(&self, token: u64, adventure_id: Uuid) -> Task<Message> {
+    fn load_messages(&self, token: u64, session_id: Uuid) -> Task<Message> {
         let handle = self.handle.clone();
         let adventure_manager = self.adventure_manager.clone();
 
         Task::perform(
             on_tokio(handle, async move {
                 adventure_manager
-                    .get_messages(adventure_id, HISTORY_LIMIT)
+                    .get_session_messages(session_id, HISTORY_LIMIT)
                     .await
             }),
             move |loaded| Message::Loaded {
@@ -798,16 +805,21 @@ impl<
     }
 
     fn send(&mut self) -> Task<Message> {
-        let Some(line) = self
-            .scene
-            .as_mut()
-            .and_then(OngoingAdventure::take_outgoing)
-        else {
+        let message_manager = self.message_manager.clone();
+        let Some(scene) = self.scene.as_mut() else {
+            return Task::none();
+        };
+        let session_id = scene.session_id;
+        let Some(line) = scene.take_outgoing() else {
             return Task::none();
         };
 
-        let message_manager = self.message_manager.clone();
-        self.run_turn(line.adventure_id, Turn::Send(line), message_manager)
+        self.run_turn(
+            line.adventure_id,
+            session_id,
+            Turn::Send(line),
+            message_manager,
+        )
     }
 
     fn request_new_message(&mut self) -> Task<Message> {
@@ -822,13 +834,15 @@ impl<
         scene.awaiting_reply = true;
 
         let adventure_id = scene.adventure_id();
+        let session_id = scene.session_id;
         let message_manager = self.message_manager.clone();
-        self.run_turn(adventure_id, Turn::Request, message_manager)
+        self.run_turn(adventure_id, session_id, Turn::Request, message_manager)
     }
 
     fn run_turn(
         &self,
         adventure_id: Uuid,
+        session_id: Uuid,
         turn: Turn,
         message_manager: MessageManager<C, N, M, A>,
     ) -> Task<Message> {
@@ -858,7 +872,7 @@ impl<
                     .map_err(|err| err.to_string());
 
                     let messages = adventure_manager
-                        .get_messages(adventure_id, HISTORY_LIMIT)
+                        .get_session_messages(session_id, HISTORY_LIMIT)
                         .await
                         .unwrap_or_default();
                     let snapshot = adventure_manager.current_snapshot();

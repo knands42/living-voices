@@ -11,6 +11,8 @@ use iced::{Element, Length, Task};
 use uuid::Uuid;
 
 use crate::backend::application::adventure_manager::{AdventureManager, AdventureManagerError};
+use crate::backend::application::document::schema_exporter::SchemaExporter;
+use crate::backend::application::document::schema_importer::SchemaImporter;
 use crate::backend::application::gallery::adventure_gallery::AdventureGallery;
 use crate::backend::application::gallery::character_gallery::CharacterGallery;
 use crate::backend::domain::adventure::{
@@ -70,10 +72,17 @@ pub enum Message {
         token: u64,
         taken: Result<bool, String>,
     },
+    ImportNameTaken,
     ImportSubmitted,
     ImportCancelled,
     ImportFinished(Result<Uuid, String>),
     Noop,
+}
+
+enum SubmitImport {
+    Imported(Uuid),
+    NameTaken,
+    Failed(String),
 }
 
 #[derive(Clone, Default)]
@@ -102,6 +111,8 @@ pub struct State {
     catalogue: Catalogue,
     handle: tokio::runtime::Handle,
     adventure_manager: AdventureManager,
+    schema_exporter: SchemaExporter,
+    schema_importer: SchemaImporter,
     adventure_gallery: AdventureGallery,
     character_gallery: CharacterGallery,
     query: String,
@@ -127,6 +138,8 @@ pub struct State {
 impl State {
     pub fn boot(
         adventure_manager: AdventureManager,
+        schema_exporter: SchemaExporter,
+        schema_importer: SchemaImporter,
         adventure_gallery: AdventureGallery,
         character_gallery: CharacterGallery,
         handle: tokio::runtime::Handle,
@@ -135,6 +148,8 @@ impl State {
             catalogue: Catalogue::default(),
             handle,
             adventure_manager,
+            schema_exporter,
+            schema_importer,
             adventure_gallery,
             character_gallery,
             query: String::new(),
@@ -305,16 +320,6 @@ impl State {
                 self.import_status = None;
                 self.import_name_taken = false;
                 self.import_name_token += 1;
-
-                if self.import_name.trim().is_empty() {
-                    return (Task::none(), Event::None);
-                }
-
-                let token = self.import_name_token;
-                return (
-                    self.check_import_name(token, self.import_name.clone()),
-                    Event::None,
-                );
             }
             Message::ImportNameChecked { token, taken } => {
                 if token != self.import_name_token || self.importing {
@@ -324,6 +329,12 @@ impl State {
                     Ok(taken) => self.import_name_taken = taken,
                     Err(error) => log::warn!("could not check the adventure name: {error}"),
                 }
+            }
+            Message::ImportNameTaken => {
+                self.importing = false;
+                self.import_name_taken = true;
+                self.import_status =
+                    Some("That name is already in use. Choose a different one.".to_string());
             }
             Message::ImportSubmitted => {
                 if self.importing || self.import_loading_name {
@@ -498,11 +509,11 @@ impl State {
 
     fn export_adventure(&self, adventure_id: Uuid) -> Task<Message> {
         let handle = self.handle.clone();
-        let adventure_manager = self.adventure_manager.clone();
+        let schema_exporter = self.schema_exporter.clone();
 
         Task::perform(
             on_tokio(handle, async move {
-                adventure_manager
+                schema_exporter
                     .export_adventure(adventure_id)
                     .await
                     .map_err(|err| err.to_string())
@@ -533,13 +544,13 @@ impl State {
 
     fn read_import_name(&self, path: String) -> Task<Message> {
         let handle = self.handle.clone();
-        let adventure_manager = self.adventure_manager.clone();
+        let schema_importer = self.schema_importer.clone();
         let path = PathBuf::from(path);
 
         Task::perform(
             on_tokio(handle, async move {
-                adventure_manager
-                    .imported_adventure_name(&path)
+                schema_importer
+                    .get_adventure_name(&path)
                     .map_err(|err| err.to_string())
             }),
             |result| {
@@ -559,8 +570,8 @@ impl State {
         Task::perform(
             on_tokio(handle, async move {
                 match adventure_manager.get_adventure_by_name(&name).await {
-                    Ok(_) => Ok(true),
-                    Err(AdventureManagerError::AdventureNotFound(_)) => Ok(false),
+                    Ok(Some(_)) => Ok(true),
+                    Ok(None) => Ok(false),
                     Err(err) => Err(err.to_string()),
                 }
             }),
@@ -577,27 +588,25 @@ impl State {
     fn submit_import(&self, name: String) -> Task<Message> {
         let handle = self.handle.clone();
         let adventure_manager = self.adventure_manager.clone();
+        let schema_importer = self.schema_importer.clone();
         let path = PathBuf::from(self.import_path.clone());
 
         Task::perform(
             on_tokio(handle, async move {
                 match adventure_manager.get_adventure_by_name(&name).await {
-                    Ok(_) => {
-                        Err("That name is already in use. Choose a different one.".to_string())
-                    }
-                    Err(AdventureManagerError::AdventureNotFound(_)) => adventure_manager
-                        .import_adventure(&path, Some(&name))
-                        .await
-                        .map_err(|err| err.to_string()),
-                    Err(err) => Err(err.to_string()),
+                    Ok(Some(_)) => SubmitImport::NameTaken,
+                    Ok(None) => match schema_importer.import_adventure(&path, Some(&name)).await {
+                        Ok(id) => SubmitImport::Imported(id),
+                        Err(err) => SubmitImport::Failed(err.to_string()),
+                    },
+                    Err(err) => SubmitImport::Failed(err.to_string()),
                 }
             }),
-            |result| {
-                Message::ImportFinished(match result {
-                    Some(Ok(id)) => Ok(id),
-                    Some(Err(err)) => Err(err),
-                    None => Err("import task failed".to_string()),
-                })
+            |result| match result {
+                Some(SubmitImport::Imported(id)) => Message::ImportFinished(Ok(id)),
+                Some(SubmitImport::NameTaken) => Message::ImportNameTaken,
+                Some(SubmitImport::Failed(error)) => Message::ImportFinished(Err(error)),
+                None => Message::ImportFinished(Err("import task failed".to_string())),
             },
         )
     }

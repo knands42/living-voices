@@ -187,11 +187,11 @@ impl<P: PromptPort + Clone + 'static, I: ImagePort + Clone + 'static> State<P, I
         Task::perform(
             on_tokio(self.handle.clone(), async move {
                 let adventure = adventure_manager.get_adventure(adventure_id).await?;
-                let acts = adventure_manager.get_acts(adventure_id).await?;
-                let scene = adventure_manager.get_state(adventure_id).await?;
-                let facts = adventure_manager.get_facts(adventure_id).await?;
+                let acts = adventure_manager.get_authored_acts(adventure_id).await?;
+                let scene = adventure_manager.get_authored_state(adventure_id).await?;
+                let facts = adventure_manager.get_authored_facts(adventure_id).await?;
                 let messages = adventure_manager
-                    .get_messages(adventure_id, opening::State::MAX_BEATS)
+                    .get_authored_messages(adventure_id, opening::State::MAX_BEATS)
                     .await?;
 
                 Ok::<_, AdventureManagerError>(Opened {
@@ -517,7 +517,9 @@ impl<P: PromptPort + Clone + 'static, I: ImagePort + Clone + 'static> State<P, I
 
         Task::perform(
             on_tokio(self.handle.clone(), async move {
-                adventure_manager.upsert_facts(adventure_id, &facts).await?;
+                adventure_manager
+                    .upsert_authored_facts(adventure_id, &facts)
+                    .await?;
                 Ok::<_, AdventureManagerError>(())
             }),
             |result| {
@@ -546,8 +548,10 @@ impl<P: PromptPort + Clone + 'static, I: ImagePort + Clone + 'static> State<P, I
 
         Task::perform(
             on_tokio(self.handle.clone(), async move {
-                adventure_manager.upsert_state(&scene).await?;
-                adventure_manager.upsert_facts(adventure_id, &facts).await?;
+                adventure_manager.upsert_authored_state(&scene).await?;
+                adventure_manager
+                    .upsert_authored_facts(adventure_id, &facts)
+                    .await?;
                 adventure_manager
                     .save_opening(adventure_id, &messages)
                     .await?;

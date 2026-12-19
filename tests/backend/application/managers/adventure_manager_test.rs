@@ -150,6 +150,15 @@ async fn start_a_new_adventure_should_also_update_shared_state() {
         snapshot.current_adventure.expect("current adventure").id,
         adventure.id
     );
+    let session_id = snapshot.current_session_id.expect("started a session");
+    assert_eq!(
+        adventure_manager
+            .get_session_acts(session_id)
+            .await
+            .expect("session acts")[0]
+            .goal,
+        "Reach the frozen tavern"
+    );
     let current_act = snapshot.current_act.expect("current act");
     assert_eq!(current_act.goal, "Reach the frozen tavern");
     assert_eq!(current_act.status, ActStatus::Active);
@@ -292,7 +301,7 @@ async fn start_adventure_requires_every_act_to_have_a_goal() {
         .expect("create adventure");
 
     let mut first = adventure_manager
-        .get_acts(adventure.id)
+        .get_authored_acts(adventure.id)
         .await
         .expect("acts")[0]
         .clone();
@@ -318,7 +327,7 @@ async fn start_adventure_requires_every_act_to_have_a_goal() {
         AdventureManagerError::AdventureIncomplete(_)
     ));
     let acts = adventure_manager
-        .get_acts(adventure.id)
+        .get_authored_acts(adventure.id)
         .await
         .expect("acts");
     assert!(acts.iter().all(|act| act.status == ActStatus::Unstarted));
@@ -335,10 +344,14 @@ async fn start_adventure_requires_every_act_to_have_a_goal() {
         .await
         .expect("start adventure");
 
+    let session_id = adventure_manager
+        .current_snapshot()
+        .current_session_id
+        .expect("started a session");
     let acts = adventure_manager
-        .get_acts(adventure.id)
+        .get_session_acts(session_id)
         .await
-        .expect("acts");
+        .expect("session acts");
     assert_eq!(acts[0].status, ActStatus::Active);
     assert_eq!(acts[1].status, ActStatus::Unstarted);
 }
@@ -383,7 +396,7 @@ async fn save_opening_replaces_the_first_lines_and_keeps_who_spoke() {
 
     // then: both lines are stored in the order they were written
     let messages = adventure_manager
-        .get_messages(adventure.id, 10)
+        .get_authored_messages(adventure.id, 10)
         .await
         .expect("messages");
     assert_eq!(messages.len(), 2);
@@ -400,7 +413,7 @@ async fn save_opening_replaces_the_first_lines_and_keeps_who_spoke() {
 
     // then: the old lines are gone, not appended to
     let messages = adventure_manager
-        .get_messages(adventure.id, 10)
+        .get_authored_messages(adventure.id, 10)
         .await
         .expect("messages");
     assert_eq!(messages.len(), 1);
@@ -435,7 +448,7 @@ async fn saving_the_scene_state_and_facts_refreshes_the_shared_state() {
 
     // when: the opening names where and when it begins, with one fact
     let mut scene = adventure_manager
-        .get_state(adventure.id)
+        .get_authored_state(adventure.id)
         .await
         .expect("state")
         .expect("an adventure always has a state row");
@@ -443,17 +456,17 @@ async fn saving_the_scene_state_and_facts_refreshes_the_shared_state() {
     scene.day = "the first night of the tide".to_string();
     let facts = vec![Fact::new("the harbour", "keeps the debts of the drowned")];
     adventure_manager
-        .upsert_state(&scene)
+        .upsert_authored_state(&scene)
         .await
         .expect("save state");
     adventure_manager
-        .upsert_facts(adventure.id, &facts)
+        .upsert_authored_facts(adventure.id, &facts)
         .await
         .expect("save facts");
 
     // then: both are stored
     let stored_state = adventure_manager
-        .get_state(adventure.id)
+        .get_authored_state(adventure.id)
         .await
         .expect("state")
         .expect("state row");
@@ -461,7 +474,7 @@ async fn saving_the_scene_state_and_facts_refreshes_the_shared_state() {
     assert_eq!(stored_state.day, "the first night of the tide");
     assert_eq!(
         adventure_manager
-            .get_facts(adventure.id)
+            .get_authored_facts(adventure.id)
             .await
             .expect("facts"),
         facts
@@ -530,7 +543,7 @@ async fn delete_act_removes_the_saved_act_and_leaves_the_rest_of_the_draft_alone
 
     // then: only the initial act is still there, through the manager and the database
     let acts = adventure_manager
-        .get_acts(adventure.id)
+        .get_authored_acts(adventure.id)
         .await
         .expect("acts");
     assert_eq!(acts.len(), 1);
@@ -717,16 +730,23 @@ async fn export_and_import_round_trip_through_the_manager() {
     config.settings.models.image.output_dir = gallery.clone();
     let character_gallery = CharacterGallery::new(gallery.clone());
     let adventure_gallery = AdventureGallery::new(gallery);
-    let schema_exporter = SchemaExporter::new(character_gallery.clone(), adventure_gallery.clone())
-        .with_export_dir(&export_dir);
-    let schema_importer = SchemaImporter::new(character_gallery, adventure_gallery);
     let adventure_manager = AdventureManager::new(
         state.clone(),
         pool.clone(),
         ConfigHandle::new(config),
         EnginesHandle::detached(),
-        schema_exporter,
-        schema_importer,
+        adventure_gallery.clone(),
+    );
+    let schema_exporter = SchemaExporter::new(
+        character_gallery.clone(),
+        adventure_gallery.clone(),
+        adventure_manager.clone(),
+    )
+    .with_export_dir(&export_dir);
+    let schema_importer = SchemaImporter::new(
+        character_gallery,
+        adventure_gallery,
+        adventure_manager.clone(),
     );
 
     let adventure = adventure_manager
@@ -738,7 +758,7 @@ async fn export_and_import_round_trip_through_the_manager() {
         .await
         .expect("upsert act");
 
-    let package = adventure_manager
+    let package = schema_exporter
         .export_adventure(adventure.id)
         .await
         .expect("export adventure");
@@ -748,7 +768,7 @@ async fn export_and_import_round_trip_through_the_manager() {
         package.display()
     );
 
-    let imported_id = adventure_manager
+    let imported_id = schema_importer
         .import_adventure(&package, None)
         .await
         .expect("import adventure");
@@ -811,7 +831,7 @@ async fn duplicate_adventure_copies_the_authored_story_into_a_new_draft() {
         .expect("save story");
 
     let mut act = adventure_manager
-        .get_acts(adventure.id)
+        .get_authored_acts(adventure.id)
         .await
         .expect("acts")[0]
         .clone();
@@ -819,19 +839,19 @@ async fn duplicate_adventure_copies_the_authored_story_into_a_new_draft() {
     adventure_manager.upsert_act(&act).await.expect("save act");
 
     let mut scene = adventure_manager
-        .get_state(adventure.id)
+        .get_authored_state(adventure.id)
         .await
         .expect("state")
         .expect("state row");
     scene.place = "The harbour".into();
     scene.day = "3".into();
     adventure_manager
-        .upsert_state(&scene)
+        .upsert_authored_state(&scene)
         .await
         .expect("save scene");
     let facts = vec![Fact::new("Mara", "owes the harbour master")];
     adventure_manager
-        .upsert_facts(adventure.id, &facts)
+        .upsert_authored_facts(adventure.id, &facts)
         .await
         .expect("save facts");
 
@@ -911,7 +931,7 @@ async fn duplicate_adventure_copies_the_authored_story_into_a_new_draft() {
     assert_eq!(copy_state.day, "3");
 
     let copy_messages = adventure_manager
-        .get_messages(copy_id, 10)
+        .get_authored_messages(copy_id, 10)
         .await
         .expect("copy messages");
     assert_eq!(copy_messages.len(), 2);
@@ -924,14 +944,14 @@ async fn duplicate_adventure_copies_the_authored_story_into_a_new_draft() {
         adventure_manager
             .get_adventure_by_name("sAlT rOaD")
             .await
-            .is_ok()
+            .expect("look up adventure")
+            .is_some()
     );
-    let missing = adventure_manager
-        .get_adventure_by_name("No Such Road")
-        .await
-        .expect_err("missing adventure");
-    assert!(matches!(
-        missing,
-        AdventureManagerError::AdventureNotFound(_)
-    ));
+    assert!(
+        adventure_manager
+            .get_adventure_by_name("No Such Road")
+            .await
+            .expect("look up missing adventure")
+            .is_none()
+    );
 }

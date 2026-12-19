@@ -14,11 +14,15 @@ use crate::backend::application::document::schema_sign::{
 use crate::backend::application::gallery::adventure_gallery::{AdventureGallery, PRESENTATION_DIR};
 use crate::backend::application::gallery::character_gallery::CharacterGallery;
 use crate::backend::application::gallery::slug;
+use crate::backend::application::managers::adventure_manager::{
+    AdventureManager, AdventureManagerError,
+};
 use crate::backend::domain::adventure::Adventure;
 use crate::backend::domain::character::Character;
 use crate::backend::domain::lora::LoraKind;
 use crate::backend::domain::memory::{Act, Fact, State};
 use crate::config::{ImageModel, TextModel, base_dir};
+use uuid::Uuid;
 
 pub const CHARACTERS_DIR: &str = "characters";
 pub const LORAS_DIR: &str = "loras";
@@ -60,6 +64,8 @@ pub enum SchemaExporterError {
     },
     #[error("could not encode the adventure document: {0}")]
     Encode(#[from] serde_json::Error),
+    #[error(transparent)]
+    Adventure(#[from] AdventureManagerError),
 }
 
 #[derive(Clone, Debug)]
@@ -67,14 +73,20 @@ pub struct SchemaExporter {
     pub character_gallery: CharacterGallery,
     pub adventure_gallery: AdventureGallery,
     export_dir: PathBuf,
+    adventure_manager: AdventureManager,
 }
 
 impl SchemaExporter {
-    pub fn new(character_gallery: CharacterGallery, adventure_gallery: AdventureGallery) -> Self {
+    pub fn new(
+        character_gallery: CharacterGallery,
+        adventure_gallery: AdventureGallery,
+        adventure_manager: AdventureManager,
+    ) -> Self {
         Self {
             character_gallery,
             adventure_gallery,
             export_dir: base_dir().join("export"),
+            adventure_manager,
         }
     }
 
@@ -83,7 +95,39 @@ impl SchemaExporter {
         self
     }
 
-    pub fn export_adventure(
+    /// Writes the authored adventure into `<export_dir>/<key>.zip` and returns
+    /// the package path. Reads the original tables, never the live session.
+    pub async fn export_adventure(
+        &self,
+        adventure_id: Uuid,
+    ) -> Result<PathBuf, SchemaExporterError> {
+        let adventure = self.adventure_manager.get_adventure(adventure_id).await?;
+        let mut acts = self
+            .adventure_manager
+            .get_authored_acts(adventure_id)
+            .await?;
+        acts.sort_by_key(|act| act.ordinal);
+        let state = self
+            .adventure_manager
+            .get_authored_state(adventure_id)
+            .await?
+            .unwrap_or_else(|| State::new(Uuid::new_v4(), adventure_id));
+        let facts = self
+            .adventure_manager
+            .get_authored_facts(adventure_id)
+            .await?;
+
+        let document = self.build_document(
+            &adventure,
+            acts.iter().collect(),
+            &state,
+            facts.iter().collect(),
+        )?;
+
+        Ok(self.package_path(&document.adventure.key))
+    }
+
+    fn build_document(
         &self,
         adventure: &Adventure,
         acts: Vec<&Act>,

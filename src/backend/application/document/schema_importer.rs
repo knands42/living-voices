@@ -1,17 +1,12 @@
-use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 
-use sqlx::SqlitePool;
 use uuid::Uuid;
 use zip::ZipArchive;
 use zip::read::ZipFile;
 
-use crate::backend::PersistenceError;
-use crate::backend::application::document::adventure_document::{
-    Document, DocumentCharacter, DocumentSpeaker,
-};
+use crate::backend::application::document::adventure_document::Document;
 use crate::backend::application::document::schema_exporter::{
     CHARACTERS_DIR, LORAS_DIR, lora_folder,
 };
@@ -20,23 +15,10 @@ use crate::backend::application::document::schema_sign::{
 };
 use crate::backend::application::gallery::adventure_gallery::{AdventureGallery, PRESENTATION_DIR};
 use crate::backend::application::gallery::character_gallery::CharacterGallery;
-use crate::backend::domain::adventure::{Adventure, AdventureStatus, Provenance};
-use crate::backend::domain::character::Character;
-use crate::backend::domain::lora::LoraKind;
-use crate::backend::domain::lore::Lore;
-use crate::backend::domain::memory::{Act, ActStatus, State};
-use crate::backend::domain::message::Message;
-use crate::backend::domain::narrator::Narrator;
-use crate::backend::persistence::act_persistence::upsert_act;
-use crate::backend::persistence::adventure_persistence::{
-    insert_adventure, unique_adventure_title, update_adventure,
+use crate::backend::application::managers::adventure_manager::{
+    AdventureManager, AdventureManagerError,
 };
-use crate::backend::persistence::characters_persistence::insert_character;
-use crate::backend::persistence::fact_persistence::upsert_facts;
-use crate::backend::persistence::lore_persistence::insert_lore;
-use crate::backend::persistence::message_persistence::insert_messages;
-use crate::backend::persistence::narrator_persistence::insert_default_narrator;
-use crate::backend::persistence::state_persistence::upsert_state;
+use crate::backend::domain::lora::LoraKind;
 use crate::config::{ImageModel, TextModel};
 
 #[derive(thiserror::Error, Debug)]
@@ -68,20 +50,26 @@ pub enum SchemaImporterError {
     #[error("{path} does not match the hash adventure.json recorded for it")]
     Tampered { path: String },
     #[error(transparent)]
-    Database(#[from] PersistenceError),
+    Adventure(#[from] AdventureManagerError),
 }
 
 #[derive(Clone, Debug)]
 pub struct SchemaImporter {
     pub character_gallery: CharacterGallery,
     pub adventure_gallery: AdventureGallery,
+    adventure_manager: AdventureManager,
 }
 
 impl SchemaImporter {
-    pub fn new(character_gallery: CharacterGallery, adventure_gallery: AdventureGallery) -> Self {
+    pub fn new(
+        character_gallery: CharacterGallery,
+        adventure_gallery: AdventureGallery,
+        adventure_manager: AdventureManager,
+    ) -> Self {
         Self {
             character_gallery,
             adventure_gallery,
+            adventure_manager,
         }
     }
 
@@ -93,7 +81,6 @@ impl SchemaImporter {
     /// Reads a package, checks its seal and every asset, then writes it back as a new adventure.
     pub async fn import_adventure(
         &self,
-        pool: &SqlitePool,
         package_path: &Path,
         title_override: Option<&str>,
     ) -> Result<Uuid, SchemaImporterError> {
@@ -104,14 +91,17 @@ impl SchemaImporter {
             .unwrap_or(&document.adventure.title)
             .to_string();
 
-        let title = {
-            let mut conn = pool.acquire().await.map_err(PersistenceError::from)?;
-            unique_adventure_title(&mut conn, &requested_title).await?
-        };
+        let title = self
+            .adventure_manager
+            .get_adventure_title_variant_if_taken(&requested_title)
+            .await?;
 
         self.stage_assets(package_path, &document, &title)?;
 
-        persist(pool, &document, &title).await
+        Ok(self
+            .adventure_manager
+            .persist_imported_adventure(&document, &title)
+            .await?)
     }
 
     /// The archive is read twice on purpose: every entry is verified before a byte is
@@ -313,147 +303,6 @@ fn bytes(
         })?;
 
     Ok(body)
-}
-
-async fn persist(
-    pool: &SqlitePool,
-    document: &Document,
-    title: &str,
-) -> Result<Uuid, SchemaImporterError> {
-    let packaged = &document.adventure;
-    let adventure_id = Uuid::new_v4();
-    let adventure = Adventure::new(
-        adventure_id,
-        title.to_string(),
-        packaged.headline.clone(),
-        Narrator::new(
-            Uuid::new_v4(),
-            adventure_id,
-            packaged.narrator.name.clone(),
-            packaged.narrator.instructions.clone(),
-        ),
-        packaged.tone.clone(),
-        Lore::new(Uuid::new_v4(), packaged.lore.clone()),
-        AdventureStatus::Private,
-        packaged.authored_at,
-        chrono::Utc::now(),
-    )
-    .with_provenance(Provenance {
-        author: packaged.provenance.author.clone(),
-        license: packaged.provenance.license.clone(),
-    });
-
-    let mut tx = pool.begin().await.map_err(PersistenceError::from)?;
-
-    insert_adventure(
-        &mut *tx,
-        adventure_id,
-        title,
-        &packaged.headline,
-        &packaged.tone,
-        &packaged.provenance.author,
-        packaged.tags.clone(),
-    )
-    .await?;
-
-    insert_default_narrator(&mut *tx, adventure.narrator.id, adventure_id).await?;
-    insert_lore(&mut *tx, adventure_id, &adventure.lore).await?;
-
-    let mut ids_by_key: HashMap<&str, Uuid> = HashMap::with_capacity(packaged.cast.len());
-    for cast in &packaged.cast {
-        let character = cast_of(adventure_id, cast);
-        insert_character(&mut *tx, adventure_id, &character).await?;
-        ids_by_key.insert(cast.key.as_str(), character.id);
-    }
-
-    // The document records no live act, so the last one is the one the story was in.
-    let first_act = packaged.acts.iter().map(|act| act.ordinal).min();
-    for packaged_act in &packaged.acts {
-        let mut act = Act::new(
-            adventure_id,
-            packaged_act.ordinal,
-            packaged_act.goal.clone(),
-        );
-        act.trigger = packaged_act.trigger.clone();
-        if Some(packaged_act.ordinal) == first_act {
-            act.status = ActStatus::Active;
-        }
-
-        upsert_act(&mut *tx, &act).await?;
-    }
-
-    let mut state = State::new(Uuid::new_v4(), adventure_id);
-    state.day = packaged.state.day.clone();
-    state.place = packaged.state.place.clone();
-    state.place_description = packaged.state.place_description.clone();
-    state.characters_present = packaged.state.characters_present.clone();
-    state.open_threads = packaged.state.open_threads.clone();
-    state.character_conditions = packaged.state.conditions.clone();
-    upsert_state(&mut *tx, &state).await?;
-
-    upsert_facts(&mut *tx, adventure_id, &packaged.facts).await?;
-
-    let messages: Vec<Message> = packaged
-        .initial_messages
-        .iter()
-        .map(|message| {
-            let character_id = match &message.speaker {
-                DocumentSpeaker::Narrator => None,
-                DocumentSpeaker::Character { key } => ids_by_key.get(key.as_str()).copied(),
-            };
-            let narrator_id = match message.speaker {
-                DocumentSpeaker::Narrator => Some(adventure.narrator.id),
-                DocumentSpeaker::Character { .. } => None,
-            };
-
-            Message::new(
-                adventure_id,
-                character_id,
-                narrator_id,
-                message.text.clone(),
-                message.ooc,
-            )
-        })
-        .collect();
-    insert_messages(&mut *tx, &messages).await?;
-
-    // Provenance, the narrator text and the lore text are not part of the inserts above.
-    update_adventure(&mut *tx, &adventure).await?;
-
-    tx.commit().await.map_err(PersistenceError::from)?;
-
-    log::info!(
-        "adventure imported: {} '{}' with {} files",
-        adventure_id,
-        title,
-        document.files.len()
-    );
-
-    Ok(adventure_id)
-}
-
-fn cast_of(adventure_id: Uuid, cast: &DocumentCharacter) -> Character {
-    let mut character = Character::new(
-        Uuid::new_v4(),
-        cast.name.clone(),
-        cast.gender.clone(),
-        adventure_id,
-        cast.headline.clone(),
-        cast.backstory.clone(),
-        cast.status,
-        cast.is_player,
-    );
-
-    character.lore = cast.lore.clone();
-    character.loras = cast.adapters.clone();
-    character.traits = cast.traits.clone();
-    character.tags = cast.tags.clone();
-    character.relations = cast.relations.clone();
-    character.message_example = cast.message_example.clone();
-    character.appearance = cast.appearance.clone();
-    character.appearance_current_outfit = cast.outfit.clone();
-
-    character
 }
 
 fn read(path: PathBuf) -> Result<Vec<u8>, SchemaImporterError> {

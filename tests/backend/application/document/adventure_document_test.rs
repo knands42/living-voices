@@ -1,13 +1,16 @@
 use crate::backend::application::helper::setup_db;
 use chrono::Utc;
+use living_voices::backend::application::adventure_manager::AdventureManager;
 use living_voices::backend::application::document::adventure_document::Document;
 use living_voices::backend::application::document::schema_exporter::SchemaExporter;
 use living_voices::backend::application::document::schema_importer::{
     SchemaImporter, SchemaImporterError,
 };
 use living_voices::backend::application::document::schema_sign::SchemaSignError;
+use living_voices::backend::application::engines::EnginesHandle;
 use living_voices::backend::application::gallery::adventure_gallery::AdventureGallery;
 use living_voices::backend::application::gallery::character_gallery::CharacterGallery;
+use living_voices::backend::application::state::SharedState;
 use living_voices::backend::domain::adventure::{Adventure, AdventureStatus, Provenance};
 use living_voices::backend::domain::character::{Character, CharacterStatus};
 use living_voices::backend::domain::lora::Lora;
@@ -15,10 +18,16 @@ use living_voices::backend::domain::lore::Lore;
 use living_voices::backend::domain::memory::{Act, CharacterCondition, Fact, State};
 use living_voices::backend::domain::narrator::Narrator;
 use living_voices::backend::persistence::{
-    act_persistence::get_acts, adventure_persistence::get_adventure, fact_persistence::get_facts,
-    state_persistence::get_state,
+    act_persistence::{get_acts, upsert_act},
+    adventure_persistence::{get_adventure, insert_adventure, update_adventure},
+    characters_persistence::insert_character,
+    fact_persistence::{get_facts, upsert_facts},
+    lore_persistence::insert_lore,
+    narrator_persistence::insert_default_narrator,
+    state_persistence::{get_state, upsert_state},
 };
-use living_voices::config::ImageModel;
+use living_voices::config::{ConfigHandle, ImageModel};
+use sqlx::SqlitePool;
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
@@ -128,7 +137,57 @@ fn write_gallery(gallery: &Path, adventure: &Adventure) {
     std::fs::write(banners.join("presentation_0_00001_.png"), b"banner").expect("banner");
 }
 
-fn exported(name: &str) -> Exported {
+fn adventure_manager(pool: &SqlitePool, gallery: &Path) -> AdventureManager {
+    AdventureManager::new(
+        SharedState::new(),
+        pool.clone(),
+        ConfigHandle::default(),
+        EnginesHandle::detached(),
+        AdventureGallery::new(gallery),
+    )
+}
+
+async fn seed_fixture(
+    pool: &SqlitePool,
+    adventure: &Adventure,
+    act: &Act,
+    state: &State,
+    fact: &Fact,
+) {
+    let mut conn = pool.acquire().await.expect("acquire");
+    insert_adventure(
+        &mut conn,
+        adventure.id,
+        &adventure.title,
+        &adventure.headline,
+        &adventure.tone,
+        &adventure.provenance.author,
+        adventure.tags.clone(),
+    )
+    .await
+    .expect("insert adventure");
+    insert_default_narrator(&mut conn, adventure.narrator.id, adventure.id)
+        .await
+        .expect("insert narrator");
+    insert_lore(&mut conn, adventure.id, &adventure.lore)
+        .await
+        .expect("insert lore");
+    for character in &adventure.characters {
+        insert_character(&mut conn, adventure.id, character)
+            .await
+            .expect("insert character");
+    }
+    upsert_act(&mut conn, act).await.expect("insert act");
+    upsert_state(&mut conn, state).await.expect("insert state");
+    upsert_facts(&mut conn, adventure.id, std::slice::from_ref(fact))
+        .await
+        .expect("insert facts");
+    update_adventure(&mut conn, adventure)
+        .await
+        .expect("update adventure");
+}
+
+async fn exported(name: &str) -> Exported {
     let gallery = scratch(&format!("{name}_gallery"));
     let export_dir = scratch(&format!("{name}_export"));
 
@@ -141,18 +200,23 @@ fn exported(name: &str) -> Exported {
     let (adventure, act, state, fact) = fixture(&adapter_name);
     write_gallery(&gallery, &adventure);
 
+    let (pool, _db) = setup_db().await;
+    seed_fixture(&pool, &adventure, &act, &state, &fact).await;
+    let manager = adventure_manager(&pool, &gallery);
     let exporter = SchemaExporter::new(
         CharacterGallery::new(&gallery),
         AdventureGallery::new(&gallery),
+        manager,
     )
     .with_export_dir(&export_dir);
 
-    let document = exporter
-        .export_adventure(&adventure, vec![&act], &state, vec![&fact])
+    let package = exporter
+        .export_adventure(adventure.id)
+        .await
         .expect("write package");
 
     Exported {
-        package: exporter.package_path(&document.adventure.key),
+        package,
         export_dir,
         gallery,
         adapter,
@@ -225,7 +289,7 @@ fn replace_entry(package: &Path, name: &str, body: &[u8]) {
 #[tokio::test]
 async fn exports_a_package_archive_and_imports_it_back_as_a_playable_adventure() {
     // given an exported package
-    let exported = exported("round_trip");
+    let exported = exported("round_trip").await;
     let package = &exported.package;
 
     // then it is one archive holding the document, its seal, the cast and the banner
@@ -254,13 +318,15 @@ async fn exports_a_package_archive_and_imports_it_back_as_a_playable_adventure()
     // when the package is imported into a machine that has neither gallery nor art
     let (pool, _db) = setup_db().await;
     let gallery = scratch("imported_gallery");
+    let manager = adventure_manager(&pool, &gallery);
     let importer = SchemaImporter::new(
         CharacterGallery::new(&gallery),
         AdventureGallery::new(&gallery),
+        manager,
     );
 
     let id = importer
-        .import_adventure(&pool, package, None)
+        .import_adventure(package, None)
         .await
         .expect("import package");
 
@@ -311,7 +377,7 @@ async fn exports_a_package_archive_and_imports_it_back_as_a_playable_adventure()
 
     // when the same package is imported again, the copy gets a suffix and its own assets
     let second_id = importer
-        .import_adventure(&pool, package, None)
+        .import_adventure(package, None)
         .await
         .expect("import the same package again");
     let second = get_adventure(&mut conn, second_id)
@@ -324,9 +390,19 @@ async fn exports_a_package_archive_and_imports_it_back_as_a_playable_adventure()
             .is_file()
     );
 
+    // and: a third copy continues the sequence
+    let third_id = importer
+        .import_adventure(package, None)
+        .await
+        .expect("import the same package a third time");
+    let third = get_adventure(&mut conn, third_id)
+        .await
+        .expect("read the third adventure");
+    assert_eq!(third.title, "Salt & Ash v3");
+
     // and a chosen title is honoured when it is free
     let chosen_id = importer
-        .import_adventure(&pool, package, Some("Named Ash"))
+        .import_adventure(package, Some("Named Ash"))
         .await
         .expect("import with a chosen title");
     let chosen = get_adventure(&mut conn, chosen_id)
@@ -340,18 +416,20 @@ async fn exports_a_package_archive_and_imports_it_back_as_a_playable_adventure()
 #[tokio::test]
 async fn rejects_a_package_whose_assets_changed_after_the_seal() {
     // given a package whose shot was replaced by something else inside the archive
-    let export = exported("tampered_asset");
+    let export = exported("tampered_asset").await;
     replace_entry(&export.package, PORTRAIT, b"something else");
 
     // when it is imported
     let (pool, _db) = setup_db().await;
     let gallery = scratch("tampered_asset_target");
+    let manager = adventure_manager(&pool, &gallery);
     let importer = SchemaImporter::new(
         CharacterGallery::new(&gallery),
         AdventureGallery::new(&gallery),
+        manager,
     );
     let error = importer
-        .import_adventure(&pool, &export.package, None)
+        .import_adventure(&export.package, None)
         .await
         .expect_err("an edited asset must be rejected");
 
@@ -362,7 +440,7 @@ async fn rejects_a_package_whose_assets_changed_after_the_seal() {
 #[tokio::test]
 async fn rejects_a_document_edited_after_the_seal() {
     // given a package whose document gained an extra title character
-    let export = exported("tampered_document");
+    let export = exported("tampered_document").await;
     let edited = String::from_utf8(entry_bytes(&export.package, DOCUMENT))
         .expect("utf-8 document")
         .replacen("\"Salt & Ash\"", "\"Salt & Ash!\"", 1);
@@ -371,12 +449,14 @@ async fn rejects_a_document_edited_after_the_seal() {
     // when it is imported
     let (pool, _db) = setup_db().await;
     let gallery = scratch("tampered_document_target");
+    let manager = adventure_manager(&pool, &gallery);
     let importer = SchemaImporter::new(
         CharacterGallery::new(&gallery),
         AdventureGallery::new(&gallery),
+        manager,
     );
     let error = importer
-        .import_adventure(&pool, &export.package, None)
+        .import_adventure(&export.package, None)
         .await
         .expect_err("an edited document must be rejected");
 

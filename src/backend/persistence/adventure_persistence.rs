@@ -13,7 +13,6 @@ use crate::backend::{
         tags::{ensure_tag, normalize},
     },
 };
-use std::collections::HashSet;
 
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Error, FromRow, Row, SqliteConnection};
@@ -92,6 +91,7 @@ impl TryFrom<AdventureRow> for AdventureSummary {
         let parsed_created_at = from_str_to_timestamp(&value.created_at)?;
         let parsed_updated_at = from_str_to_timestamp(&value.updated_at)?;
         let tags = parse_json_array(Some(value.adventure_tags.as_str()))?;
+        let normalized_tags: Vec<String> = tags.iter().map(|tag| normalize(tag)).collect();
 
         Ok(AdventureSummary::new(
             parsed_id,
@@ -99,7 +99,7 @@ impl TryFrom<AdventureRow> for AdventureSummary {
             value.headline,
             value.tone,
             AdventureStatus::from_str(&value.status),
-            tags,
+            normalized_tags,
             parsed_created_at,
             parsed_updated_at,
         )
@@ -110,7 +110,7 @@ impl TryFrom<AdventureRow> for AdventureSummary {
     }
 }
 
-struct CompleteAdventureRow {
+struct FullAdventureRow {
     adventure_id: String,
     adventure_title: String,
     adventure_headline: String,
@@ -144,7 +144,7 @@ struct CompleteAdventureRow {
     narrator_instructions: String,
 }
 
-impl FromRow<'_, SqliteRow> for CompleteAdventureRow {
+impl FromRow<'_, SqliteRow> for FullAdventureRow {
     fn from_row(row: &'_ SqliteRow) -> Result<Self, Error> {
         Ok(Self {
             adventure_id: row.get("adventure_id"),
@@ -189,7 +189,7 @@ fn parse_loras(value: &str) -> Vec<Lora> {
     })
 }
 
-fn character_from_row(value: &CompleteAdventureRow) -> Result<Character, PersistenceError> {
+fn character_from_row(value: &FullAdventureRow) -> Result<Character, PersistenceError> {
     let character_id_uuid = from_str_to_uuid(value.character_id.as_str())?;
     let adventure_id_uuid = from_str_to_uuid(value.adventure_id.as_str())?;
     let character_tags = parse_json_array(Some(value.character_tags.as_str()))?;
@@ -226,9 +226,9 @@ fn character_from_row(value: &CompleteAdventureRow) -> Result<Character, Persist
     Ok(character)
 }
 
-impl TryFrom<CompleteAdventureRow> for Adventure {
+impl TryFrom<FullAdventureRow> for Adventure {
     type Error = PersistenceError;
-    fn try_from(value: CompleteAdventureRow) -> Result<Self, Self::Error> {
+    fn try_from(value: FullAdventureRow) -> Result<Self, Self::Error> {
         let adventure_id_uuid = from_str_to_uuid(value.adventure_id.as_str())?;
         let narrator_id_uuid = from_str_to_uuid(value.narrator_id.as_str())?;
         let lore_id_uuid = from_str_to_uuid(value.lore_id.as_str())?;
@@ -260,9 +260,11 @@ impl TryFrom<CompleteAdventureRow> for Adventure {
         );
 
         let adventure_tags = parse_json_array(Some(value.adventure_tags.as_str()))?;
+        let normalized_tags: Vec<String> =
+            adventure_tags.iter().map(|tag| normalize(tag)).collect();
 
+        new_adventure.add_tags(normalized_tags);
         new_adventure.add_character(character);
-        new_adventure.add_tags(adventure_tags);
         new_adventure = new_adventure.with_provenance(Provenance {
             author: value.adventure_author,
             license: value.adventure_license,
@@ -299,91 +301,45 @@ pub async fn insert_adventure(
         attach_tag(conn, id, tag).await?;
     }
 
-    let mut summary = AdventureSummary::try_from(adventure_row)?;
-    summary.tags = tags.iter().map(|tag| normalize(tag)).collect();
+    let summary = AdventureSummary::try_from(adventure_row)?;
     Ok(summary)
 }
 
-pub async fn find_adventure_id_by_title(
-    conn: &mut SqliteConnection,
-    title: &str,
-) -> Result<Option<Uuid>, PersistenceError> {
-    let target = title.trim().to_lowercase();
-    // TODO: move the check to db level
-    let rows: Vec<(String, String)> =
-        sqlx::query_as("SELECT id, title FROM adventure ORDER BY updated_at DESC")
-            .fetch_all(&mut *conn)
-            .await?;
-
-    rows.into_iter()
-        .find(|(_, row_title)| row_title.trim().to_lowercase() == target)
-        .map(|(id, _)| from_str_to_uuid(&id))
-        .transpose()
-}
-
-pub async fn unique_adventure_title(
-    conn: &mut SqliteConnection,
-    requested: &str,
-) -> Result<String, PersistenceError> {
-    let requested = requested.trim();
-    // TODO: move the check to db level and avoid fetching all titles
-    let titles: Vec<String> = sqlx::query_scalar("SELECT title FROM adventure")
-        .fetch_all(&mut *conn)
-        .await?;
-    let existing: HashSet<String> = titles
-        .into_iter()
-        .map(|title| title.trim().to_lowercase())
-        .collect();
-
-    if !existing.contains(&requested.to_lowercase()) {
-        return Ok(requested.to_string());
-    }
-
-    let mut suffix = 2;
-    loop {
-        let candidate = format!("{requested} v{suffix}");
-        if !existing.contains(&candidate.to_lowercase()) {
-            return Ok(candidate);
-        }
-        suffix += 1;
-    }
-}
-
-pub async fn get_adventure(
-    conn: &mut SqliteConnection,
-    adventure_id: Uuid,
-) -> Result<Adventure, PersistenceError> {
-    let rows = sqlx::query_as::<_, CompleteAdventureRow>(
-        r#"
+macro_rules! adventure_select {
+    ($condition:literal) => {
+        concat!(
+            r#"
 SELECT a.id                      AS adventure_id,
        a.title                   AS adventure_title,
-       a.headline             AS adventure_headline,
-       a.tone                   AS adventure_tone,
-       a.author                 AS adventure_author,
-       a.license                AS adventure_license,
-       a.status                 AS adventure_status,
-       a.created_at             AS adventure_created_at,
-       a.updated_at             AS adventure_updated_at,
+       a.headline                AS adventure_headline,
+       a.tone                    AS adventure_tone,
+       a.author                  AS adventure_author,
+       a.license                 AS adventure_license,
+       a.status                  AS adventure_status,
+       a.created_at              AS adventure_created_at,
+       a.updated_at              AS adventure_updated_at,
        COALESCE(at.tags, '[]')   AS adventure_tags,
        COALESCE(l.lore, '[]')    AS adventure_lore,
-       l.lore_id                  AS lore_id,
+       l.lore_id                 AS lore_id,
        c.id                      AS character_id,
-       c.name                   AS character_name,
-       c.gender                 AS character_gender,
+       c.name                    AS character_name,
+       c.gender                  AS character_gender,
        c.headline                AS character_description,
-       c.backstory                AS character_backstory,
-       c.lore                     AS character_lore,
-       c.appearance               AS character_appearance,
+       c.backstory               AS character_backstory,
+       c.lore                    AS character_lore,
+       c.appearance              AS character_appearance,
        c.appearance_current_body AS character_appearance_current_body,
        c.appearance_current_outfit AS character_appearance_current_outfit,
-       c.status                   AS character_status,
-       c.is_player AS character_is_player,
+       c.status                  AS character_status,
+       c.is_player               AS character_is_player,
        COALESCE(ctag.tags, '[]') AS character_tags,
        COALESCE(ct.trait, '[]')  AS character_traits,
-       c.relations AS character_relations,
-       c.loras AS character_loras,
-       c.message_example AS character_message_example,
-       n.id AS narrator_id, n.name AS narrator_name, n.instructions AS narrator_instructions
+       c.relations               AS character_relations,
+       c.loras                   AS character_loras,
+       c.message_example         AS character_message_example,
+       n.id                      AS narrator_id,
+       n.name                    AS narrator_name,
+       n.instructions            AS narrator_instructions
 FROM adventure AS a
          LEFT JOIN (SELECT adventure_id,
                            json_group_array(tag) AS tags
@@ -391,8 +347,7 @@ FROM adventure AS a
                    ON at.adventure_id = a.id
          LEFT JOIN (SELECT adventure_id,
                            json_group_array(text) AS lore,
-                           MIN(id) AS lore_id,
-                           '' AS lore_text
+                           MIN(id) AS lore_id
                     FROM lore GROUP BY adventure_id) AS l
                    ON l.adventure_id = a.id
          LEFT JOIN character AS c ON c.adventure_id = a.id
@@ -405,23 +360,109 @@ FROM adventure AS a
                     FROM character_trait GROUP BY character_id) AS ct
                    ON ct.character_id = c.id
          LEFT JOIN narrator AS n ON n.adventure_id = a.id
-WHERE a.id = ?
-ORDER BY a.updated_at DESC, c.name DESC;
+WHERE "#,
+            $condition,
+            r#"
+ORDER BY a.updated_at DESC, c.name DESC
+"#
+        )
+    };
+}
+
+pub async fn find_adventure_by_title(
+    conn: &mut SqliteConnection,
+    title: &str,
+) -> Result<Option<Adventure>, PersistenceError> {
+    fetch_adventure(
+        conn,
+        adventure_select!(
+            "a.id = (SELECT id FROM adventure WHERE lower(trim(title)) = lower(trim(?1)) \
+             ORDER BY updated_at DESC LIMIT 1)"
+        ),
+        title,
+    )
+    .await
+}
+
+pub async fn get_adventure_title_variant_if_taken(
+    conn: &mut SqliteConnection,
+    requested: &str,
+) -> Result<String, PersistenceError> {
+    let base = requested.trim();
+    let titles: Vec<String> = sqlx::query_scalar(
+        r#"
+SELECT title
+FROM adventure
+WHERE lower(trim(title)) = lower(trim(?1))
+   OR lower(trim(title)) LIKE lower(trim(?1)) || ' v%'
 "#,
     )
-    .bind(adventure_id.to_string())
+    .bind(base)
     .fetch_all(&mut *conn)
     .await?;
 
+    let base_lower = base.to_lowercase();
+    let mut exact = false;
+    let mut highest = 0;
+
+    for title in titles {
+        let normalized = title.trim().to_lowercase();
+
+        if normalized == base_lower {
+            exact = true;
+        } else if let Some(number) = variant_number(&base_lower, &normalized) {
+            highest = highest.max(number);
+        }
+    }
+
+    if !exact {
+        return Ok(base.to_string());
+    }
+
+    Ok(format!("{base} v{}", highest + 1))
+}
+
+fn variant_number(base_lower: &str, title_lower: &str) -> Option<u32> {
+    let rest = title_lower.strip_prefix(base_lower)?.strip_prefix(" v")?;
+
+    if rest.is_empty() || !rest.chars().all(|digit| digit.is_ascii_digit()) {
+        return None;
+    }
+
+    rest.parse().ok()
+}
+
+async fn fetch_adventure(
+    conn: &mut SqliteConnection,
+    query: &'static str,
+    bind: &str,
+) -> Result<Option<Adventure>, PersistenceError> {
+    let rows = sqlx::query_as::<_, FullAdventureRow>(query)
+        .bind(bind)
+        .fetch_all(&mut *conn)
+        .await?;
+
     let mut rows = rows.into_iter();
-    let first = rows.next().ok_or(sqlx::Error::RowNotFound)?;
+    let Some(first) = rows.next() else {
+        return Ok(None);
+    };
 
     let mut adventure = Adventure::try_from(first)?;
     for row in rows {
         adventure.add_character(character_from_row(&row)?);
     }
 
-    Ok(adventure)
+    Ok(Some(adventure))
+}
+
+pub async fn get_adventure(
+    conn: &mut SqliteConnection,
+    adventure_id: Uuid,
+) -> Result<Adventure, PersistenceError> {
+    let id = adventure_id.to_string();
+    fetch_adventure(conn, adventure_select!("a.id = ?1"), &id)
+        .await?
+        .ok_or_else(|| PersistenceError::Database(sqlx::Error::RowNotFound))
 }
 
 pub async fn get_adventure_summaries(

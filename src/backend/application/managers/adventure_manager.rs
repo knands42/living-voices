@@ -1,9 +1,10 @@
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
 
-use crate::backend::application::document::schema_exporter::{SchemaExporter, SchemaExporterError};
-use crate::backend::application::document::schema_importer::{SchemaImporter, SchemaImporterError};
+use crate::backend::application::document::adventure_document::{
+    Document, DocumentCharacter, DocumentSpeaker,
+};
 use crate::backend::application::engines::{EnginesError, EnginesHandle};
+use crate::backend::application::gallery::adventure_gallery::AdventureGallery;
 use crate::backend::domain::adventure::{AdventureStatus, OngoingAdventure};
 use crate::backend::domain::character::Character;
 use crate::backend::domain::lore::Lore;
@@ -14,8 +15,8 @@ use crate::backend::persistence::act_persistence::{
     delete_act, get_active_act, get_acts, insert_default_act, upsert_act,
 };
 use crate::backend::persistence::adventure_persistence::{
-    find_adventure_id_by_title, get_adventure_summaries, get_ongoing_adventures,
-    unique_adventure_title, update_adventure, update_adventure_status,
+    find_adventure_by_title, get_adventure_summaries, get_adventure_title_variant_if_taken,
+    get_ongoing_adventures, update_adventure, update_adventure_status,
 };
 use crate::backend::persistence::characters_persistence::{
     insert_character, insert_default_player_character,
@@ -60,14 +61,8 @@ pub enum AdventureManagerError {
     AdventureIncomplete(String),
     #[error("the adventure is not a draft: {0}")]
     NotDraft(String),
-    #[error("no adventure named `{0}`")]
-    AdventureNotFound(String),
     #[error("could not bring the engines up: {0}")]
     FailureWithEngines(#[from] EnginesError),
-    #[error(transparent)]
-    Export(#[from] SchemaExporterError),
-    #[error(transparent)]
-    Import(#[from] SchemaImporterError),
 }
 
 pub enum AdventureStartEvent {
@@ -83,8 +78,7 @@ pub struct AdventureManager {
     pool: SqlitePool,
     config: ConfigHandle,
     engines: EnginesHandle,
-    schema_exporter: SchemaExporter,
-    schema_importer: SchemaImporter,
+    adventure_gallery: AdventureGallery,
 }
 
 impl AdventureManager {
@@ -93,24 +87,15 @@ impl AdventureManager {
         pool: SqlitePool,
         config: ConfigHandle,
         engines: EnginesHandle,
-        schema_exporter: SchemaExporter,
-        schema_importer: SchemaImporter,
+        adventure_gallery: AdventureGallery,
     ) -> Self {
         Self {
             state,
             pool,
             config,
             engines,
-            schema_exporter,
-            schema_importer,
+            adventure_gallery,
         }
-    }
-
-    /// Points exports at another folder; tests use it so they never touch the
-    /// user's `export/` directory.
-    pub fn with_export_dir(mut self, export_dir: impl Into<PathBuf>) -> Self {
-        self.schema_exporter = self.schema_exporter.clone().with_export_dir(export_dir);
-        self
     }
 
     pub async fn create_adventure(
@@ -371,58 +356,6 @@ impl AdventureManager {
         Ok(())
     }
 
-    /// Wipes the adventure's current session and copies the authored rows again.
-    pub async fn reset_session(&self, adventure_id: Uuid) -> Result<(), AdventureManagerError> {
-        let Some(session_id) = self.get_active_session_id() else {
-            return Ok(());
-        };
-        let mut conn = self.pool.begin().await.map_err(PersistenceError::from)?;
-        prune_session(&mut conn, session_id).await?;
-        seed_session(&mut conn, session_id, adventure_id).await?;
-        conn.commit().await.map_err(PersistenceError::from)?;
-
-        self.load_adventure(adventure_id).await?;
-        Ok(())
-    }
-
-    pub async fn get_acts(&self, adventure_id: Uuid) -> Result<Vec<Act>, AdventureManagerError> {
-        let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-        let mut acts = match self.get_active_session_id() {
-            Some(session_id) => get_session_acts(&mut conn, session_id).await?,
-            None => get_acts(&mut conn, adventure_id).await?,
-        };
-        acts.sort_by_key(|act| act.ordinal);
-        Ok(acts)
-    }
-
-    pub async fn upsert_facts(
-        &self,
-        adventure_id: Uuid,
-        facts: &[Fact],
-    ) -> Result<(), AdventureManagerError> {
-        let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-        if let Some(session_id) = self.get_active_session_id() {
-            upsert_session_facts(&mut conn, session_id, adventure_id, facts).await?;
-        } else {
-            upsert_facts(&mut conn, adventure_id, facts).await?;
-        }
-
-        match self.state.write() {
-            Ok(mut guard) => {
-                if guard
-                    .current_adventure
-                    .as_ref()
-                    .is_some_and(|adventure| adventure.id == adventure_id)
-                {
-                    guard.current_facts = facts.to_vec();
-                }
-            }
-            Err(err) => log::warn!("could not update in-memory facts for {adventure_id}: {err}"),
-        }
-
-        Ok(())
-    }
-
     pub async fn save_opening(
         &self,
         adventure_id: Uuid,
@@ -471,18 +404,6 @@ impl AdventureManager {
 }
 
 impl AdventureManager {
-    pub fn get_active_session_id(&self) -> Option<Uuid> {
-        self.state.read().ok()?.current_session_id
-    }
-
-    pub async fn get_all_existing_sessions(
-        &self,
-        adventure_id: Uuid,
-    ) -> Result<Vec<Uuid>, AdventureManagerError> {
-        let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-        Ok(get_all_sessions(&mut conn, adventure_id).await?)
-    }
-
     pub async fn get_adventures_summaries(
         &self,
     ) -> Result<Vec<AdventureSummary>, AdventureManagerError> {
@@ -509,53 +430,60 @@ impl AdventureManager {
     pub async fn get_adventure_by_name(
         &self,
         adventure_name: &str,
-    ) -> Result<Adventure, AdventureManagerError> {
+    ) -> Result<Option<Adventure>, AdventureManagerError> {
         let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-        let adventure_id = find_adventure_id_by_title(&mut conn, adventure_name)
-            .await?
-            .ok_or_else(|| AdventureManagerError::AdventureNotFound(adventure_name.to_string()))?;
-        Ok(get_adventure(&mut conn, adventure_id).await?)
+        Ok(find_adventure_by_title(&mut conn, adventure_name).await?)
     }
 
-    pub async fn get_messages(
+    /// The authored acts, never a live session's copy.
+    pub async fn get_authored_acts(
+        &self,
+        adventure_id: Uuid,
+    ) -> Result<Vec<Act>, AdventureManagerError> {
+        let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
+        let mut acts = get_acts(&mut conn, adventure_id).await?;
+        acts.sort_by_key(|act| act.ordinal);
+        Ok(acts)
+    }
+
+    /// The authored scene, never a live session's copy.
+    pub async fn get_authored_state(
+        &self,
+        adventure_id: Uuid,
+    ) -> Result<Option<State>, AdventureManagerError> {
+        let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
+        Ok(get_state(&mut conn, adventure_id).await?)
+    }
+
+    /// The authored facts, never a live session's copy.
+    pub async fn get_authored_facts(
+        &self,
+        adventure_id: Uuid,
+    ) -> Result<Vec<Fact>, AdventureManagerError> {
+        let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
+        Ok(get_facts(&mut conn, adventure_id).await?)
+    }
+
+    pub async fn get_authored_messages(
         &self,
         adventure_id: Uuid,
         limit: usize,
     ) -> Result<Vec<Message>, AdventureManagerError> {
         let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-        match self.get_active_session_id() {
-            Some(session_id) => {
-                Ok(fetch_session_last_n(&mut conn, session_id, limit as u16).await?)
-            }
-            None => Ok(fetch_last_n(&mut conn, adventure_id, limit as u16).await?),
-        }
+        Ok(fetch_last_n(&mut conn, adventure_id, limit as u16).await?)
     }
 
-    pub async fn get_state(
-        &self,
-        adventure_id: Uuid,
-    ) -> Result<Option<State>, AdventureManagerError> {
+    pub async fn upsert_authored_state(&self, state: &State) -> Result<(), AdventureManagerError> {
         let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-        match self.get_active_session_id() {
-            Some(session_id) => Ok(get_session_state(&mut conn, session_id).await?),
-            None => Ok(get_state(&mut conn, adventure_id).await?),
-        }
-    }
-
-    pub async fn upsert_state(&self, state: &State) -> Result<(), AdventureManagerError> {
-        let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-        if let Some(session_id) = self.get_active_session_id() {
-            upsert_session_state(&mut conn, session_id, state).await?;
-        } else {
-            upsert_state(&mut conn, state).await?;
-        }
+        upsert_state(&mut conn, state).await?;
 
         match self.state.write() {
             Ok(mut guard) => {
-                if guard
-                    .current_adventure
-                    .as_ref()
-                    .is_some_and(|adventure| adventure.id == state.adventure_id)
+                if guard.current_session_id.is_none()
+                    && guard
+                        .current_adventure
+                        .as_ref()
+                        .is_some_and(|adventure| adventure.id == state.adventure_id)
                 {
                     guard.current_state = Some(state.clone());
                 }
@@ -569,12 +497,29 @@ impl AdventureManager {
         Ok(())
     }
 
-    pub async fn get_facts(&self, adventure_id: Uuid) -> Result<Vec<Fact>, AdventureManagerError> {
+    pub async fn upsert_authored_facts(
+        &self,
+        adventure_id: Uuid,
+        facts: &[Fact],
+    ) -> Result<(), AdventureManagerError> {
         let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-        match self.get_active_session_id() {
-            Some(session_id) => Ok(get_session_facts(&mut conn, session_id).await?),
-            None => Ok(get_facts(&mut conn, adventure_id).await?),
+        upsert_facts(&mut conn, adventure_id, facts).await?;
+
+        match self.state.write() {
+            Ok(mut guard) => {
+                if guard.current_session_id.is_none()
+                    && guard
+                        .current_adventure
+                        .as_ref()
+                        .is_some_and(|adventure| adventure.id == adventure_id)
+                {
+                    guard.current_facts = facts.to_vec();
+                }
+            }
+            Err(err) => log::warn!("could not update in-memory facts for {adventure_id}: {err}"),
         }
+
+        Ok(())
     }
 
     pub fn current_adventure(&self) -> Option<Adventure> {
@@ -587,53 +532,134 @@ impl AdventureManager {
             Err(_) => MemorySnapshot::default(),
         }
     }
-}
 
-impl AdventureManager {
-    /// Writes the authored adventure into `<export_dir>/<key>.zip` and returns
-    /// the package path. Reads the original tables, never the live session, so
-    /// an adventure already in play still exports as the story its author wrote.
-    pub async fn export_adventure(
+    pub async fn get_adventure_title_variant_if_taken(
         &self,
-        adventure_id: Uuid,
-    ) -> Result<PathBuf, AdventureManagerError> {
-        let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-        let adventure = get_adventure(&mut conn, adventure_id).await?;
-
-        let mut acts = get_acts(&mut conn, adventure_id).await?;
-        acts.sort_by_key(|act| act.ordinal);
-        let state = get_state(&mut conn, adventure_id)
-            .await?
-            .unwrap_or_else(|| State::new(Uuid::new_v4(), adventure_id));
-        let facts = get_facts(&mut conn, adventure_id).await?;
-
-        let document = self.schema_exporter.export_adventure(
-            &adventure,
-            acts.iter().collect(),
-            &state,
-            facts.iter().collect(),
-        )?;
-
-        Ok(self.schema_exporter.package_path(&document.adventure.key))
-    }
-
-    /// Imports a package as a new adventure and returns its id.
-    pub async fn import_adventure(
-        &self,
-        package_path: &Path,
-        title_override: Option<&str>,
-    ) -> Result<Uuid, AdventureManagerError> {
-        Ok(self
-            .schema_importer
-            .import_adventure(&self.pool, package_path, title_override)
-            .await?)
-    }
-
-    pub fn imported_adventure_name(
-        &self,
-        package_path: &Path,
+        requested: &str,
     ) -> Result<String, AdventureManagerError> {
-        Ok(self.schema_importer.get_adventure_name(package_path)?)
+        let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
+        Ok(get_adventure_title_variant_if_taken(&mut conn, requested).await?)
+    }
+
+    pub async fn persist_imported_adventure(
+        &self,
+        document: &Document,
+        title: &str,
+    ) -> Result<Uuid, AdventureManagerError> {
+        let packaged = &document.adventure;
+        let adventure_id = Uuid::new_v4();
+        let adventure = Adventure::new(
+            adventure_id,
+            title.to_string(),
+            packaged.headline.clone(),
+            Narrator::new(
+                Uuid::new_v4(),
+                adventure_id,
+                packaged.narrator.name.clone(),
+                packaged.narrator.instructions.clone(),
+            ),
+            packaged.tone.clone(),
+            Lore::new(Uuid::new_v4(), packaged.lore.clone()),
+            AdventureStatus::Private,
+            packaged.authored_at,
+            chrono::Utc::now(),
+        )
+        .with_provenance(crate::backend::domain::adventure::Provenance {
+            author: packaged.provenance.author.clone(),
+            license: packaged.provenance.license.clone(),
+        });
+
+        let mut tx = self.pool.begin().await.map_err(PersistenceError::from)?;
+
+        insert_adventure(
+            &mut *tx,
+            adventure_id,
+            title,
+            &packaged.headline,
+            &packaged.tone,
+            &packaged.provenance.author,
+            packaged.tags.clone(),
+        )
+        .await?;
+
+        insert_default_narrator(&mut *tx, adventure.narrator.id, adventure_id).await?;
+        insert_lore(&mut *tx, adventure_id, &adventure.lore).await?;
+
+        let mut ids_by_key: HashMap<&str, Uuid> = HashMap::with_capacity(packaged.cast.len());
+        for cast in &packaged.cast {
+            let character = imported_character(adventure_id, cast);
+            insert_character(&mut *tx, adventure_id, &character).await?;
+            ids_by_key.insert(cast.key.as_str(), character.id);
+        }
+
+        // The document records no live act, so the first ordinal is the one the story opens on.
+        let first_act = packaged.acts.iter().map(|act| act.ordinal).min();
+        for packaged_act in &packaged.acts {
+            let mut act = Act::new(
+                adventure_id,
+                packaged_act.ordinal,
+                packaged_act.goal.clone(),
+            );
+            act.trigger = packaged_act.trigger.clone();
+            if Some(packaged_act.ordinal) == first_act {
+                act.status = ActStatus::Active;
+            }
+
+            upsert_act(&mut *tx, &act).await?;
+        }
+
+        let mut state = State::new(Uuid::new_v4(), adventure_id);
+        state.day = packaged.state.day.clone();
+        state.place = packaged.state.place.clone();
+        state.place_description = packaged.state.place_description.clone();
+        state.characters_present = packaged.state.characters_present.clone();
+        state.open_threads = packaged.state.open_threads.clone();
+        state.character_conditions = packaged.state.conditions.clone();
+        upsert_state(&mut *tx, &state).await?;
+
+        upsert_facts(&mut *tx, adventure_id, &packaged.facts).await?;
+
+        let messages: Vec<Message> = packaged
+            .initial_messages
+            .iter()
+            .map(|message| {
+                let character_id = match &message.speaker {
+                    DocumentSpeaker::Narrator => None,
+                    DocumentSpeaker::Character { key } => ids_by_key.get(key.as_str()).copied(),
+                };
+                let narrator_id = match message.speaker {
+                    DocumentSpeaker::Narrator => Some(adventure.narrator.id),
+                    DocumentSpeaker::Character { .. } => None,
+                };
+
+                Message::new(
+                    adventure_id,
+                    character_id,
+                    narrator_id,
+                    message.text.clone(),
+                    message.ooc,
+                )
+            })
+            .collect();
+        insert_messages(&mut *tx, &messages).await?;
+
+        // Provenance, the narrator text and the lore text are not part of the inserts above.
+        update_adventure(&mut *tx, &adventure).await?;
+
+        tx.commit().await.map_err(PersistenceError::from)?;
+
+        log::info!(
+            "adventure imported: {} '{}' with {} files",
+            adventure_id,
+            title,
+            document.files.len()
+        );
+
+        Ok(adventure_id)
+    }
+
+    pub async fn reset_adventure(&self, adventure_id: Uuid) -> Result<(), AdventureManagerError> {
+        todo!()
     }
 
     /// Copies an adventure's authored content into a fresh draft under a unique
@@ -649,7 +675,7 @@ impl AdventureManager {
         let facts = get_facts(&mut *tx, adventure_id).await?;
         let messages = fetch_since(&mut *tx, adventure_id, 0).await?;
 
-        let title = unique_adventure_title(&mut *tx, &source.title).await?;
+        let title = get_adventure_title_variant_if_taken(&mut *tx, &source.title).await?;
         let author = get_username(&mut *tx).await?;
         let new_id = Uuid::new_v4();
 
@@ -746,7 +772,6 @@ impl AdventureManager {
         tx.commit().await.map_err(PersistenceError::from)?;
 
         if let Err(err) = self
-            .schema_importer
             .adventure_gallery
             .copy_adventure_gallery(&source.title, &title)
         {
@@ -767,9 +792,34 @@ impl AdventureManager {
     }
 }
 
+fn imported_character(adventure_id: Uuid, cast: &DocumentCharacter) -> Character {
+    let mut character = Character::new(
+        Uuid::new_v4(),
+        cast.name.clone(),
+        cast.gender.clone(),
+        adventure_id,
+        cast.headline.clone(),
+        cast.backstory.clone(),
+        cast.status,
+        cast.is_player,
+    );
+
+    character.lore = cast.lore.clone();
+    character.loras = cast.adapters.clone();
+    character.traits = cast.traits.clone();
+    character.tags = cast.tags.clone();
+    character.relations = cast.relations.clone();
+    character.message_example = cast.message_example.clone();
+    character.appearance = cast.appearance.clone();
+    character.appearance_current_outfit = cast.outfit.clone();
+
+    character
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct MemorySnapshot {
     pub current_adventure: Option<Adventure>,
+    pub current_session_id: Option<Uuid>,
     pub current_act: Option<Act>,
     pub current_state: Option<State>,
     pub current_facts: Vec<Fact>,
@@ -780,10 +830,125 @@ impl MemorySnapshot {
     fn from_state(state: &AppState) -> Self {
         Self {
             current_adventure: state.current_adventure.clone(),
+            current_session_id: state.current_session_id,
             current_act: state.current_act.clone(),
             current_state: state.current_state.clone(),
             current_facts: state.current_facts.clone(),
             player: state.player.clone(),
         }
+    }
+}
+
+impl AdventureManager {
+    pub async fn get_all_existing_sessions(
+        &self,
+        adventure_id: Uuid,
+    ) -> Result<Vec<Uuid>, AdventureManagerError> {
+        let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
+        Ok(get_all_sessions(&mut conn, adventure_id).await?)
+    }
+
+    /// Wipes the given session and copies the authored rows again.
+    pub async fn reset_session(
+        &self,
+        adventure_id: Uuid,
+        session_id: Uuid,
+    ) -> Result<(), AdventureManagerError> {
+        let mut conn = self.pool.begin().await.map_err(PersistenceError::from)?;
+        prune_session(&mut conn, session_id).await?;
+        seed_session(&mut conn, session_id, adventure_id).await?;
+        conn.commit().await.map_err(PersistenceError::from)?;
+
+        self.load_adventure(adventure_id).await?;
+        Ok(())
+    }
+
+    pub async fn get_session_acts(
+        &self,
+        session_id: Uuid,
+    ) -> Result<Vec<Act>, AdventureManagerError> {
+        let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
+        let mut acts = get_session_acts(&mut conn, session_id).await?;
+        acts.sort_by_key(|act| act.ordinal);
+        Ok(acts)
+    }
+
+    pub async fn get_session_messages(
+        &self,
+        session_id: Uuid,
+        limit: usize,
+    ) -> Result<Vec<Message>, AdventureManagerError> {
+        let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
+        Ok(fetch_session_last_n(&mut conn, session_id, limit as u16).await?)
+    }
+
+    pub async fn get_session_state(
+        &self,
+        session_id: Uuid,
+    ) -> Result<Option<State>, AdventureManagerError> {
+        let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
+        Ok(get_session_state(&mut conn, session_id).await?)
+    }
+
+    pub async fn get_session_facts(
+        &self,
+        session_id: Uuid,
+    ) -> Result<Vec<Fact>, AdventureManagerError> {
+        let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
+        Ok(get_session_facts(&mut conn, session_id).await?)
+    }
+
+    pub async fn upsert_session_state(
+        &self,
+        session_id: Uuid,
+        state: &State,
+    ) -> Result<(), AdventureManagerError> {
+        let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
+        upsert_session_state(&mut conn, session_id, state).await?;
+
+        match self.state.write() {
+            Ok(mut guard) => {
+                if guard.current_session_id == Some(session_id)
+                    && guard
+                        .current_adventure
+                        .as_ref()
+                        .is_some_and(|adventure| adventure.id == state.adventure_id)
+                {
+                    guard.current_state = Some(state.clone());
+                }
+            }
+            Err(err) => log::warn!(
+                "could not update in-memory state for {}: {err}",
+                state.adventure_id
+            ),
+        }
+
+        Ok(())
+    }
+
+    pub async fn upsert_session_facts(
+        &self,
+        session_id: Uuid,
+        adventure_id: Uuid,
+        facts: &[Fact],
+    ) -> Result<(), AdventureManagerError> {
+        let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
+        upsert_session_facts(&mut conn, session_id, adventure_id, facts).await?;
+
+        match self.state.write() {
+            Ok(mut guard) => {
+                if guard.current_session_id == Some(session_id)
+                    && guard
+                        .current_adventure
+                        .as_ref()
+                        .is_some_and(|adventure| adventure.id == adventure_id)
+                {
+                    guard.current_facts = facts.to_vec();
+                }
+            }
+            Err(err) => log::warn!("could not update in-memory facts for {adventure_id}: {err}"),
+        }
+
+        Ok(())
     }
 }

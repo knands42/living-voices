@@ -1,6 +1,6 @@
 use iced::widget::image;
 use iced::widget::text::Wrapping;
-use iced::widget::{Space, button, column, container, mouse_area, row, scrollable, text};
+use iced::widget::{Space, button, column, container, mouse_area, row, scrollable, stack, text};
 use iced::{Alignment, ContentFit, Element, Length};
 
 use crate::backend::domain::adventure::{Adventure, AdventureStatus};
@@ -66,7 +66,19 @@ pub fn adventure_preview_popup(home_state: &State) -> Element<'_, Message> {
         _ => loading(),
     };
 
-    let card = mouse_area(content).on_press(Message::Noop);
+    let close = container(
+        button(text("×").size(16.0))
+            .padding([6.0, 10.0])
+            .style(theme::back_button)
+            .on_press(Message::AdventurePreviewClosed),
+    )
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .align_x(Alignment::End)
+    .align_y(Alignment::Start)
+    .padding([14.0, 14.0]);
+
+    let card = mouse_area(stack([content, close.into()])).on_press(Message::Noop);
 
     mouse_area(
         container(card)
@@ -334,19 +346,12 @@ fn footer<'a>(adventure: &'a Adventure, home_state: &'a State) -> Element<'a, Me
                 .on_press(Message::EditAdventure(adventure.id)),
         );
     }
-    buttons = buttons
-        .push(
-            button(text("Close").size(12.5))
-                .padding([8.0, 16.0])
-                .style(theme::back_button)
-                .on_press(Message::AdventurePreviewClosed),
-        )
-        .push(
-            button(text(label).size(13.0))
-                .padding([10.0, 20.0])
-                .style(theme::send_button)
-                .on_press(action),
-        );
+    buttons = buttons.push(
+        button(text(label).size(13.0))
+            .padding([10.0, 20.0])
+            .style(theme::send_button)
+            .on_press(action),
+    );
 
     container(
         column![
@@ -399,14 +404,6 @@ fn failed(error: &str) -> Element<'_, Message> {
                 .color(theme::TEXT_MUTED)
                 .width(Length::Fill)
                 .wrapping(Wrapping::Word),
-            row![
-                Space::new().width(Length::Fill),
-                button(text("Close").size(12.5))
-                    .padding([8.0, 16.0])
-                    .style(theme::back_button)
-                    .on_press(Message::AdventurePreviewClosed),
-            ]
-            .width(Length::Fill),
         ]
         .spacing(10.0),
     )
