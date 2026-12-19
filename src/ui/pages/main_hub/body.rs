@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use crate::backend::domain::adventure::{AdventureStatus, AdventureSummary, OngoingAdventure};
-use crate::ui::pages::main_hub::{Catalogue, Message, State};
+use crate::ui::pages::main_hub::{Message, State};
 use crate::ui::{common, theme};
 use iced::border::Radius;
 use iced::widget::text::Wrapping;
@@ -9,7 +9,6 @@ use iced::widget::{
     Space, button, column, container, image, mouse_area, row, stack, text, text_input,
 };
 use iced::{Alignment, ContentFit, Element, Length};
-use uuid::Uuid;
 
 const RAIL_LENGTH: f32 = 320.0;
 const SHELF_ITEM_HEIGHT: f32 = 96.0;
@@ -685,6 +684,62 @@ fn empty_state() -> Element<'static, Message> {
         .align_x(Alignment::Center)
         .align_y(Alignment::Center)
         .into()
+}
+
+// --- the username pop-up --------------------------------------------------
+
+pub fn username_popup(home_state: &State) -> Element<'_, Message> {
+    let card = container(
+        column![
+            common::eyebrow("your name"),
+            text("Who is telling the story?")
+                .size(26.0)
+                .color(theme::GOLD)
+                .font(common::brand()),
+            text("This name signs the adventures you build. Change it whenever you like.")
+                .size(12.0)
+                .color(theme::TEXT_MUTED)
+                .width(Length::Fill)
+                .wrapping(Wrapping::Word),
+            text_input("Your name", &home_state.username_draft)
+                .on_input(Message::UsernameChanged)
+                .on_submit(Message::UsernameSubmitted)
+                .padding([11.0, 13.0])
+                .size(13.0)
+                .style(theme::composer),
+            row![
+                button(text("Cancel").size(12.5))
+                    .padding([9.0, 16.0])
+                    .style(theme::back_button)
+                    .on_press(Message::UsernameCancelled),
+                Space::new().width(Length::Fill),
+                button(text("Save").size(13.0))
+                    .padding([10.0, 22.0])
+                    .style(theme::send_button)
+                    .on_press(Message::UsernameSubmitted),
+            ]
+            .width(Length::Fill)
+            .align_y(Alignment::Center),
+        ]
+        .spacing(12.0)
+        .width(Length::Fill),
+    )
+    .padding(24.0)
+    .width(Length::Fixed(460.0))
+    .style(theme::lightbox_card);
+
+    let card = mouse_area(card).on_press(Message::Noop);
+
+    mouse_area(
+        container(card)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(theme::lightbox),
+    )
+    .on_press(Message::UsernameCancelled)
+    .into()
 }
 
 // --- the create adventure pop-up ------------------------------------------

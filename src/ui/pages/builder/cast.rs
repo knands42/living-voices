@@ -1,14 +1,16 @@
+pub(crate) mod adapters;
+
 use iced::widget::text::Wrapping;
 use iced::widget::{Space, button, column, container, row, scrollable, text, text_editor};
 use iced::{Alignment, Background, Border, Element, Length};
 use uuid::Uuid;
 
 use crate::backend::domain::character::{Character, CharacterStatus};
-use crate::backend::domain::lora::{Lora, LoraKind};
+use crate::backend::domain::lora::Lora;
+use crate::ui::pages::builder::Effect;
 use crate::ui::pages::builder::widgets::{
     caption, editor, empty_state, field, hinted, labelled, pill, section_header, surface, tag,
 };
-use crate::ui::pages::builder::{AdapterChoice, Adapters, Effect};
 use crate::ui::{common, theme};
 
 const CARD_WIDTH: f32 = 260.0;
@@ -19,7 +21,7 @@ pub enum Message {
     Added(Result<Character, String>),
     Picked(usize),
     Changed(Character),
-    AdapterEdited { kind: LoraKind, source: String },
+    Adapters(adapters::Message),
     BackstoryEdited(text_editor::Action),
     EditClosed,
     RemoveRequested,
@@ -30,7 +32,7 @@ pub enum Message {
 pub struct State {
     index: Option<usize>,
     backstory: text_editor::Content,
-    adapters: Adapters,
+    adapters: adapters::State,
 }
 
 impl Default for State {
@@ -38,7 +40,7 @@ impl Default for State {
         Self {
             index: None,
             backstory: text_editor::Content::new(),
-            adapters: Adapters::default(),
+            adapters: adapters::State::default(),
         }
     }
 }
@@ -49,7 +51,7 @@ impl State {
             Message::AddRequested => return Some(Effect::AddCharacter),
             Message::Added(Ok(character)) => {
                 self.backstory = text_editor::Content::with_text(&character.backstory);
-                self.adapters = Adapters::default();
+                self.adapters.reset();
                 characters.push(character);
                 self.index = Some(characters.len() - 1);
             }
@@ -58,7 +60,7 @@ impl State {
                 if let Some(character) = characters.get(index) {
                     self.backstory = text_editor::Content::with_text(&character.backstory);
                 }
-                self.adapters = Adapters::default();
+                self.adapters.reset();
                 self.index = Some(index);
             }
             Message::Changed(character) => {
@@ -69,16 +71,9 @@ impl State {
                     *existing = character;
                 }
             }
-            Message::AdapterEdited { kind, source } => {
-                let choice = if source.trim().is_empty() {
-                    AdapterChoice::Cleared
-                } else {
-                    AdapterChoice::Picked(source)
-                };
-
-                match kind {
-                    LoraKind::Text => self.adapters.text = choice,
-                    LoraKind::Image => self.adapters.image = choice,
+            Message::Adapters(message) => {
+                if let Some(kind) = self.adapters.update(message) {
+                    return Some(Effect::PickAdapter(kind));
                 }
             }
             Message::BackstoryEdited(action) => {
@@ -89,7 +84,7 @@ impl State {
             }
             Message::EditClosed => {
                 let character_id = self.edited(characters).map(|character| character.id);
-                let adapters = std::mem::take(&mut self.adapters);
+                let adapters = self.adapters.take();
                 self.index = None;
                 return character_id.map(|id| Effect::SaveCharacter { id, adapters });
             }
@@ -261,7 +256,7 @@ fn card_style(_theme: &iced::Theme, status: button::Status) -> button::Style {
 fn character_editor<'a>(
     character: &'a Character,
     backstory: &'a text_editor::Content,
-    adapters: &'a Adapters,
+    adapters: &'a adapters::State,
     provided: &'a [Lora],
 ) -> Element<'a, Message> {
     let mut heading = row![
@@ -331,7 +326,7 @@ fn character_editor<'a>(
             )
         ),
         look_fields(character),
-        adapter_fields(character, adapters, provided),
+        adapters.view(character, provided).map(Message::Adapters),
     ]
     .spacing(18.0)
     .width(Length::Fill);
@@ -378,132 +373,6 @@ fn look_fields(character: &Character) -> Element<'_, Message> {
     ]
     .spacing(24.0)
     .into()
-}
-
-fn adapter_fields<'a>(
-    character: &'a Character,
-    adapters: &'a Adapters,
-    provided: &'a [Lora],
-) -> Element<'a, Message> {
-    row![
-        text_adapter_field(character, &adapters.text, provided),
-        adapter_field(
-            character,
-            LoraKind::Image,
-            &adapters.image,
-            "IMAGE ADAPTER",
-            "LoRA for the image model: pick one and it is copied into ComfyUI's loras directory when you save. With one, body and outfit are saved verbatim.",
-            "/path/to/character.safetensors",
-        ),
-    ]
-    .spacing(24.0)
-    .into()
-}
-
-fn text_adapter_field<'a>(
-    character: &'a Character,
-    choice: &'a AdapterChoice,
-    provided: &'a [Lora],
-) -> Element<'a, Message> {
-    let hint = "GGUF LoRA for the chat engine: pick one of the provided voices or type a path, and it is copied into llama/loras when you save. Meant for a solo adventure (one companion): the adapter loads into the engine, so in a bigger cast it would tint every voice — the narrator included while it has no engine of its own.";
-    let selected = match choice {
-        AdapterChoice::Picked(source) => Some(source.as_str()),
-        AdapterChoice::Cleared => None,
-        AdapterChoice::Untouched => character
-            .loras
-            .iter()
-            .find(|lora| lora.kind == LoraKind::Text)
-            .map(|lora| lora.name.as_str()),
-    };
-
-    let chips: Vec<Element<'a, Message>> = provided
-        .iter()
-        .filter(|lora| lora.kind == LoraKind::Text)
-        .map(|lora| {
-            let is_selected = selected == Some(lora.name.as_str());
-            let source = if is_selected {
-                String::new()
-            } else {
-                lora.name.clone()
-            };
-
-            button(text(lora.name.as_str()).size(11.0))
-                .padding([5.0, 10.0])
-                .style(theme::chip(is_selected))
-                .on_press(Message::AdapterEdited {
-                    kind: LoraKind::Text,
-                    source,
-                })
-                .into()
-        })
-        .collect();
-
-    let field: Element<'a, Message> = if chips.is_empty() {
-        text_adapter_input(character, choice)
-    } else {
-        column![
-            caption("PROVIDED VOICE ADAPTERS"),
-            row(chips).spacing(6.0).wrap(),
-            text_adapter_input(character, choice),
-        ]
-        .spacing(8.0)
-        .width(Length::Fill)
-        .into()
-    };
-
-    hinted("TEXT ADAPTER", hint, field)
-}
-
-fn text_adapter_input<'a>(
-    character: &'a Character,
-    choice: &'a AdapterChoice,
-) -> Element<'a, Message> {
-    let value = match choice {
-        AdapterChoice::Picked(source) => source.as_str(),
-        AdapterChoice::Cleared => "",
-        AdapterChoice::Untouched => character
-            .loras
-            .iter()
-            .find(|lora| lora.kind == LoraKind::Text)
-            .map(|lora| lora.name.as_str())
-            .unwrap_or_default(),
-    };
-
-    field(value, "/path/to/voice.gguf", move |source| {
-        Message::AdapterEdited {
-            kind: LoraKind::Text,
-            source,
-        }
-    })
-}
-
-fn adapter_field<'a>(
-    character: &'a Character,
-    kind: LoraKind,
-    choice: &'a AdapterChoice,
-    label: &'a str,
-    hint: &'a str,
-    placeholder: &'a str,
-) -> Element<'a, Message> {
-    let value = match choice {
-        AdapterChoice::Picked(source) => source.as_str(),
-        AdapterChoice::Cleared => "",
-        AdapterChoice::Untouched => character
-            .loras
-            .iter()
-            .find(|lora| lora.kind == kind)
-            .map(|lora| lora.name.as_str())
-            .unwrap_or_default(),
-    };
-
-    hinted(
-        label,
-        hint,
-        field(value, placeholder, move |source| Message::AdapterEdited {
-            kind,
-            source,
-        }),
-    )
 }
 
 fn status_field(character: &Character) -> Element<'_, Message> {

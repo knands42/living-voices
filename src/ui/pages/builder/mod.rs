@@ -19,6 +19,7 @@ use crate::backend::domain::character::Character;
 use crate::backend::domain::lora::{Lora, LoraKind};
 use crate::backend::domain::memory::{Act, Fact, State as SceneState};
 use crate::backend::domain::message::Message as MessageLine;
+use crate::ui::pages::builder::cast::adapters::{self, AdapterChoice, Adapters};
 use crate::ui::pages::builder::sidebar::sidebar;
 use crate::ui::pages::{Event, Page};
 use crate::ui::task::on_tokio;
@@ -64,20 +65,6 @@ pub enum Message {
     Published(Result<(), String>),
 }
 
-#[derive(Debug, Clone, Default)]
-pub(crate) enum AdapterChoice {
-    #[default]
-    Untouched,
-    Cleared,
-    Picked(String),
-}
-
-#[derive(Debug, Clone, Default)]
-pub(crate) struct Adapters {
-    pub text: AdapterChoice,
-    pub image: AdapterChoice,
-}
-
 /// What a section asks the page to do, because only the page holds the managers.
 pub(crate) enum Effect {
     AddCharacter,
@@ -85,6 +72,7 @@ pub(crate) enum Effect {
     RemoveAct(Uuid),
     SaveStory,
     SaveCharacter { id: Uuid, adapters: Adapters },
+    PickAdapter(LoraKind),
     SaveAct,
     SaveOpening,
     SaveFacts,
@@ -326,10 +314,35 @@ impl<P: PromptPort + Clone + 'static, I: ImagePort + Clone + 'static> State<P, I
             Effect::RemoveAct(act_id) => self.remove_act(act_id),
             Effect::SaveStory => self.save_story(),
             Effect::SaveCharacter { id, adapters } => self.save_character(id, adapters),
+            Effect::PickAdapter(kind) => self.pick_adapter(kind),
             Effect::SaveAct => self.save_act(),
             Effect::SaveOpening => self.save_opening(),
             Effect::SaveFacts => self.save_facts(),
         }
+    }
+
+    fn pick_adapter(&self, kind: LoraKind) -> Task<Message> {
+        Task::perform(
+            async move {
+                let (title, filter, extensions): (&str, &str, &[&str]) = match kind {
+                    LoraKind::Text => ("Pick a text adapter", "GGUF LoRA", &["gguf"]),
+                    LoraKind::Image => ("Pick an image adapter", "LoRA", &["safetensors", "gguf"]),
+                };
+
+                rfd::AsyncFileDialog::new()
+                    .set_title(title)
+                    .add_filter(filter, extensions)
+                    .pick_file()
+                    .await
+                    .map(|file| file.path().to_string_lossy().into_owned())
+            },
+            move |source| {
+                Message::Cast(cast::Message::Adapters(adapters::Message::Picked {
+                    kind,
+                    source,
+                }))
+            },
+        )
     }
 
     fn save_story(&self) -> Task<Message> {

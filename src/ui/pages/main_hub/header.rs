@@ -1,6 +1,6 @@
 use crate::ui::pages::main_hub::{Message, State};
 use crate::ui::{assets, common, theme};
-use iced::widget::{button, column, container, image, row, text, text_input};
+use iced::widget::{button, column, container, image, mouse_area, row, text, text_input};
 use iced::{Alignment, ContentFit, Element, Length};
 
 const WIDE_HEADER_FROM: f32 = 1120.0;
@@ -99,9 +99,21 @@ pub fn header(home_state: &State) -> Element<'_, Message> {
             .into()
     };
 
-    let who = row![setup, common::initials("D", 42.0, 34.0, 0.55),]
-        .spacing(10.0)
-        .align_y(Alignment::Center);
+    let username = home_state.username.trim();
+    let initials = if username.is_empty() {
+        "?".to_string()
+    } else {
+        common::initials_of(username)
+    };
+    let avatar = mouse_area(common::initials(
+        &initials,
+        common::name_hue(username),
+        42.0,
+        0.55,
+    ))
+    .on_press(Message::UsernameRequested);
+
+    let who = row![setup, avatar].spacing(10.0).align_y(Alignment::Center);
 
     row![
         container(identity)

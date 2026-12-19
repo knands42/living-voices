@@ -21,7 +21,7 @@ use crate::backend::domain::adventure::{
 };
 use crate::backend::domain::character::ImageFraming;
 use crate::ui::layout;
-use crate::ui::pages::main_hub::body::{body, import_popup, new_adventure_popup};
+use crate::ui::pages::main_hub::body::{body, import_popup, new_adventure_popup, username_popup};
 use crate::ui::pages::main_hub::header::header;
 use crate::ui::pages::main_hub::preview::{
     AdventurePreview, PreviewCast, PreviewState, adventure_preview_popup,
@@ -95,6 +95,11 @@ pub enum Message {
     ImportSubmitted,
     ImportCancelled,
     ImportFinished(Result<Uuid, String>),
+    UsernameRequested,
+    UsernameChanged(String),
+    UsernameSubmitted,
+    UsernameCancelled,
+    UsernameSaved(Result<String, String>),
     Escape,
     Noop,
 }
@@ -145,6 +150,8 @@ pub struct State {
     adventure_menu: Option<Uuid>,
     session_menu: Option<Uuid>,
     username: String,
+    username_open: bool,
+    username_draft: String,
     export_status: Option<String>,
     import_open: bool,
     import_path: String,
@@ -186,6 +193,8 @@ impl State {
             adventure_menu: None,
             session_menu: None,
             username: String::new(),
+            username_open: false,
+            username_draft: String::new(),
             export_status: None,
             import_open: false,
             import_path: String::new(),
@@ -495,8 +504,32 @@ impl State {
                 Ok(adventure) => return (self.load(), Event::OpenBuilder(adventure.id)),
                 Err(err) => log::error!("could not create adventure: {err}"),
             },
+            Message::UsernameRequested => {
+                self.username_open = true;
+                self.username_draft = self.username.clone();
+            }
+            Message::UsernameChanged(username) => self.username_draft = username,
+            Message::UsernameSubmitted => {
+                self.username_open = false;
+                let username = self.username_draft.clone();
+                return (self.save_username(username), Event::None);
+            }
+            Message::UsernameCancelled => {
+                self.username_open = false;
+                self.username_draft.clear();
+            }
+            Message::UsernameSaved(result) => match result {
+                Ok(username) => {
+                    self.username = username;
+                    self.username_draft.clear();
+                }
+                Err(error) => log::error!("could not save username: {error}"),
+            },
             Message::Escape => {
-                if self.adventure_draft_open {
+                if self.username_open {
+                    self.username_open = false;
+                    self.username_draft.clear();
+                } else if self.adventure_draft_open {
                     self.adventure_draft_open = false;
                     self.new_adventure_draft = AdventureCreationDraft::default();
                 } else if self.import_open && !self.importing {
@@ -549,7 +582,9 @@ impl State {
         .style(theme::page)
         .into();
 
-        if self.adventure_draft_open {
+        if self.username_open {
+            Stack::with_children([page, username_popup(self)]).into()
+        } else if self.adventure_draft_open {
             Stack::with_children([page, new_adventure_popup(self)]).into()
         } else if self.import_open {
             Stack::with_children([page, import_popup(self)]).into()
@@ -631,6 +666,27 @@ impl State {
                 |result| Message::PlayerLoaded(loaded(result, "player username")),
             ),
         ])
+    }
+
+    fn save_username(&self, username: String) -> Task<Message> {
+        let handle = self.handle.clone();
+        let user_manager = self.user_manager.clone();
+
+        Task::perform(
+            on_tokio(handle, async move {
+                user_manager
+                    .set_username(&username)
+                    .await
+                    .map_err(|err| err.to_string())
+            }),
+            |result| {
+                Message::UsernameSaved(match result {
+                    Some(Ok(username)) => Ok(username),
+                    Some(Err(error)) => Err(error),
+                    None => Err("save username task failed".to_string()),
+                })
+            },
+        )
     }
 
     fn export_adventure(&self, adventure_id: Uuid) -> Task<Message> {

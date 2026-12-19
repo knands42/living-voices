@@ -1,6 +1,11 @@
+use sqlx::SqlitePool;
+
+use crate::backend::PersistenceError;
 use crate::backend::application::adventure_manager::AdventureManagerError;
 use crate::backend::application::state::SharedState;
-use sqlx::SqlitePool;
+use crate::backend::persistence::player_persistence::{
+    get_username as load_username, set_username as save_username,
+};
 
 #[derive(Clone, Debug)]
 pub struct UserManager {
@@ -14,10 +19,13 @@ impl UserManager {
     }
 
     pub async fn get_username(&self) -> Result<String, AdventureManagerError> {
-        todo!()
+        let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
+        Ok(load_username(&mut conn).await?)
     }
 
     pub async fn set_username(&self, username: &str) -> Result<String, AdventureManagerError> {
-        todo!()
+        let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
+        save_username(&mut conn, username).await?;
+        Ok(username.to_string())
     }
 }
