@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 const RAIL_LENGTH: f32 = 320.0;
 const SHELF_ITEM_HEIGHT: f32 = 96.0;
+const SHELF_MENU_EXTRA: f32 = 40.0;
 const SHELF_THUMB_WIDTH: f32 = 96.0;
 const SHELF_STRIP_CARD_WIDTH: f32 = 300.0;
 const GRID_CARD_WIDTH: f32 = 224.0;
@@ -243,12 +244,18 @@ fn shelf_card<'a>(
         .align_y(Alignment::Start)
         .padding([5.0, 6.0]);
 
+    let height = if menu_open {
+        SHELF_ITEM_HEIGHT + SHELF_MENU_EXTRA
+    } else {
+        SHELF_ITEM_HEIGHT
+    };
+
     container(stack([card.into(), overlay.into()]))
         .width(match layout {
             ShelfLayout::Column => Length::Fill,
             ShelfLayout::Strip => Length::Fixed(SHELF_STRIP_CARD_WIDTH),
         })
-        .height(Length::Fixed(SHELF_ITEM_HEIGHT))
+        .height(Length::Fixed(height))
         .into()
 }
 
@@ -271,11 +278,25 @@ fn session_menu(entry: &OngoingAdventure) -> Element<'_, Message> {
     ])
 }
 
-fn adventure_menu(adventure: &AdventureSummary) -> Element<'_, Message> {
-    dropdown(vec![menu_option(
+fn adventure_menu(adventure: &AdventureSummary, can_export: bool) -> Element<'_, Message> {
+    let mut options = Vec::new();
+    if adventure.status != AdventureStatus::Draft {
+        options.push(menu_option(
+            "Duplicate & edit",
+            Message::EditAdventure(adventure.id),
+        ));
+    }
+    if can_export {
+        options.push(menu_option(
+            "Export",
+            Message::ExportAdventure(adventure.id),
+        ));
+    }
+    options.push(menu_option(
         "Delete adventure",
         Message::AdventureDelete(adventure.id),
-    )])
+    ));
+    dropdown(options)
 }
 
 fn dropdown<'a>(items: Vec<Element<'a, Message>>) -> Element<'a, Message> {
@@ -364,12 +385,7 @@ fn catalogue(home_state: &State) -> Element<'_, Message> {
         let list = if library.is_empty() {
             no_matches()
         } else {
-            grid(
-                &library,
-                columns_for(home_state.window_width),
-                &home_state.catalogue,
-                home_state.adventure_menu,
-            )
+            grid(&library, columns_for(home_state.window_width), home_state)
         };
         content = content.push(list);
     }
@@ -389,6 +405,7 @@ fn own_slider<'a>(home_state: &'a State, mine: &[&'a AdventureSummary]) -> Eleme
             adventure,
             home_state.catalogue.lore_image(adventure.id),
             home_state.adventure_menu == Some(adventure.id),
+            home_state.shows_export(&adventure.provenance.author),
         ));
     }
 
@@ -426,8 +443,7 @@ fn columns_for(window_width: f32) -> usize {
 fn grid<'a>(
     adventures: &[&'a AdventureSummary],
     columns: usize,
-    catalogue: &'a Catalogue,
-    adventure_menu: Option<Uuid>,
+    home_state: &'a State,
 ) -> Element<'a, Message> {
     let mut rows = column![].spacing(GRID_SPACING).width(Length::Fill);
 
@@ -437,8 +453,9 @@ fn grid<'a>(
         for adventure in chunk {
             line = line.push(grid_card(
                 adventure,
-                catalogue.lore_image(adventure.id),
-                adventure_menu == Some(adventure.id),
+                home_state.catalogue.lore_image(adventure.id),
+                home_state.adventure_menu == Some(adventure.id),
+                home_state.shows_export(&adventure.provenance.author),
             ));
         }
         line = line.push(Space::new().width(Length::Fill));
@@ -453,6 +470,7 @@ fn grid_card<'a>(
     adventure: &'a AdventureSummary,
     lore: Option<&'a image::Handle>,
     menu_open: bool,
+    can_export: bool,
 ) -> Element<'a, Message> {
     let hue = common::title_hue(&adventure.title);
 
@@ -537,7 +555,7 @@ fn grid_card<'a>(
     .align_x(Alignment::End);
 
     if menu_open {
-        controls = controls.push(adventure_menu(adventure));
+        controls = controls.push(adventure_menu(adventure, can_export));
     }
 
     let overlay = container(controls)

@@ -332,29 +332,14 @@ fn footer<'a>(adventure: &'a Adventure, home_state: &'a State) -> Element<'a, Me
         None => Space::new().height(Length::Shrink).into(),
     };
 
-    let mut buttons = row![].spacing(10.0).align_y(Alignment::Center);
-    if home_state.shows_export(&adventure.provenance.author) {
-        buttons = buttons.push(
-            button(text("Export").size(12.5))
-                .padding([8.0, 16.0])
-                .style(theme::back_button)
-                .on_press(Message::ExportAdventure(adventure.id)),
-        );
-    }
-    if adventure.status != AdventureStatus::Draft {
-        buttons = buttons.push(
-            button(text("Duplicate & edit").size(12.5))
-                .padding([8.0, 16.0])
-                .style(theme::back_button)
-                .on_press(Message::EditAdventure(adventure.id)),
-        );
-    }
-    buttons = buttons.push(
+    let buttons = row![
         button(text(label).size(13.0))
             .padding([10.0, 20.0])
             .style(theme::send_button)
-            .on_press(action),
-    );
+            .on_press(action)
+    ]
+    .spacing(10.0)
+    .align_y(Alignment::Center);
 
     container(
         column![

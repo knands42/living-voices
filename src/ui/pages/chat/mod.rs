@@ -48,6 +48,7 @@ pub enum Message {
     RevealToggled(layout::Rail),
     RevealClosed,
     Tick,
+    Escape,
     Noop,
 
     // transcript and composer
@@ -341,6 +342,7 @@ impl<
             }
             Message::RevealClosed => self.toggle_revealed = None,
             Message::Tick => return (self.tick(), Event::None),
+            Message::Escape => return (self.escape(), Event::None),
             Message::Noop => {}
             Message::ToggleLore => self.toggle_lore(),
             Message::CloseLore => self.close_lore(),
@@ -715,6 +717,27 @@ impl<
         let now = Instant::now();
         self.slide.close(now);
         self.slide_to(now)
+    }
+
+    fn escape(&mut self) -> Task<Message> {
+        if let Some(scene) = self.scene.as_mut() {
+            if scene.image_viewer.take().is_some() {
+                return Task::none();
+            }
+            if scene.lore_open {
+                scene.lore_open = false;
+                return Task::none();
+            }
+        }
+        if self
+            .scene
+            .as_ref()
+            .is_some_and(|scene| scene.cast_selected.is_some())
+        {
+            return self.close_cast_preview();
+        }
+        self.toggle_revealed = None;
+        Task::none()
     }
 
     fn slide_to(&self, now: Instant) -> Task<Message> {

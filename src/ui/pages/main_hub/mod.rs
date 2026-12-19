@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use iced::widget::image;
-use iced::widget::{Stack, column, container};
+use iced::widget::{Stack, column, container, text};
 use iced::{Element, Length, Task};
 use uuid::Uuid;
 
@@ -95,6 +95,7 @@ pub enum Message {
     ImportSubmitted,
     ImportCancelled,
     ImportFinished(Result<Uuid, String>),
+    Escape,
     Noop,
 }
 
@@ -494,6 +495,30 @@ impl State {
                 Ok(adventure) => return (self.load(), Event::OpenBuilder(adventure.id)),
                 Err(err) => log::error!("could not create adventure: {err}"),
             },
+            Message::Escape => {
+                if self.adventure_draft_open {
+                    self.adventure_draft_open = false;
+                    self.new_adventure_draft = AdventureCreationDraft::default();
+                } else if self.import_open && !self.importing {
+                    self.import_open = false;
+                    self.import_path.clear();
+                    self.import_name.clear();
+                    self.import_name_taken = false;
+                    self.import_loading_name = false;
+                    self.import_status = None;
+                    self.import_name_token += 1;
+                } else if self.preview.is_some() {
+                    self.preview = None;
+                    self.preview_token += 1;
+                    self.export_status = None;
+                } else if self.adventure_menu.is_some() {
+                    self.adventure_menu = None;
+                } else if self.session_menu.is_some() {
+                    self.session_menu = None;
+                } else if self.export_status.is_some() {
+                    self.export_status = None;
+                }
+            }
             Message::Noop => {}
         }
 
@@ -501,8 +526,19 @@ impl State {
     }
 
     pub fn view(&self) -> Element<'_, Message> {
+        let mut content = column![header(self)];
+        if let Some(status) = self.export_status.as_deref() {
+            content = content.push(
+                text(status)
+                    .size(11.5)
+                    .color(theme::TEXT_MUTED)
+                    .width(Length::Fill),
+            );
+        }
+        content = content.push(body(self));
+
         let page = container(
-            column![header(self), body(self)]
+            content
                 .spacing(14.0)
                 .width(Length::Fill)
                 .height(Length::Fill),

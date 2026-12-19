@@ -18,6 +18,7 @@ pub enum Message {
     WindowResized(Size),
     ModifiersChanged(keyboard::Modifiers),
     Wheel(mouse::ScrollDelta),
+    Escape,
 }
 
 pub struct App<
@@ -135,6 +136,17 @@ impl<
                 self.resized(size);
                 Task::none()
             }
+            Message::Escape => match self.page {
+                Page::MainHub => {
+                    let outcome = self.main_hub.update(main_hub::Message::Escape);
+                    self.route(outcome, Message::MainHub)
+                }
+                Page::Chat => {
+                    let outcome = self.chat.update(chat::Message::Escape);
+                    self.route(outcome, Message::Chat)
+                }
+                Page::Builder | Page::Setup => Task::none(),
+            },
             Message::ModifiersChanged(modifiers) => {
                 self.ctrl_held = modifiers.control();
                 Task::none()
@@ -233,6 +245,10 @@ impl<
 fn input(event: InputEvent, _status: iced::event::Status, _window: window::Id) -> Option<Message> {
     match event {
         InputEvent::Window(window::Event::Resized(size)) => Some(Message::WindowResized(size)),
+        InputEvent::Keyboard(keyboard::Event::KeyPressed {
+            key: keyboard::Key::Named(keyboard::key::Named::Escape),
+            ..
+        }) => Some(Message::Escape),
         InputEvent::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
             Some(Message::ModifiersChanged(modifiers))
         }
