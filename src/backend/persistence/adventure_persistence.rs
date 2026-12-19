@@ -403,7 +403,7 @@ WHERE lower(trim(title)) = lower(trim(?1))
 
     let base_lower = base.to_lowercase();
     let mut exact = false;
-    let mut highest = 0;
+    let mut highest = 1;
 
     for title in titles {
         let normalized = title.trim().to_lowercase();
