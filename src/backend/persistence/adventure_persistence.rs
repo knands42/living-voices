@@ -13,6 +13,8 @@ use crate::backend::{
         tags::{ensure_tag, normalize},
     },
 };
+use std::collections::HashSet;
+
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Error, FromRow, Row, SqliteConnection};
 use uuid::Uuid;
@@ -300,6 +302,51 @@ pub async fn insert_adventure(
     let mut summary = AdventureSummary::try_from(adventure_row)?;
     summary.tags = tags.iter().map(|tag| normalize(tag)).collect();
     Ok(summary)
+}
+
+pub async fn find_adventure_id_by_title(
+    conn: &mut SqliteConnection,
+    title: &str,
+) -> Result<Option<Uuid>, PersistenceError> {
+    let target = title.trim().to_lowercase();
+    // TODO: move the check to db level
+    let rows: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, title FROM adventure ORDER BY updated_at DESC")
+            .fetch_all(&mut *conn)
+            .await?;
+
+    rows.into_iter()
+        .find(|(_, row_title)| row_title.trim().to_lowercase() == target)
+        .map(|(id, _)| from_str_to_uuid(&id))
+        .transpose()
+}
+
+pub async fn unique_adventure_title(
+    conn: &mut SqliteConnection,
+    requested: &str,
+) -> Result<String, PersistenceError> {
+    let requested = requested.trim();
+    // TODO: move the check to db level and avoid fetching all titles
+    let titles: Vec<String> = sqlx::query_scalar("SELECT title FROM adventure")
+        .fetch_all(&mut *conn)
+        .await?;
+    let existing: HashSet<String> = titles
+        .into_iter()
+        .map(|title| title.trim().to_lowercase())
+        .collect();
+
+    if !existing.contains(&requested.to_lowercase()) {
+        return Ok(requested.to_string());
+    }
+
+    let mut suffix = 2;
+    loop {
+        let candidate = format!("{requested} v{suffix}");
+        if !existing.contains(&candidate.to_lowercase()) {
+            return Ok(candidate);
+        }
+        suffix += 1;
+    }
 }
 
 pub async fn get_adventure(

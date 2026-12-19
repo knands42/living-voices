@@ -326,6 +326,14 @@ fn footer<'a>(adventure: &'a Adventure, home_state: &'a State) -> Element<'a, Me
                 .on_press(Message::ExportAdventure(adventure.id)),
         );
     }
+    if adventure.status != AdventureStatus::Draft {
+        buttons = buttons.push(
+            button(text("Duplicate & edit").size(12.5))
+                .padding([8.0, 16.0])
+                .style(theme::back_button)
+                .on_press(Message::EditAdventure(adventure.id)),
+        );
+    }
     buttons = buttons
         .push(
             button(text("Close").size(12.5))

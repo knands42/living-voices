@@ -28,7 +28,9 @@ use crate::backend::domain::memory::{Act, ActStatus, State};
 use crate::backend::domain::message::Message;
 use crate::backend::domain::narrator::Narrator;
 use crate::backend::persistence::act_persistence::upsert_act;
-use crate::backend::persistence::adventure_persistence::{insert_adventure, update_adventure};
+use crate::backend::persistence::adventure_persistence::{
+    insert_adventure, unique_adventure_title, update_adventure,
+};
 use crate::backend::persistence::characters_persistence::insert_character;
 use crate::backend::persistence::fact_persistence::upsert_facts;
 use crate::backend::persistence::lore_persistence::insert_lore;
@@ -83,25 +85,47 @@ impl SchemaImporter {
         }
     }
 
+    pub fn get_adventure_name(&self, package_path: &Path) -> Result<String, SchemaImporterError> {
+        let document = read_package(package_path)?;
+        Ok(document.adventure.title)
+    }
+
     /// Reads a package, checks its seal and every asset, then writes it back as a new adventure.
     pub async fn import_adventure(
         &self,
         pool: &SqlitePool,
         package_path: &Path,
+        title_override: Option<&str>,
     ) -> Result<Uuid, SchemaImporterError> {
         let document = read_package(package_path)?;
-        self.stage_assets(package_path, &document)?;
+        let requested_title = title_override
+            .map(str::trim)
+            .filter(|title| !title.is_empty())
+            .unwrap_or(&document.adventure.title)
+            .to_string();
 
-        persist(pool, &document).await
+        let title = {
+            let mut conn = pool.acquire().await.map_err(PersistenceError::from)?;
+            unique_adventure_title(&mut conn, &requested_title).await?
+        };
+
+        self.stage_assets(package_path, &document, &title)?;
+
+        persist(pool, &document, &title).await
     }
 
     /// The archive is read twice on purpose: every entry is verified before a byte is
     /// written into the galleries, so a tampered package never lands half-staged.
-    fn stage_assets(&self, package: &Path, document: &Document) -> Result<(), SchemaImporterError> {
+    fn stage_assets(
+        &self,
+        package: &Path,
+        document: &Document,
+        title: &str,
+    ) -> Result<(), SchemaImporterError> {
         let mut archive = open(package)?;
 
         for file in &document.files {
-            let to = self.target(document, &file.path)?;
+            let to = self.target(document, title, &file.path)?;
 
             if let Some(parent) = to.parent() {
                 fs::create_dir_all(parent).map_err(|source| SchemaImporterError::Stage {
@@ -128,9 +152,12 @@ impl SchemaImporter {
         Ok(())
     }
 
-    fn target(&self, document: &Document, path: &str) -> Result<PathBuf, SchemaImporterError> {
-        let title = &document.adventure.title;
-
+    fn target(
+        &self,
+        document: &Document,
+        title: &str,
+        path: &str,
+    ) -> Result<PathBuf, SchemaImporterError> {
         Ok(match packaged(document, path)? {
             Packaged::Shot { character, file } => self
                 .character_gallery
@@ -288,12 +315,16 @@ fn bytes(
     Ok(body)
 }
 
-async fn persist(pool: &SqlitePool, document: &Document) -> Result<Uuid, SchemaImporterError> {
+async fn persist(
+    pool: &SqlitePool,
+    document: &Document,
+    title: &str,
+) -> Result<Uuid, SchemaImporterError> {
     let packaged = &document.adventure;
     let adventure_id = Uuid::new_v4();
     let adventure = Adventure::new(
         adventure_id,
-        packaged.title.clone(),
+        title.to_string(),
         packaged.headline.clone(),
         Narrator::new(
             Uuid::new_v4(),
@@ -317,7 +348,7 @@ async fn persist(pool: &SqlitePool, document: &Document) -> Result<Uuid, SchemaI
     insert_adventure(
         &mut *tx,
         adventure_id,
-        &packaged.title,
+        title,
         &packaged.headline,
         &packaged.tone,
         &packaged.provenance.author,
@@ -394,7 +425,7 @@ async fn persist(pool: &SqlitePool, document: &Document) -> Result<Uuid, SchemaI
     log::info!(
         "adventure imported: {} '{}' with {} files",
         adventure_id,
-        packaged.title,
+        title,
         document.files.len()
     );
 

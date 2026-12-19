@@ -59,10 +59,18 @@ pub enum Message {
         preview: Result<AdventurePreview, String>,
     },
     AdventurePreviewClosed,
+    AdventureDuplicated(Result<Uuid, String>),
     ExportAdventure(Uuid),
     AdventureExported(Result<PathBuf, String>),
     ImportRequested,
     ImportFilePicked(Option<String>),
+    ImportNameLoaded(Result<String, String>),
+    ImportNameChanged(String),
+    ImportNameChecked {
+        token: u64,
+        taken: Result<bool, String>,
+    },
+    ImportSubmitted,
     ImportCancelled,
     ImportFinished(Result<Uuid, String>),
     Noop,
@@ -106,6 +114,10 @@ pub struct State {
     export_status: Option<String>,
     import_open: bool,
     import_path: String,
+    import_name: String,
+    import_name_taken: bool,
+    import_loading_name: bool,
+    import_name_token: u64,
     import_status: Option<String>,
     importing: bool,
     window_width: f32,
@@ -135,6 +147,10 @@ impl State {
             export_status: None,
             import_open: false,
             import_path: String::new(),
+            import_name: String::new(),
+            import_name_taken: false,
+            import_loading_name: false,
+            import_name_token: 0,
             import_status: None,
             importing: false,
             window_width: layout::DEFAULT_WINDOW.width,
@@ -180,9 +196,21 @@ impl State {
                 return (Task::none(), self.opened(adventure_id));
             }
             Message::EditAdventure(adventure_id) => {
-                self.preview = None;
-                self.preview_token += 1;
-                return (Task::none(), Event::OpenBuilder(adventure_id));
+                let is_draft = self
+                    .catalogue
+                    .adventures
+                    .iter()
+                    .find(|adventure| adventure.id == adventure_id)
+                    .is_some_and(|adventure| adventure.status == AdventureStatus::Draft);
+
+                if is_draft {
+                    self.preview = None;
+                    self.preview_token += 1;
+                    return (Task::none(), Event::OpenBuilder(adventure_id));
+                }
+
+                self.export_status = Some("Duplicating into a new draft…".to_string());
+                return (self.duplicate_adventure(adventure_id), Event::None);
             }
             Message::AdventurePreviewLoaded { token, preview } => {
                 if token != self.preview_token {
@@ -198,6 +226,17 @@ impl State {
                 self.preview_token += 1;
                 self.export_status = None;
             }
+            Message::AdventureDuplicated(result) => match result {
+                Ok(adventure_id) => {
+                    self.preview = None;
+                    self.preview_token += 1;
+                    self.export_status = None;
+                    return (Task::none(), Event::OpenBuilder(adventure_id));
+                }
+                Err(error) => {
+                    self.export_status = Some(format!("Could not duplicate the adventure: {error}"))
+                }
+            },
             Message::ExportAdventure(adventure_id) => {
                 self.export_status = None;
                 return (self.export_adventure(adventure_id), Event::None);
@@ -209,33 +248,111 @@ impl State {
                 });
             }
             Message::ImportRequested => {
-                if self.importing {
+                if self.importing || self.import_loading_name {
                     return (Task::none(), Event::None);
                 }
                 self.import_open = false;
                 self.import_path.clear();
+                self.import_name.clear();
+                self.import_name_taken = false;
+                self.import_loading_name = false;
                 self.import_status = None;
-                self.importing = true;
+                self.importing = false;
+                self.import_name_token += 1;
                 return (self.pick_import_file(), Event::None);
             }
             Message::ImportFilePicked(file) => match file {
                 Some(path) if !path.trim().is_empty() => {
                     self.import_path = path;
                     self.import_open = true;
-                    self.importing = true;
+                    self.import_name.clear();
+                    self.import_name_taken = false;
+                    self.import_loading_name = true;
                     self.import_status = None;
-                    return (self.import_adventure(self.import_path.clone()), Event::None);
+                    self.importing = false;
+                    self.import_name_token += 1;
+                    return (self.read_import_name(self.import_path.clone()), Event::None);
                 }
                 _ => {
                     self.importing = false;
+                    self.import_loading_name = false;
                     self.import_path.clear();
                 }
             },
+            Message::ImportNameLoaded(result) => {
+                if !self.import_open || !self.import_loading_name {
+                    return (Task::none(), Event::None);
+                }
+                self.import_loading_name = false;
+                match result {
+                    Ok(name) => {
+                        self.import_name = name;
+                        self.import_status = None;
+                        self.import_name_token += 1;
+                        let token = self.import_name_token;
+                        return (
+                            self.check_import_name(token, self.import_name.clone()),
+                            Event::None,
+                        );
+                    }
+                    Err(error) => {
+                        self.import_status = Some(format!("Could not read the package: {error}"));
+                    }
+                }
+            }
+            Message::ImportNameChanged(name) => {
+                self.import_name = name;
+                self.import_status = None;
+                self.import_name_taken = false;
+                self.import_name_token += 1;
+
+                if self.import_name.trim().is_empty() {
+                    return (Task::none(), Event::None);
+                }
+
+                let token = self.import_name_token;
+                return (
+                    self.check_import_name(token, self.import_name.clone()),
+                    Event::None,
+                );
+            }
+            Message::ImportNameChecked { token, taken } => {
+                if token != self.import_name_token || self.importing {
+                    return (Task::none(), Event::None);
+                }
+                match taken {
+                    Ok(taken) => self.import_name_taken = taken,
+                    Err(error) => log::warn!("could not check the adventure name: {error}"),
+                }
+            }
+            Message::ImportSubmitted => {
+                if self.importing || self.import_loading_name {
+                    return (Task::none(), Event::None);
+                }
+                let name = self.import_name.trim().to_string();
+                if name.is_empty() {
+                    self.import_status = Some("Give the adventure a name to import.".to_string());
+                    return (Task::none(), Event::None);
+                }
+                if self.import_name_taken {
+                    self.import_status =
+                        Some("That name is already in use. Choose a different one.".to_string());
+                    return (Task::none(), Event::None);
+                }
+                self.importing = true;
+                self.import_status = None;
+                self.import_name_token += 1;
+                return (self.submit_import(name), Event::None);
+            }
             Message::ImportCancelled => {
                 if !self.importing {
                     self.import_open = false;
                     self.import_path.clear();
+                    self.import_name.clear();
+                    self.import_name_taken = false;
+                    self.import_loading_name = false;
                     self.import_status = None;
+                    self.import_name_token += 1;
                 }
             }
             Message::ImportFinished(result) => {
@@ -245,7 +362,11 @@ impl State {
                         log::info!("imported adventure {id}");
                         self.import_open = false;
                         self.import_path.clear();
+                        self.import_name.clear();
+                        self.import_name_taken = false;
+                        self.import_loading_name = false;
                         self.import_status = None;
+                        self.import_name_token += 1;
                         return (self.load(), Event::None);
                     }
                     Err(error) => self.import_status = Some(format!("Import failed: {error}")),
@@ -410,7 +531,7 @@ impl State {
         )
     }
 
-    fn import_adventure(&self, path: String) -> Task<Message> {
+    fn read_import_name(&self, path: String) -> Task<Message> {
         let handle = self.handle.clone();
         let adventure_manager = self.adventure_manager.clone();
         let path = PathBuf::from(path);
@@ -418,15 +539,85 @@ impl State {
         Task::perform(
             on_tokio(handle, async move {
                 adventure_manager
-                    .import_adventure(&path)
-                    .await
+                    .imported_adventure_name(&path)
                     .map_err(|err| err.to_string())
+            }),
+            |result| {
+                Message::ImportNameLoaded(match result {
+                    Some(Ok(name)) => Ok(name),
+                    Some(Err(err)) => Err(err),
+                    None => Err("name reading task failed".to_string()),
+                })
+            },
+        )
+    }
+
+    fn check_import_name(&self, token: u64, name: String) -> Task<Message> {
+        let handle = self.handle.clone();
+        let adventure_manager = self.adventure_manager.clone();
+
+        Task::perform(
+            on_tokio(handle, async move {
+                match adventure_manager.get_adventure_by_name(&name).await {
+                    Ok(_) => Ok(true),
+                    Err(AdventureManagerError::AdventureNotFound(_)) => Ok(false),
+                    Err(err) => Err(err.to_string()),
+                }
+            }),
+            move |result| {
+                let taken = match result {
+                    Some(taken) => taken,
+                    None => Err("name check task failed".to_string()),
+                };
+                Message::ImportNameChecked { token, taken }
+            },
+        )
+    }
+
+    fn submit_import(&self, name: String) -> Task<Message> {
+        let handle = self.handle.clone();
+        let adventure_manager = self.adventure_manager.clone();
+        let path = PathBuf::from(self.import_path.clone());
+
+        Task::perform(
+            on_tokio(handle, async move {
+                match adventure_manager.get_adventure_by_name(&name).await {
+                    Ok(_) => {
+                        Err("That name is already in use. Choose a different one.".to_string())
+                    }
+                    Err(AdventureManagerError::AdventureNotFound(_)) => adventure_manager
+                        .import_adventure(&path, Some(&name))
+                        .await
+                        .map_err(|err| err.to_string()),
+                    Err(err) => Err(err.to_string()),
+                }
             }),
             |result| {
                 Message::ImportFinished(match result {
                     Some(Ok(id)) => Ok(id),
                     Some(Err(err)) => Err(err),
                     None => Err("import task failed".to_string()),
+                })
+            },
+        )
+    }
+
+    fn duplicate_adventure(&self, adventure_id: Uuid) -> Task<Message> {
+        let handle = self.handle.clone();
+        let adventure_manager = self.adventure_manager.clone();
+
+        Task::perform(
+            on_tokio(handle, async move {
+                adventure_manager
+                    .duplicate_adventure(adventure_id)
+                    .await
+                    .map_err(|err| err.to_string())
+            }),
+            |result| {
+                Message::AdventureDuplicated(match result {
+                    Some(Ok(id)) => Ok(id),
+                    Some(Err(err)) => Err(err),
+                    None => Err("duplicate task failed".to_string()),
                 })
             },
         )

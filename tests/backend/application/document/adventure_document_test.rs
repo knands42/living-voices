@@ -260,7 +260,7 @@ async fn exports_a_package_archive_and_imports_it_back_as_a_playable_adventure()
     );
 
     let id = importer
-        .import_adventure(&pool, package)
+        .import_adventure(&pool, package, None)
         .await
         .expect("import package");
 
@@ -309,6 +309,31 @@ async fn exports_a_package_archive_and_imports_it_back_as_a_playable_adventure()
             .is_file()
     );
 
+    // when the same package is imported again, the copy gets a suffix and its own assets
+    let second_id = importer
+        .import_adventure(&pool, package, None)
+        .await
+        .expect("import the same package again");
+    let second = get_adventure(&mut conn, second_id)
+        .await
+        .expect("read the second adventure");
+    assert_eq!(second.title, "Salt & Ash v2");
+    assert!(
+        gallery
+            .join("adventures/salt_ash_v2/presentation/presentation_0_00001_.png")
+            .is_file()
+    );
+
+    // and a chosen title is honoured when it is free
+    let chosen_id = importer
+        .import_adventure(&pool, package, Some("Named Ash"))
+        .await
+        .expect("import with a chosen title");
+    let chosen = get_adventure(&mut conn, chosen_id)
+        .await
+        .expect("read the renamed adventure");
+    assert_eq!(chosen.title, "Named Ash");
+
     let _ = std::fs::remove_dir_all(&gallery);
 }
 
@@ -326,7 +351,7 @@ async fn rejects_a_package_whose_assets_changed_after_the_seal() {
         AdventureGallery::new(&gallery),
     );
     let error = importer
-        .import_adventure(&pool, &export.package)
+        .import_adventure(&pool, &export.package, None)
         .await
         .expect_err("an edited asset must be rejected");
 
@@ -351,7 +376,7 @@ async fn rejects_a_document_edited_after_the_seal() {
         AdventureGallery::new(&gallery),
     );
     let error = importer
-        .import_adventure(&pool, &export.package)
+        .import_adventure(&pool, &export.package, None)
         .await
         .expect_err("an edited document must be rejected");
 

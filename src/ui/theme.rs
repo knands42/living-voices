@@ -375,6 +375,12 @@ pub fn send_button(_theme: &Theme, status: button::Status) -> button::Style {
     }
 }
 
+pub fn invalid_composer(theme: &Theme, status: text_input::Status) -> text_input::Style {
+    let mut style = composer(theme, status);
+    style.border.color = ROSE;
+    style
+}
+
 pub fn composer(_theme: &Theme, status: text_input::Status) -> text_input::Style {
     let focused = matches!(status, text_input::Status::Focused { .. });
     let disabled = matches!(status, text_input::Status::Disabled);

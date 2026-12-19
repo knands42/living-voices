@@ -625,8 +625,11 @@ pub fn new_adventure_popup(home_state: &State) -> Element<'_, Message> {
 
 // --- the import package pop-up ---------------------------------------------
 
+// TODO: improve readability
 pub fn import_popup(home_state: &State) -> Element<'_, Message> {
+    let loading = home_state.import_loading_name;
     let importing = home_state.importing;
+    let taken = home_state.import_name_taken;
     let status = home_state.import_status.as_deref();
     let package = Path::new(&home_state.import_path)
         .file_name()
@@ -635,8 +638,10 @@ pub fn import_popup(home_state: &State) -> Element<'_, Message> {
 
     let heading = if importing {
         "Importing the package"
+    } else if loading {
+        "Reading the package"
     } else {
-        "Could not import"
+        "Import an adventure"
     };
 
     let mut card = column![
@@ -653,6 +658,47 @@ pub fn import_popup(home_state: &State) -> Element<'_, Message> {
     ]
     .spacing(12.0)
     .width(Length::Fill);
+
+    if loading {
+        card = card.push(
+            text("Reading the adventure's title from the package…")
+                .size(12.0)
+                .color(theme::TEXT_DIM)
+                .width(Length::Fill)
+                .wrapping(Wrapping::Word),
+        );
+    } else {
+        card = card.push(
+            text("Name")
+                .size(12.0)
+                .color(theme::TEXT_MUTED)
+                .width(Length::Fill)
+                .wrapping(Wrapping::Word),
+        );
+        card = card.push(
+            text_input("The imported adventure's title", &home_state.import_name)
+                .on_input(Message::ImportNameChanged)
+                .on_submit(Message::ImportSubmitted)
+                .padding([11.0, 13.0])
+                .size(13.0)
+                .style(move |style_theme, input_status| {
+                    if taken {
+                        theme::invalid_composer(style_theme, input_status)
+                    } else {
+                        theme::composer(style_theme, input_status)
+                    }
+                }),
+        );
+        if taken {
+            card = card.push(
+                text("That name is already in your library. Pick a different one to import.")
+                    .size(11.5)
+                    .color(theme::ROSE)
+                    .width(Length::Fill)
+                    .wrapping(Wrapping::Word),
+            );
+        }
+    }
 
     if importing {
         card = card.push(
@@ -685,7 +731,7 @@ pub fn import_popup(home_state: &State) -> Element<'_, Message> {
             .width(Length::Fill)
             .align_y(Alignment::Center),
         );
-    } else {
+    } else if loading {
         card = card.push(
             row![
                 button(text("Close").size(12.5))
@@ -693,10 +739,29 @@ pub fn import_popup(home_state: &State) -> Element<'_, Message> {
                     .style(theme::back_button)
                     .on_press(Message::ImportCancelled),
                 Space::new().width(Length::Fill),
-                button(text("Choose another").size(13.0))
-                    .padding([10.0, 22.0])
-                    .style(theme::send_button)
-                    .on_press(Message::ImportRequested),
+            ]
+            .width(Length::Fill)
+            .align_y(Alignment::Center),
+        );
+    } else {
+        let confirm = if !taken && !home_state.import_name.trim().is_empty() {
+            button(text("Import").size(13.0))
+                .padding([10.0, 22.0])
+                .style(theme::send_button)
+                .on_press(Message::ImportSubmitted)
+        } else {
+            button(text("Import").size(13.0))
+                .padding([10.0, 22.0])
+                .style(theme::send_button)
+        };
+        card = card.push(
+            row![
+                button(text("Close").size(12.5))
+                    .padding([9.0, 16.0])
+                    .style(theme::back_button)
+                    .on_press(Message::ImportCancelled),
+                Space::new().width(Length::Fill),
+                confirm,
             ]
             .width(Length::Fill)
             .align_y(Alignment::Center),

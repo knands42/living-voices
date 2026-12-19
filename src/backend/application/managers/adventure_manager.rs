@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::backend::application::document::schema_exporter::{SchemaExporter, SchemaExporterError};
@@ -5,21 +6,26 @@ use crate::backend::application::document::schema_importer::{SchemaImporter, Sch
 use crate::backend::application::engines::{EnginesError, EnginesHandle};
 use crate::backend::domain::adventure::{AdventureStatus, OngoingAdventure};
 use crate::backend::domain::character::Character;
+use crate::backend::domain::lore::Lore;
 use crate::backend::domain::memory::{Act, ActStatus, Fact, State};
 use crate::backend::domain::message::Message;
+use crate::backend::domain::narrator::Narrator;
 use crate::backend::persistence::act_persistence::{
     delete_act, get_active_act, get_acts, insert_default_act, upsert_act,
 };
 use crate::backend::persistence::adventure_persistence::{
-    get_adventure_summaries, get_ongoing_adventures, update_adventure, update_adventure_status,
+    find_adventure_id_by_title, get_adventure_summaries, get_ongoing_adventures,
+    unique_adventure_title, update_adventure, update_adventure_status,
 };
-use crate::backend::persistence::characters_persistence::insert_default_player_character;
+use crate::backend::persistence::characters_persistence::{
+    insert_character, insert_default_player_character,
+};
 use crate::backend::persistence::fact_persistence::{
     get_facts, insert_default_facts, upsert_facts,
 };
-use crate::backend::persistence::lore_persistence::insert_default_lore;
+use crate::backend::persistence::lore_persistence::{insert_default_lore, insert_lore};
 use crate::backend::persistence::message_persistence::{
-    delete_messages, fetch_last_n, insert_messages,
+    delete_messages, fetch_last_n, fetch_since, insert_messages,
 };
 use crate::backend::persistence::player_persistence::get_username;
 use crate::backend::persistence::session_persistence::{
@@ -54,6 +60,8 @@ pub enum AdventureManagerError {
     AdventureIncomplete(String),
     #[error("the adventure is not a draft: {0}")]
     NotDraft(String),
+    #[error("no adventure named `{0}`")]
+    AdventureNotFound(String),
     #[error("could not bring the engines up: {0}")]
     FailureWithEngines(#[from] EnginesError),
     #[error(transparent)]
@@ -497,6 +505,18 @@ impl AdventureManager {
         Ok(get_adventure(&mut conn, adventure_id).await?)
     }
 
+    /// Searches for an adventure by its name, case-insensitive
+    pub async fn get_adventure_by_name(
+        &self,
+        adventure_name: &str,
+    ) -> Result<Adventure, AdventureManagerError> {
+        let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
+        let adventure_id = find_adventure_id_by_title(&mut conn, adventure_name)
+            .await?
+            .ok_or_else(|| AdventureManagerError::AdventureNotFound(adventure_name.to_string()))?;
+        Ok(get_adventure(&mut conn, adventure_id).await?)
+    }
+
     pub async fn get_messages(
         &self,
         adventure_id: Uuid,
@@ -601,11 +621,144 @@ impl AdventureManager {
     pub async fn import_adventure(
         &self,
         package_path: &Path,
+        title_override: Option<&str>,
     ) -> Result<Uuid, AdventureManagerError> {
         Ok(self
             .schema_importer
-            .import_adventure(&self.pool, package_path)
+            .import_adventure(&self.pool, package_path, title_override)
             .await?)
+    }
+
+    pub fn imported_adventure_name(
+        &self,
+        package_path: &Path,
+    ) -> Result<String, AdventureManagerError> {
+        Ok(self.schema_importer.get_adventure_name(package_path)?)
+    }
+
+    /// Copies an adventure's authored content into a fresh draft under a unique
+    /// title, so editing a non-draft story never changes the original.
+    pub async fn duplicate_adventure(
+        &self,
+        adventure_id: Uuid,
+    ) -> Result<Uuid, AdventureManagerError> {
+        let mut tx = self.pool.begin().await.map_err(PersistenceError::from)?;
+        let source = get_adventure(&mut *tx, adventure_id).await?;
+        let acts = get_acts(&mut *tx, adventure_id).await?;
+        let state = get_state(&mut *tx, adventure_id).await?;
+        let facts = get_facts(&mut *tx, adventure_id).await?;
+        let messages = fetch_since(&mut *tx, adventure_id, 0).await?;
+
+        let title = unique_adventure_title(&mut *tx, &source.title).await?;
+        let author = get_username(&mut *tx).await?;
+        let new_id = Uuid::new_v4();
+
+        insert_adventure(
+            &mut *tx,
+            new_id,
+            &title,
+            &source.headline,
+            &source.tone,
+            &author,
+            source.tags.clone(),
+        )
+        .await?;
+
+        let narrator_id = Uuid::new_v4();
+        insert_default_narrator(&mut *tx, narrator_id, new_id).await?;
+
+        let lore = Lore::new(Uuid::new_v4(), source.lore.text.clone());
+        insert_lore(&mut *tx, new_id, &lore).await?;
+
+        let mut character_ids = HashMap::with_capacity(source.characters.len());
+        for character in &source.characters {
+            let copy_id = Uuid::new_v4();
+            character_ids.insert(character.id, copy_id);
+
+            let mut copy = character.clone();
+            copy.id = copy_id;
+            copy.adventure_id = new_id;
+            insert_character(&mut *tx, new_id, &copy).await?;
+        }
+
+        for act in &acts {
+            let mut copy = act.clone();
+            copy.id = Uuid::new_v4();
+            copy.adventure_id = new_id;
+            copy.status = ActStatus::Unstarted;
+            copy.index_line = None;
+            copy.digest = None;
+            copy.from_seq = 0;
+            copy.to_seq = 0;
+            upsert_act(&mut *tx, &copy).await?;
+        }
+
+        match state {
+            Some(mut scene) => {
+                scene.id = Uuid::new_v4();
+                scene.adventure_id = new_id;
+                upsert_state(&mut *tx, &scene).await?;
+            }
+            None => {
+                insert_default_state(&mut *tx, Uuid::new_v4(), new_id).await?;
+            }
+        }
+        upsert_facts(&mut *tx, new_id, &facts).await?;
+
+        let copied_messages: Vec<Message> = messages
+            .into_iter()
+            .map(|message| {
+                Message::new(
+                    new_id,
+                    message
+                        .character_id
+                        .and_then(|id| character_ids.get(&id).copied()),
+                    message.narrator_id.map(|_| narrator_id),
+                    message.text,
+                    message.ooc,
+                )
+            })
+            .collect();
+        insert_messages(&mut *tx, &copied_messages).await?;
+
+        let copied = Adventure::new(
+            new_id,
+            title.clone(),
+            source.headline.clone(),
+            Narrator::new(
+                narrator_id,
+                new_id,
+                source.narrator.name.clone(),
+                source.narrator.instructions.clone(),
+            ),
+            source.tone.clone(),
+            lore,
+            AdventureStatus::Draft,
+            chrono::Utc::now(),
+            chrono::Utc::now(),
+        )
+        .with_provenance(crate::backend::domain::adventure::Provenance {
+            author,
+            license: source.provenance.license.clone(),
+        });
+        update_adventure(&mut *tx, &copied).await?;
+
+        tx.commit().await.map_err(PersistenceError::from)?;
+
+        if let Err(err) = self
+            .schema_importer
+            .adventure_gallery
+            .copy_adventure_gallery(&source.title, &title)
+        {
+            log::warn!(
+                "could not copy the gallery of '{}' to '{}': {err}",
+                source.title,
+                title
+            );
+        }
+
+        log::info!("adventure duplicated: {adventure_id} -> {new_id} '{title}'");
+        Ok(new_id)
     }
 
     pub async fn get_player_username(&self) -> Result<String, AdventureManagerError> {

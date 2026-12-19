@@ -1,5 +1,6 @@
 use std::ffi::OsStr;
-use std::path::PathBuf;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 use crate::backend::application::gallery::ADVENTURES_DIR;
 use crate::backend::application::gallery::helper::{ordered_shots, slug};
@@ -16,6 +17,16 @@ pub struct AdventureGallery {
 impl AdventureGallery {
     pub fn new(root: impl Into<PathBuf>) -> Self {
         Self { root: root.into() }
+    }
+
+    /// Copies the adventure's whole gallery folder to a new title.
+    pub fn copy_adventure_gallery(&self, from_title: &str, to_title: &str) -> std::io::Result<()> {
+        let from = self.adventure_dir(from_title);
+        if !from.is_dir() {
+            return Ok(());
+        }
+
+        copy_dir(&from, &self.adventure_dir(to_title))
     }
 
     /// Every presentation image of the adventure, ordered.
@@ -144,4 +155,22 @@ impl AdventureGallery {
             .join(LOCATIONS_DIR)
             .join(slug(scene))
     }
+}
+
+fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(to)?;
+
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let source = entry.path();
+        let destination = to.join(entry.file_name());
+
+        if source.is_dir() {
+            copy_dir(&source, &destination)?;
+        } else {
+            fs::copy(&source, &destination)?;
+        }
+    }
+
+    Ok(())
 }

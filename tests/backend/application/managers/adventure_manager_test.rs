@@ -6,12 +6,15 @@ use living_voices::backend::application::{
     state::SharedState,
 };
 use living_voices::backend::domain::adventure::AdventureStatus;
+use living_voices::backend::domain::character::{Character, CharacterStatus};
 use living_voices::backend::domain::memory::{Act, ActStatus, Fact};
 use living_voices::backend::domain::message::Message;
 use living_voices::backend::persistence::act_persistence::get_acts;
 use living_voices::backend::persistence::adventure_persistence::get_adventure;
+use living_voices::backend::persistence::characters_persistence::insert_character;
 use living_voices::backend::persistence::fact_persistence::get_facts;
 use living_voices::backend::persistence::state_persistence::get_state;
+use uuid::Uuid;
 
 #[tokio::test]
 async fn create_adventure_creates_default_entities_and_initial_shared_state() {
@@ -746,7 +749,7 @@ async fn export_and_import_round_trip_through_the_manager() {
     );
 
     let imported_id = adventure_manager
-        .import_adventure(&package)
+        .import_adventure(&package, None)
         .await
         .expect("import adventure");
 
@@ -754,7 +757,8 @@ async fn export_and_import_round_trip_through_the_manager() {
     let imported = get_adventure(&mut conn, imported_id)
         .await
         .expect("read imported adventure");
-    assert_eq!(imported.title, "Salt Road");
+    // and: importing into the same library adds the collision suffix
+    assert_eq!(imported.title, "Salt Road v2");
     assert_eq!(imported.provenance.author, adventure.provenance.author);
 
     let acts = get_acts(&mut conn, imported_id).await.expect("acts");
@@ -762,4 +766,172 @@ async fn export_and_import_round_trip_through_the_manager() {
     assert_eq!(acts[0].goal, "Reach the salt road");
 
     let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test]
+async fn duplicate_adventure_copies_the_authored_story_into_a_new_draft() {
+    // given: a published adventure with lore, a companion, an act, scene, facts and opening
+    let (pool, _db) = setup_db().await;
+    let state = SharedState::new();
+    let adventure_manager = detached_adventure_manager(&state, &pool);
+    let adventure = adventure_manager
+        .create_adventure("Salt Road".into(), "A road".into(), "calm".into())
+        .await
+        .expect("create adventure");
+
+    let mut companion = Character::new(
+        Uuid::new_v4(),
+        "Mara Venn".into(),
+        "female".into(),
+        adventure.id,
+        "A tide-singer",
+        "Raised on the tide.",
+        CharacterStatus::Present,
+        false,
+    );
+    companion.traits = vec!["speaks in registers".into()];
+    companion.tags = vec!["noir".into()];
+    companion.lore = "owes the harbour".into();
+    companion.appearance = Some("salt-white hair".into());
+    companion.appearance_current_outfit = "oilskin coat".into();
+    {
+        let mut conn = pool.acquire().await.expect("acquire");
+        insert_character(&mut conn, adventure.id, &companion)
+            .await
+            .expect("insert companion");
+    }
+
+    let mut edited = adventure.clone();
+    edited.narrator.name = "The Keeper".into();
+    edited.narrator.instructions = "Speak in hushed registers.".into();
+    edited.lore.text = "Salt-and-ash lore.".into();
+    adventure_manager
+        .update_adventure(&edited)
+        .await
+        .expect("save story");
+
+    let mut act = adventure_manager
+        .get_acts(adventure.id)
+        .await
+        .expect("acts")[0]
+        .clone();
+    act.goal = "Reach the frozen tavern".into();
+    adventure_manager.upsert_act(&act).await.expect("save act");
+
+    let mut scene = adventure_manager
+        .get_state(adventure.id)
+        .await
+        .expect("state")
+        .expect("state row");
+    scene.place = "The harbour".into();
+    scene.day = "3".into();
+    adventure_manager
+        .upsert_state(&scene)
+        .await
+        .expect("save scene");
+    let facts = vec![Fact::new("Mara", "owes the harbour master")];
+    adventure_manager
+        .upsert_facts(adventure.id, &facts)
+        .await
+        .expect("save facts");
+
+    let opening = vec![
+        Message::new(
+            adventure.id,
+            None,
+            Some(adventure.narrator.id),
+            "The tide came in.".to_string(),
+            false,
+        ),
+        Message::new(
+            adventure.id,
+            Some(companion.id),
+            None,
+            "Not again.".to_string(),
+            false,
+        ),
+    ];
+    adventure_manager
+        .save_opening(adventure.id, &opening)
+        .await
+        .expect("save opening");
+    adventure_manager
+        .update_status(adventure.id, AdventureStatus::Public)
+        .await
+        .expect("publish");
+
+    // when: the published adventure is duplicated for editing
+    let copy_id = adventure_manager
+        .duplicate_adventure(adventure.id)
+        .await
+        .expect("duplicate");
+    let mut conn = pool.acquire().await.expect("acquire");
+    let copy = get_adventure(&mut conn, copy_id).await.expect("read copy");
+
+    // then: the copy is a new draft with a unique title and the authored content
+    assert_ne!(copy_id, adventure.id);
+    assert_eq!(copy.title, "Salt Road v2");
+    assert_eq!(copy.status, AdventureStatus::Draft);
+    assert_eq!(copy.narrator.name, "The Keeper");
+    assert_eq!(copy.narrator.instructions, "Speak in hushed registers.");
+    assert_eq!(copy.lore.text, "Salt-and-ash lore.");
+    assert_eq!(copy.characters.len(), 2);
+
+    let copied_companion = copy
+        .characters
+        .iter()
+        .find(|character| character.name == "Mara Venn")
+        .expect("companion");
+    assert_ne!(copied_companion.id, companion.id);
+    assert_eq!(copied_companion.backstory, companion.backstory);
+    assert_eq!(copied_companion.lore, companion.lore);
+    assert_eq!(copied_companion.traits, companion.traits);
+    assert_eq!(copied_companion.tags, companion.tags);
+    assert_eq!(copied_companion.appearance, companion.appearance);
+    assert_eq!(
+        copied_companion.appearance_current_outfit,
+        companion.appearance_current_outfit
+    );
+
+    let copy_acts = get_acts(&mut conn, copy_id).await.expect("copy acts");
+    assert_eq!(copy_acts.len(), 1);
+    assert_ne!(copy_acts[0].id, act.id);
+    assert_eq!(copy_acts[0].goal, "Reach the frozen tavern");
+    assert_eq!(copy_acts[0].status, ActStatus::Unstarted);
+
+    assert_eq!(
+        get_facts(&mut conn, copy_id).await.expect("copy facts"),
+        facts
+    );
+    let copy_state = get_state(&mut conn, copy_id)
+        .await
+        .expect("copy state")
+        .expect("copy state row");
+    assert_eq!(copy_state.place, "The harbour");
+    assert_eq!(copy_state.day, "3");
+
+    let copy_messages = adventure_manager
+        .get_messages(copy_id, 10)
+        .await
+        .expect("copy messages");
+    assert_eq!(copy_messages.len(), 2);
+    assert_eq!(copy_messages[0].text, "The tide came in.");
+    assert_eq!(copy_messages[0].narrator_id, Some(copy.narrator.id));
+    assert_eq!(copy_messages[1].character_id, Some(copied_companion.id));
+
+    // and: names are searched without case, and a missing one is reported as absent
+    assert!(
+        adventure_manager
+            .get_adventure_by_name("sAlT rOaD")
+            .await
+            .is_ok()
+    );
+    let missing = adventure_manager
+        .get_adventure_by_name("No Such Road")
+        .await
+        .expect_err("missing adventure");
+    assert!(matches!(
+        missing,
+        AdventureManagerError::AdventureNotFound(_)
+    ));
 }
