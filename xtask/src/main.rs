@@ -32,7 +32,7 @@ tasks:
 
   release          build the app-only package (AppImage on Linux, installer on Windows)
   manifest [dir]   write dist/release-manifest.json from dist plus extra asset dirs
-  path <name>      print a runtime path (text-engine, media-engine, comfy-bundle, llama-server)
+  path <name>      print a runtime path (text-engine, media-engine, comfy-output, comfy-bundle, llama-server)
 ";
 
 #[tokio::main]
@@ -89,10 +89,11 @@ fn path_step(name: &str) -> Result<(), String> {
         "text-models" => paths.llama_models_dir(),
         "llama-server" => llama_server_install_path(&paths),
         "media-engine" => paths.media_engine_dir(),
+        "comfy-output" => paths.comfy_output_dir(),
         "comfy-bundle" => comfy_bundle(&paths),
         other => {
             return Err(format!(
-                "unknown path `{other}`; expected text-engine, text-models, llama-server, media-engine or comfy-bundle"
+                "unknown path `{other}`; expected text-engine, text-models, llama-server, media-engine, comfy-output or comfy-bundle"
             ));
         }
     };

@@ -7,3 +7,4 @@ mod ai;
 mod config;
 
 mod provision;
+mod workspace;

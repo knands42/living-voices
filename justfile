@@ -36,10 +36,10 @@ run-debug: build seed-gallery
     RUST_LOG=${RUST_LOG:-debug,winit=off,tracing=off,cosmic_text=warn} ./target/debug/living_voices
 
 # -------------------- gallery fixtures -------------------- #
-comfy_output := comfy_runtime / "output"
+comfy_output := `cargo xtask path comfy-output`
 gallery_assets := "tests/assets/adventures"
 
-# Mirror the fixtures into the engine's output dir without wiping it: shots the app
+# Mirror the fixtures into the app's output dir without wiping it: shots the app
 # generated are numbered apart from the fixtures, so copying over them keeps the art
 # and only the retired lore/ banner has to go.
 seed-gallery:
@@ -133,7 +133,7 @@ provision-status:
     @test -n "$(ls -A {{ comfy_ws }}/models/unet 2>/dev/null | grep -v '^put_')" && echo "  comfy models: ok" || echo "  comfy models: missing -> just image-models-all (or video-/audio-)"
 
 provision-clean:
-    rm -rf {{ provision_dir }} engines installed.json llama comfyui
+    rm -rf {{ provision_dir }} engines installed.json llama
     @echo "removed engines, installed.json and legacy engine dirs"
 
 # -------------------- llama.cpp (text engine) -------------------- #
@@ -180,7 +180,7 @@ comfy-down:
 
 comfy-start:
     test -f {{ comfy_main }} && test -x "{{ comfy_venv_python }}" || (echo "engine not provisioned -> just provision-comfy" && exit 1)
-    cd {{ comfy_runtime }} && setsid "{{ comfy_venv_python }}" main.py --listen {{ comfy_host }} --port {{ comfy_port }} --disable-auto-launch --output-directory {{ justfile_directory() }}/comfyui/output {{ env_var_or_default("COMFY_EXTRA", "") }} > {{ comfy_log_file }} 2>&1 < /dev/null &
+    cd {{ comfy_runtime }} && setsid "{{ comfy_venv_python }}" main.py --listen {{ comfy_host }} --port {{ comfy_port }} --disable-auto-launch --output-directory {{ comfy_output }} {{ env_var_or_default("COMFY_EXTRA", "") }} > {{ comfy_log_file }} 2>&1 < /dev/null &
     @echo "ComfyUI starting on {{ comfy_url }} (log: {{ comfy_log }})"
 
 provision: provision-llama provision-comfy

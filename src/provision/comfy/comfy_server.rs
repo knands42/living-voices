@@ -21,10 +21,13 @@ pub struct ComfyServer {
 impl ComfyServer {
     pub fn spawn(paths: &RuntimePaths) -> Result<Self, String> {
         let port = util::get_available_port(PREFERRED_PORT, PORT_SEARCH_LIMIT)?;
+        let output_dir = paths.comfy_output_dir();
+        std::fs::create_dir_all(&output_dir)
+            .map_err(|err| format!("could not create {}: {err}", output_dir.display()))?;
         Self::spawn_at(
             &comfy_venv_python(paths),
             &comfy_dir(paths),
-            &paths.comfy_output_dir(),
+            &output_dir,
             COMFY_HOST,
             port,
         )

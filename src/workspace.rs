@@ -1,3 +1,4 @@
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::provision::manifest::engine_store::{Component, EngineStore};
@@ -122,6 +123,33 @@ impl RuntimePaths {
         self.root.join("comfyui").join("output")
     }
 
+    /// Moves galleries written inside an engine install into the stable output
+    /// directory, so replacing an engine never hides existing art.
+    pub fn adopt_legacy_gallery(&self) -> Result<(), String> {
+        let media_root = self.engine_store().engines_dir().join("media");
+        let Ok(engines) = fs::read_dir(&media_root) else {
+            return Ok(());
+        };
+
+        let target = self.comfy_output_dir().join("adventures");
+        let mut moved = 0;
+        for engine in engines.flatten() {
+            let legacy = engine.path().join("output").join("adventures");
+            if !legacy.is_dir() {
+                continue;
+            }
+            moved += merge_missing(&legacy, &target)?;
+        }
+
+        if moved > 0 {
+            log::info!(
+                "moved {moved} legacy gallery file(s) into {}",
+                target.display()
+            );
+        }
+        Ok(())
+    }
+
     pub fn comfy_models_dir(&self) -> PathBuf {
         self.comfy_dir().join("models")
     }
@@ -158,4 +186,37 @@ fn release_root() -> PathBuf {
 
     let home = std::env::home_dir().expect("could not find the user home directory");
     home.join(".living-voices")
+}
+
+fn merge_missing(from: &Path, to: &Path) -> Result<u64, String> {
+    fs::create_dir_all(to).map_err(|err| format!("could not create {}: {err}", to.display()))?;
+
+    let mut moved = 0;
+    let entries =
+        fs::read_dir(from).map_err(|err| format!("could not read {}: {err}", from.display()))?;
+
+    for entry in entries {
+        let entry = entry.map_err(|err| format!("could not read {}: {err}", from.display()))?;
+        let source = entry.path();
+        let destination = to.join(entry.file_name());
+
+        if source.is_dir() {
+            moved += merge_missing(&source, &destination)?;
+        } else if !destination.exists() {
+            if fs::rename(&source, &destination).is_err() {
+                fs::copy(&source, &destination).map_err(|err| {
+                    format!(
+                        "could not move {} to {}: {err}",
+                        source.display(),
+                        destination.display()
+                    )
+                })?;
+                fs::remove_file(&source)
+                    .map_err(|err| format!("could not remove {}: {err}", source.display()))?;
+            }
+            moved += 1;
+        }
+    }
+
+    Ok(moved)
 }

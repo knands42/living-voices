@@ -52,6 +52,9 @@ pub fn setup_requested() -> bool {
 
 pub async fn boot(paths: RuntimePaths) -> Result<Booted, StartupError> {
     BuildInfo::current().log();
+    if let Err(err) = paths.adopt_legacy_gallery() {
+        log::warn!("could not move legacy gallery images: {err}");
+    }
     let config = Config::from_paths(paths).map_err(StartupError::Config)?;
     log::info!("Config loaded from {}", config.config_file.display());
 
