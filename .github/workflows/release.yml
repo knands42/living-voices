@@ -15,46 +15,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  payload:
-    name: Fetch engine payload
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download engines
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ENGINE_RELEASE_TAG: ${{ vars.ENGINE_RELEASE_TAG || 'engines-latest' }}
-        run: |
-          mkdir -p engine-payload/llama engine-payload/provision
-          gh release download "$ENGINE_RELEASE_TAG" \
-            --repo "$GITHUB_REPOSITORY" \
-            --pattern 'comfyui-*-linux.tar.zst*' \
-            --dir engine-payload/provision
-          gh release download "$ENGINE_RELEASE_TAG" \
-            --repo "$GITHUB_REPOSITORY" \
-            --pattern 'comfyui-*-windows.tar.zst*' \
-            --dir engine-payload/provision
-          gh release download "$ENGINE_RELEASE_TAG" \
-            --repo "$GITHUB_REPOSITORY" \
-            --pattern 'llama-server-linux-x86_64-*-vulkan' \
-            --dir engine-payload/llama
-          if [ "$ENABLE_CUDA" = "true" ]; then
-            gh release download "$ENGINE_RELEASE_TAG" \
-              --repo "$GITHUB_REPOSITORY" \
-              --pattern 'llama-server-linux-x86_64-*-cuda' \
-              --dir engine-payload/llama
-          fi
-          gh release download "$ENGINE_RELEASE_TAG" \
-            --repo "$GITHUB_REPOSITORY" \
-            --pattern 'llama-server-windows-x86_64-vulkan.exe' \
-            --dir engine-payload/llama
-      - uses: actions/upload-artifact@v4
-        with:
-          name: engine-payload
-          path: engine-payload
-
   linux:
     name: Linux
-    needs: payload
     runs-on: ubuntu-latest
     container:
       image: debian:bookworm
@@ -74,10 +36,6 @@ jobs:
           fetch-depth: 0
       - name: Mark workspace safe
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - uses: actions/download-artifact@v4
-        with:
-          name: engine-payload
-          path: .
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -85,10 +43,6 @@ jobs:
       - name: Package Vulkan variants
         run: |
           for distro in default debian ubuntu fedora arch; do
-            engine="llama/llama-server-linux-x86_64-${distro}-vulkan"
-            test -f "$engine" || { echo "missing engine: $engine"; exit 1; }
-            chmod +x "$engine"
-            LIVING_VOICES_LLAMA_SERVER="$engine" \
             LIVING_VOICES_VARIANT="${distro}-vulkan" \
             cargo xtask release
           done
@@ -96,10 +50,6 @@ jobs:
         if: env.ENABLE_CUDA == 'true'
         run: |
           for distro in debian ubuntu fedora arch; do
-            engine="llama/llama-server-linux-x86_64-${distro}-cuda"
-            test -f "$engine" || { echo "missing engine: $engine"; exit 1; }
-            chmod +x "$engine"
-            LIVING_VOICES_LLAMA_SERVER="$engine" \
             LIVING_VOICES_VARIANT="${distro}-cuda" \
             cargo xtask release
           done
@@ -119,19 +69,11 @@ jobs:
 
   windows:
     name: Windows
-    needs: payload
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/download-artifact@v4
-        with:
-          name: engine-payload
-          path: .
-      - name: Prepare engine
-        shell: pwsh
-        run: Move-Item llama\llama-server-windows-x86_64-vulkan.exe llama\llama-server.exe
       - name: Install NSIS
         shell: pwsh
         run: |
@@ -159,11 +101,24 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
       - uses: actions/download-artifact@v4
         with:
           pattern: release-*
           merge-multiple: true
           path: dist
+      - name: Download engine assets for manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENGINE_RELEASE_TAG: ${{ vars.ENGINE_RELEASE_TAG || 'engines-latest' }}
+        run: |
+          mkdir -p engine-assets
+          gh release download "$ENGINE_RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --dir engine-assets --clobber
+      - name: Write release manifest
+        run: cargo xtask manifest engine-assets
       - name: Create or update release
         env:
           GH_TOKEN: ${{ github.token }}

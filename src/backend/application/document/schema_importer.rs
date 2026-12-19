@@ -307,7 +307,3 @@ fn bytes(
 
     Ok(body)
 }
-
-fn read(path: PathBuf) -> Result<Vec<u8>, SchemaImporterError> {
-    fs::read(&path).map_err(|source| SchemaImporterError::Read { path, source })
-}

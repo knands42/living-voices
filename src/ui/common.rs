@@ -213,16 +213,6 @@ pub fn initials<Message: 'static>(
     .into()
 }
 
-/// A round portrait from the generated art, ringed in the character's hue.
-pub fn avatar<'a, Message: 'static>(
-    file_path: &str,
-    hue: f32,
-    size: f32,
-    glow: f32,
-) -> Element<'a, Message> {
-    portrait(&assets::asset_handle(file_path), hue, size, glow)
-}
-
 /// The same ring, for a handle the caller already loaded.
 pub fn portrait<'a, Message: 'static>(
     handle: &image::Handle,

@@ -88,9 +88,9 @@ coverage-all:
 # Build caches live under ./provision; installed engine components under ./engines
 provision_dir := "provision"
 
-llama_runtime := "engines/text/llama-v0.9.0"
-llama_runtime_bin := llama_runtime / "llama-server"
-model_dir := llama_runtime / "models"
+llama_runtime := `cargo xtask path text-engine`
+llama_runtime_bin := `cargo xtask path llama-server`
+model_dir := `cargo xtask path text-models`
 model_roleplay_url := env("MODEL_ROLEPLAY_URL", "https://huggingface.co/bartowski/L3-8B-Stheno-v3.2-GGUF/resolve/main/L3-8B-Stheno-v3.2-Q5_K_M.gguf")
 model_roleplay_name := "L3-8B-Stheno-v3.2-Q5_K_M.gguf"
 model_memory_url := env("MODEL_MEMORY_URL", "https://huggingface.co/sennaLLMLearner/qwen2.5-7b-memory-distiller/resolve/main/qwen2.5-7b-memory-distiller.Q4_K_M.gguf")
@@ -99,7 +99,7 @@ model_memory_name := "qwen2.5-7b-memory-distiller.Q4_K_M.gguf"
 comfy_torch_index := env("COMFY_TORCH_INDEX", "https://download.pytorch.org/whl/cu130")
 comfy_python_minor := env("COMFY_PYTHON_MINOR", "3.12")
 
-comfy_runtime := if os() == "windows" { "engines/media/comfyui-v0.44.1-windows" } else { "engines/media/comfyui-v0.44.1-linux" }
+comfy_runtime := `cargo xtask path media-engine`
 comfy_main := comfy_runtime / "main.py"
 comfy_ws := comfy_runtime
 comfy_python := if os() == "windows" { comfy_runtime / "python" / "python.exe" } else { comfy_runtime / "python" / "bin" / "python3" }
@@ -110,8 +110,7 @@ comfy_venv_uv := if os() == "windows" { comfy_venv_bin / "uv.exe" } else { comfy
 comfy_bin := if os() == "windows" { comfy_venv_bin / "comfy.exe" } else { comfy_venv_bin / "comfy" }
 comfy_venv_python := justfile_directory() / comfy_venv_bin / if os() == "windows" { "python.exe" } else { "python" }
 comfy_lock := if os() == "windows" { "comfy-requirements-windows.lock" } else { "comfy-requirements-linux.lock" }
-comfy_bundle_name := if os() == "windows" { "comfyui-v0.44.1-windows.tar.zst" } else { "comfyui-v0.44.1-linux.tar.zst" }
-comfy_bundle := provision_dir / comfy_bundle_name
+comfy_bundle := `cargo xtask path comfy-bundle`
 comfy_lock_pins := provision_dir / "comfy-pins.txt"
 comfy_runtime_lock := comfy_runtime / comfy_lock
 comfy_log_file := "comfy_ui.log"
@@ -192,6 +191,9 @@ provision: provision-llama provision-comfy
 release:
     cargo xtask release
 
+manifest:
+    cargo xtask manifest
+
 release-clean:
     rm -rf dist
 
@@ -202,7 +204,7 @@ release-engines-to-github tag="engines-latest" variant="default" native="ON" bac
     rm -rf dist/engine-assets
     mkdir -p dist/engine-assets
     cp {{ comfy_bundle }} {{ comfy_bundle }}.sha256 dist/engine-assets/
-    {{ if os() == "windows" { "cp llama/llama-server.exe dist/engine-assets/llama-server-windows-x86_64-" + backend + ".exe" } else { "cp llama/llama-server dist/engine-assets/llama-server-linux-x86_64-" + variant + "-" + backend } }}
+    {{ if os() == "windows" { "cp " + llama_runtime_bin + " dist/engine-assets/llama-server-windows-x86_64-" + backend + ".exe" } else { "cp " + llama_runtime_bin + " dist/engine-assets/llama-server-linux-x86_64-" + variant + "-" + backend } }}
     @ls -lh dist/engine-assets
     @test -f dist/engine-assets/llama-server-linux-x86_64-{{ variant }}-{{ backend }} || echo "warning: missing Linux llama-server; build it on Linux before tagging"
     @test -f dist/engine-assets/llama-server-windows-x86_64-{{ backend }}.exe || echo "warning: missing Windows llama-server; build it on Windows before tagging"

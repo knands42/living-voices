@@ -91,8 +91,6 @@ VersionInfoCompany=Living Voices
 
 [Files]
 Source: "@SOURCE@\living_voices.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "@SOURCE@\llama\*"; DestDir: "{%USERPROFILE}\.living-voices\llama"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "@SOURCE@\provision\*"; DestDir: "{%USERPROFILE}\.living-voices\provision"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked
@@ -171,13 +169,6 @@ Section "Living Voices" SecApp
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
 SectionEnd
 
-Section "Engines" SecEngines
-  SetOutPath "$PROFILE\.living-voices\llama"
-  File /r "@SOURCE@\llama\*"
-  SetOutPath "$PROFILE\.living-voices\provision"
-  File /r "@SOURCE@\provision\*"
-SectionEnd
-
 Section "Uninstall"
   ; the app keeps its own exe and the engine files open, so close it first
   FindWindow $0 "" "Living Voices"
@@ -194,10 +185,7 @@ Section "Uninstall"
   DeleteRegKey HKCU "Software\Living Voices"
   DeleteRegKey HKCU "${UNINSTALL_KEY}"
 
-  ; engines are re-downloadable, the database and config are the user's
-  RMDir /r /REBOOTOK "$PROFILE\.living-voices\llama"
-  RMDir /r /REBOOTOK "$PROFILE\.living-voices\provision"
-  RMDir /r /REBOOTOK "$PROFILE\.living-voices\comfyui"
+  ; the database, config and engine store are the user's and stay under the profile
 SectionEnd
 "#;
 

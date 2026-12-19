@@ -30,7 +30,9 @@ tasks:
   comfy install    fetch ComfyUI at the pinned commit, unpack python, build the venv
   comfy bundle     install first, then pack comfyui/ into provision/comfyui-<version>-<os>.tar.zst (default)
 
-  release          build the native package (AppImage on Linux, zip + installer on Windows)
+  release          build the app-only package (AppImage on Linux, installer on Windows)
+  manifest [dir]   write dist/release-manifest.json from dist plus extra asset dirs
+  path <name>      print a runtime path (text-engine, media-engine, comfy-bundle, llama-server)
 ";
 
 #[tokio::main]
@@ -45,20 +47,58 @@ async fn main() -> ExitCode {
 }
 
 async fn run() -> Result<(), String> {
-    let mut args = std::env::args().skip(1);
-    let task = args.next().unwrap_or_default();
-    let step = args.next();
+    let raw: Vec<String> = std::env::args().skip(1).collect();
+    let task = raw.first().map(String::as_str).unwrap_or_default();
+    let step = raw.get(1).map(String::as_str);
+    let rest: &[String] = if raw.len() > 1 { &raw[1..] } else { &[] };
 
-    match task.as_str() {
-        "llama" => llama_step(step.as_deref().unwrap_or("install")).await,
-        "comfy" => comfy_step(step.as_deref().unwrap_or("bundle")).await,
-        "release" | "appimage" => release_step(step.as_deref().unwrap_or("build")).await,
+    match task {
+        "llama" => llama_step(step.unwrap_or("install")).await,
+        "comfy" => comfy_step(step.unwrap_or("bundle")).await,
+        "release" | "appimage" => release_step(step.unwrap_or("build")).await,
+        "manifest" => manifest_step(rest),
+        "path" => path_step(step.ok_or_else(|| format!("missing path name\n\n{USAGE}"))?),
         "help" | "-h" | "--help" | "" => {
             print!("{USAGE}");
             Ok(())
         }
         _ => Err(format!("unknown task `{task}`\n\n{USAGE}")),
     }
+}
+
+fn manifest_step(extra_dirs: &[String]) -> Result<(), String> {
+    let output_dir = release::dist_dir();
+    let mut manifest = living_voices::release_manifest::ReleaseManifest::current();
+    manifest.collect_dir(&output_dir)?;
+    for dir in extra_dirs {
+        manifest.collect_dir(std::path::Path::new(dir))?;
+    }
+
+    let path = manifest.write(&output_dir)?;
+    println!("manifest: {}", path.display());
+    Ok(())
+}
+
+fn path_step(name: &str) -> Result<(), String> {
+    use living_voices::provision::comfy::layout::comfy_bundle;
+    use living_voices::provision::llama::layout::llama_server_install_path;
+
+    let paths = build_paths();
+    let path = match name {
+        "text-engine" => paths.text_engine_dir(),
+        "text-models" => paths.llama_models_dir(),
+        "llama-server" => llama_server_install_path(&paths),
+        "media-engine" => paths.media_engine_dir(),
+        "comfy-bundle" => comfy_bundle(&paths),
+        other => {
+            return Err(format!(
+                "unknown path `{other}`; expected text-engine, text-models, llama-server, media-engine or comfy-bundle"
+            ));
+        }
+    };
+
+    println!("{}", path.display());
+    Ok(())
 }
 
 const FETCH: Factory = |next| Box::new(FetchStep::new(next));

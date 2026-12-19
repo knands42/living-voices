@@ -3,9 +3,6 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 pub const APP_DIR: &str = "LivingVoices.AppDir";
-/// The engine payload rides inside the image, so the AppImage alone can boot:
-/// `LIVING_VOICES_ENGINES` below is where the app looks for it.
-pub const PAYLOAD_DIR: &str = "usr/lib/living-voices";
 
 pub fn appimage_name() -> String {
     format!("{}.AppImage", release_name())
@@ -46,7 +43,6 @@ Terminal=false\n";
 
 const APP_RUN: &str = "#!/bin/sh\n\
 export LIVING_VOICES_HOME=\"${LIVING_VOICES_HOME:-$HOME/.living-voices}\"\n\
-export LIVING_VOICES_ENGINES=\"${LIVING_VOICES_ENGINES:-$APPDIR/usr/lib/living-voices}\"\n\
 exec \"$APPDIR/usr/bin/living_voices\" \"$@\"\n";
 
 pub fn desktop_entry() -> &'static str {

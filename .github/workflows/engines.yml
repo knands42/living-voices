@@ -96,7 +96,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: llama-${{ matrix.distro }}-vulkan
-          path: llama/llama-server
+          path: engines/text/llama-v0.9.0/llama-server
 
   cuda:
     name: llama · ${{ matrix.distro }} · cuda
@@ -172,7 +172,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: llama-${{ matrix.distro }}-cuda
-          path: llama/llama-server
+          path: engines/text/llama-v0.9.0/llama-server
 
   publish:
     name: Publish engine variants

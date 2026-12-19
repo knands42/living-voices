@@ -2,7 +2,7 @@ use crate::chain::{Base, Link, Step, StepFuture};
 use crate::release::stage;
 
 /// The one step both release workflows start with: build the app and lay the
-/// payload out in `dist/`. Everything after it reads from there.
+/// binary out in `dist/`. Everything after it reads from there.
 pub struct PrepareStep {
     base: Base,
 }

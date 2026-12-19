@@ -4,9 +4,6 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
-use crate::build_paths;
-use living_voices::provision::comfy::layout::comfy_bundle as comfy_bundle_path;
-use living_voices::provision::llama::layout::llama_server_binary;
 use living_voices::workspace::repo_root;
 use sha2::{Digest, Sha256};
 
@@ -20,12 +17,10 @@ pub mod windows;
 
 pub const PACKAGE_DIR: &str = "living-voices";
 
-/// What every packer needs, staged once: the app binary, the text engine and the
-/// image-engine bundle, all under one throwaway directory in `dist/`.
+/// What every packer needs, staged once: only the app binary. Engines ship
+/// and update separately through the engine store.
 pub struct Staged {
     pub binary: PathBuf,
-    pub llama: PathBuf,
-    pub bundle: PathBuf,
 }
 
 static STAGED: OnceLock<Staged> = OnceLock::new();
@@ -135,32 +130,12 @@ fn build_and_copy() -> Result<Staged, String> {
     if package.exists() {
         remove_dir_all(&package)?;
     }
-
-    create_dir_all(&package.join("llama"))?;
-    create_dir_all(&package.join("provision"))?;
+    create_dir_all(&package)?;
 
     let binary = package.join(binary_name());
     copy_file(&release_binary(), &binary)?;
 
-    let llama = package
-        .join("llama")
-        .join(file_name(&llama_server_binary(&build_paths()))?);
-    copy_file(&llama_server(), &llama)?;
-
-    let bundle = comfy_bundle()?;
-    let name = file_name(&bundle)?;
-    let bundled = package.join("provision").join(&name);
-    copy_file(&bundle, &bundled)?;
-    copy_file(
-        &checksum_path(&bundle),
-        &package.join("provision").join(format!("{name}.sha256")),
-    )?;
-
-    Ok(Staged {
-        binary,
-        llama,
-        bundle: bundled,
-    })
+    Ok(Staged { binary })
 }
 
 fn release_binary() -> PathBuf {
@@ -168,22 +143,4 @@ fn release_binary() -> PathBuf {
         .join("target")
         .join("release")
         .join(binary_name())
-}
-
-fn llama_server() -> PathBuf {
-    std::env::var_os("LIVING_VOICES_LLAMA_SERVER")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| llama_server_binary(&build_paths()))
-}
-
-fn comfy_bundle() -> Result<PathBuf, String> {
-    let bundle = comfy_bundle_path(&build_paths());
-    if !bundle.is_file() {
-        return Err(format!(
-            "missing {}; run `cargo xtask comfy bundle`",
-            bundle.display()
-        ));
-    }
-
-    Ok(bundle)
 }

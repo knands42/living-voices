@@ -6,6 +6,7 @@ pub mod cli;
 pub mod config;
 pub mod engine_store;
 pub mod provision;
+pub mod release_manifest;
 pub mod startup;
 mod ui;
 pub mod workspace;

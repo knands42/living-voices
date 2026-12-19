@@ -23,11 +23,12 @@ pub fn comfy_dir(paths: &RuntimePaths) -> PathBuf {
 }
 
 /// The release artifact shipped next to the binary, extracted into [`comfy_dir`].
+pub fn comfy_bundle_name() -> String {
+    format!("comfyui-{COMFY_VERSION}-{}.tar.zst", std::env::consts::OS)
+}
+
 pub fn comfy_bundle(paths: &RuntimePaths) -> PathBuf {
-    paths.bundled(&format!(
-        "provision/comfyui-{COMFY_VERSION}-{}.tar.zst",
-        std::env::consts::OS
-    ))
+    paths.bundled(&format!("provision/{}", comfy_bundle_name()))
 }
 
 pub fn comfy_main(paths: &RuntimePaths) -> PathBuf {

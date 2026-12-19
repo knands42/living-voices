@@ -100,7 +100,7 @@ impl EngineStore {
         Ok(())
     }
 
-    pub fn activate(&self, component: Component, id: &str) -> Result<(), String> {
+    fn activate(&self, component: Component, id: &str) -> Result<(), String> {
         let mut installed = self.load();
         installed.components.insert(
             component.key().to_string(),
