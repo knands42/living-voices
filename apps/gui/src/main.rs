@@ -1,6 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 use living_voices::startup::{self, StartupError};
+use living_voices::workspace::RuntimePaths;
 
 #[derive(thiserror::Error, Debug)]
 enum UiError {
@@ -12,22 +13,23 @@ enum UiError {
 
 #[tokio::main]
 async fn main() {
-    startup::init_logging();
+    let paths = RuntimePaths::resolve();
+    startup::init_logging(&paths);
 
     if wants_cli() {
         eprintln!("the terminal front-end is its own binary: run `living_voices_cli`");
         std::process::exit(2);
     }
 
-    if let Err(err) = run().await {
+    if let Err(err) = run(paths.clone()).await {
         log::error!("{err}");
-        report(&err);
+        report(&err, &paths);
         std::process::exit(1);
     }
 }
 
-async fn run() -> Result<(), UiError> {
-    let boot = startup::boot().await?;
+async fn run(paths: RuntimePaths) -> Result<(), UiError> {
+    let boot = startup::boot(paths).await?;
     let open_setup = startup::setup_requested() || boot.config.needs_setup();
 
     log::info!("Starting Living Voices (ui)");
@@ -44,8 +46,8 @@ fn wants_cli() -> bool {
 
 /// A GUI-subsystem process has no console, so a failure before the window opens
 /// is invisible unless it is put in front of the user.
-fn report(err: &UiError) {
-    let log = living_voices::config::base_dir().join("living-voices.log");
+fn report(err: &UiError, paths: &RuntimePaths) {
+    let log = paths.log_file();
     let message = format!("{err}\n\nDetails: {}", log.display());
 
     #[cfg(windows)]

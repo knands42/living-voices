@@ -4,6 +4,7 @@ use living_voices::provision::{
     default_media_progress_logger, default_text_progress_logger, start_provisioning,
 };
 use living_voices::startup::{self, StartupError};
+use living_voices::workspace::RuntimePaths;
 
 #[derive(thiserror::Error, Debug)]
 enum CliError {
@@ -19,23 +20,26 @@ enum CliError {
 
 #[tokio::main]
 async fn main() {
-    startup::init_logging();
+    let paths = RuntimePaths::resolve();
+    startup::init_logging(&paths);
 
-    if let Err(err) = run().await {
+    if let Err(err) = run(paths).await {
         eprintln!("{err}");
         std::process::exit(1);
     }
 }
 
-async fn run() -> Result<(), CliError> {
-    let boot = startup::boot().await?;
+async fn run(paths: RuntimePaths) -> Result<(), CliError> {
+    let boot = startup::boot(paths).await?;
     let startup::Booted { app, config, .. } = boot;
 
     // the terminal has no setup page, so it brings the engines up before drawing
     let mut settings = config.settings();
     settings.models.image.enabled &= !config.needs_setup();
 
+    let paths = config.paths();
     start_provisioning(
+        &paths,
         &settings,
         default_text_progress_logger(),
         default_media_progress_logger(),

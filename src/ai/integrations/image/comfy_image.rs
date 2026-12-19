@@ -132,7 +132,7 @@ impl ImagePort for ComfyImage {
 impl ComfyImage {
     /// Adapters are already in ComfyUI's `models/loras`; a missing file degrades to no adapter.
     fn staged_loras(&self, loras: &[Lora]) -> Vec<(String, f32)> {
-        let dir = ImageModel::loras_dir();
+        let dir = ImageModel::loras_dir(&self.config.paths());
         let mut staged = Vec::new();
 
         for lora in loras.iter().filter(|lora| lora.kind == LoraKind::Image) {

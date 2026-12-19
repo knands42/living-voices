@@ -269,9 +269,10 @@ impl<PROMPT: PromptPort, IMAGE: ImagePort> CharacterManager<PROMPT, IMAGE> {
     }
 
     fn adapter_dir(&self, kind: LoraKind) -> std::path::PathBuf {
+        let paths = self.config.paths();
         match kind {
-            LoraKind::Image => ImageModel::loras_dir(),
-            LoraKind::Text => TextModel::loras_dir(),
+            LoraKind::Image => ImageModel::loras_dir(&paths),
+            LoraKind::Text => TextModel::loras_dir(&paths),
         }
     }
 }

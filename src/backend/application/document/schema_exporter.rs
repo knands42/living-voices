@@ -22,7 +22,7 @@ use crate::backend::domain::character::Character;
 use crate::backend::domain::lora::LoraKind;
 use crate::backend::domain::memory::{Act, Fact, State};
 use crate::backend::domain::message::Message;
-use crate::config::{ImageModel, TextModel, base_dir};
+use crate::workspace::RuntimePaths;
 use uuid::Uuid;
 
 pub const CHARACTERS_DIR: &str = "characters";
@@ -73,20 +73,24 @@ pub enum SchemaExporterError {
 pub struct SchemaExporter {
     pub character_gallery: CharacterGallery,
     pub adventure_gallery: AdventureGallery,
+    paths: RuntimePaths,
     export_dir: PathBuf,
     adventure_manager: AdventureManager,
 }
 
 impl SchemaExporter {
     pub fn new(
+        paths: RuntimePaths,
         character_gallery: CharacterGallery,
         adventure_gallery: AdventureGallery,
         adventure_manager: AdventureManager,
     ) -> Self {
+        let export_dir = paths.export_dir();
         Self {
             character_gallery,
             adventure_gallery,
-            export_dir: base_dir().join("export"),
+            paths,
+            export_dir,
             adventure_manager,
         }
     }
@@ -250,7 +254,7 @@ impl SchemaExporter {
                 .iter()
                 .filter(|lora| lora.kind == LoraKind::Image)
             {
-                let loras_dir = ImageModel::loras_dir();
+                let loras_dir = self.paths.comfy_loras_dir();
                 let from = loras_dir.join(&adapter.name);
                 if !from.is_file() {
                     log::warn!(
@@ -274,7 +278,7 @@ impl SchemaExporter {
                 .iter()
                 .filter(|lora| lora.kind == LoraKind::Text)
             {
-                let loras_dir = TextModel::loras_dir();
+                let loras_dir = self.paths.llama_loras_dir();
                 let from = loras_dir.join(&adapter.name);
                 if !from.is_file() {
                     log::warn!(

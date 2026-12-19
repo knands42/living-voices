@@ -116,12 +116,15 @@ fn build_context(
         engines.clone(),
         adventure_gallery.clone(),
     );
+    let paths = config.paths();
     let schema_exporter = SchemaExporter::new(
+        paths.clone(),
         character_gallery.clone(),
         adventure_gallery.clone(),
         adventures.clone(),
     );
     let schema_importer = SchemaImporter::new(
+        paths,
         character_gallery.clone(),
         adventure_gallery.clone(),
         adventures.clone(),

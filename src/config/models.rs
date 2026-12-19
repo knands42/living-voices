@@ -1,9 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-use super::base_dir;
-use crate::provision::comfy::layout::comfy_dir;
-use crate::provision::llama::layout::llama_dir;
+use crate::workspace::RuntimePaths;
 
 const DEFAULT_TEXT_MODEL_URL: &str = "http://localhost:11434/v1";
 const DEFAULT_MEMORY_MODEL_URL: &str = "http://localhost:11434/v1";
@@ -104,8 +102,8 @@ impl TextModel {
         self
     }
 
-    pub fn loras_dir() -> PathBuf {
-        let dir = llama_dir().join("loras");
+    pub fn loras_dir(paths: &RuntimePaths) -> PathBuf {
+        let dir = paths.llama_loras_dir();
         if let Err(err) = std::fs::create_dir_all(&dir) {
             log::warn!("could not create {}: {err}", dir.display());
         }
@@ -142,8 +140,8 @@ impl ImageModel {
         self
     }
 
-    pub fn loras_dir() -> PathBuf {
-        let dir = comfy_dir().join("models").join("loras");
+    pub fn loras_dir(paths: &RuntimePaths) -> PathBuf {
+        let dir = paths.comfy_loras_dir();
         if let Err(err) = std::fs::create_dir_all(&dir) {
             log::warn!("could not create {}: {err}", dir.display());
         }
@@ -158,7 +156,7 @@ impl Default for ImageModel {
             backend: "comfyui".to_string(),
             base_url: DEFAULT_IMAGE_MODEL_URL.to_string(),
             workflow: SupportedModel::FluxQ8,
-            output_dir: base_dir().join(DEFAULT_IMAGE_OUTPUT_DIR),
+            output_dir: PathBuf::from(DEFAULT_IMAGE_OUTPUT_DIR),
         }
     }
 }

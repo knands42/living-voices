@@ -3,6 +3,7 @@ use crate::config::SupportedModel;
 use crate::provision::comfy::assets;
 use crate::provision::comfy::assets::Asset;
 use crate::provision::fetch;
+use crate::workspace::RuntimePaths;
 use std::path::Path;
 use std::process::Command;
 
@@ -16,19 +17,25 @@ pub enum ComfyEvent {
 }
 
 /// First-run setup: build the venv from the locked deps, then fetch the image model.
-pub async fn run_pipeline(mut on_change: impl FnMut(ComfyEvent)) -> Result<(), String> {
-    install_deps(&mut on_change)?;
-    install_model(SupportedModel::FluxQ4, &mut on_change).await
+pub async fn run_pipeline(
+    paths: &RuntimePaths,
+    mut on_change: impl FnMut(ComfyEvent),
+) -> Result<(), String> {
+    install_deps(paths, &mut on_change)?;
+    install_model(paths, SupportedModel::FluxQ4, &mut on_change).await
 }
 
 /// Create `comfyui/venv` from the bundled interpreter and install the locked,
 /// hash-pinned deps. A no-op once the venv python exists.
-fn install_deps(on_change: &mut impl FnMut(ComfyEvent)) -> Result<(), String> {
-    if comfy_venv_python().is_file() {
+fn install_deps(
+    paths: &RuntimePaths,
+    on_change: &mut impl FnMut(ComfyEvent),
+) -> Result<(), String> {
+    if comfy_venv_python(paths).is_file() {
         return Ok(());
     }
 
-    let python = comfy_python();
+    let python = comfy_python(paths);
     if !python.is_file() {
         return Err(format!(
             "no comfy interpreter at {}: extract the bundle first",
@@ -36,16 +43,17 @@ fn install_deps(on_change: &mut impl FnMut(ComfyEvent)) -> Result<(), String> {
         ));
     }
 
-    let lock = comfy_lock();
+    let lock = comfy_lock(paths);
     if !lock.is_file() {
         return Err(format!("no lock at {}", lock.display()));
     }
 
     on_change(ComfyEvent::InstallingDeps);
-    run_python_command(&python, &["-m", "venv", "venv"])?;
+    run_python_command(paths, &python, &["-m", "venv", "venv"])?;
 
     run_python_command(
-        &comfy_venv_python(),
+        paths,
+        &comfy_venv_python(paths),
         &[
             "-m",
             "pip",
@@ -60,13 +68,14 @@ fn install_deps(on_change: &mut impl FnMut(ComfyEvent)) -> Result<(), String> {
 /// Install one image model: clone the GGUF loader node if missing, then fetch
 /// every asset not already on disk.
 async fn install_model(
+    paths: &RuntimePaths,
     model: SupportedModel,
     on_change: &mut impl FnMut(ComfyEvent),
 ) -> Result<(), String> {
-    ensure_gguf_node()?;
+    ensure_gguf_node(paths)?;
 
     for asset in Asset::assets(model) {
-        let dest = asset.dest();
+        let dest = asset.dest(paths);
         if dest.is_file() {
             continue;
         }
@@ -85,14 +94,16 @@ async fn install_model(
 }
 
 /// Every GGUF loader needs city96's custom node plus the `gguf` python package.
-fn ensure_gguf_node() -> Result<(), String> {
-    let node = layout::comfy_custom_nodes_dir().join(assets::GGUF_NODE_DIR);
+fn ensure_gguf_node(paths: &RuntimePaths) -> Result<(), String> {
+    let custom_nodes = layout::comfy_custom_nodes_dir(paths);
+    let node = custom_nodes.join(assets::GGUF_NODE_DIR);
 
     if !node.is_dir() {
-        std::fs::create_dir_all(layout::comfy_custom_nodes_dir())
+        std::fs::create_dir_all(&custom_nodes)
             .map_err(|err| format!("could not create custom_nodes: {err}"))?;
 
         run_python_command(
+            paths,
             Path::new("git"),
             &[
                 "clone",
@@ -105,15 +116,16 @@ fn ensure_gguf_node() -> Result<(), String> {
     }
 
     run_python_command(
-        &comfy_venv_python(),
+        paths,
+        &comfy_venv_python(paths),
         &["-m", "pip", "install", "--upgrade", "gguf"],
     )
 }
 
-fn run_python_command(program: &Path, args: &[&str]) -> Result<(), String> {
+fn run_python_command(paths: &RuntimePaths, program: &Path, args: &[&str]) -> Result<(), String> {
     let status = Command::new(program)
         .args(args)
-        .current_dir(comfy_dir())
+        .current_dir(comfy_dir(paths))
         .status()
         .map_err(|err| format!("could not run {}: {err}", program.display()))?;
 

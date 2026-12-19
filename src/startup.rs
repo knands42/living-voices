@@ -2,8 +2,10 @@ use crate::app::App;
 use crate::backend::PersistenceError;
 use crate::backend::application::port::image_port::ImageError;
 use crate::backend::{open_pool, run_migrations};
+use crate::build_info::BuildInfo;
 use crate::config::{Config, ConfigHandle};
 use crate::provision::Gpu;
+use crate::workspace::RuntimePaths;
 
 const APP_NAME: &str = "Living Voices";
 
@@ -39,8 +41,8 @@ pub struct Booted {
     pub gpu: Gpu,
 }
 
-pub fn init_logging() {
-    crate::config::init_logging();
+pub fn init_logging(paths: &RuntimePaths) {
+    crate::config::init_logging(paths);
     log_panics::init();
 }
 
@@ -48,8 +50,9 @@ pub fn setup_requested() -> bool {
     std::env::args().skip(1).any(|arg| arg == "--setup")
 }
 
-pub async fn boot() -> Result<Booted, StartupError> {
-    let config = Config::new().map_err(StartupError::Config)?;
+pub async fn boot(paths: RuntimePaths) -> Result<Booted, StartupError> {
+    BuildInfo::current().log();
+    let config = Config::from_paths(paths).map_err(StartupError::Config)?;
     log::info!("Config loaded from {}", config.config_file.display());
 
     let gpu = Gpu::detect();

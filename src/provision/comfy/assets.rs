@@ -1,5 +1,6 @@
 use super::layout;
 use crate::config::SupportedModel;
+use crate::workspace::RuntimePaths;
 use std::path::PathBuf;
 
 // URLs mirror comfy-image.just: change them in lockstep. All GGUF/safetensors,
@@ -54,12 +55,12 @@ impl Asset {
         }
     }
 
-    pub fn dest(&self) -> PathBuf {
+    pub fn dest(&self, paths: &RuntimePaths) -> PathBuf {
         let name = self
             .filename
             .unwrap_or_else(|| self.url.rsplit('/').next().unwrap_or(self.url));
 
-        layout::comfy_models_dir().join(self.subdir).join(name)
+        layout::comfy_models_dir(paths).join(self.subdir).join(name)
     }
 
     /// Flux Q4 and Q8 share the T5 + CLIP-L + VAE support trio
@@ -158,9 +159,10 @@ mod test {
         let renamed = Asset::renamed(FLUX_VAE_URL, "vae", "flux_ae.safetensors");
 
         // then the plain one keeps the URL's filename
-        assert!(plain.dest().ends_with("unet/flux1-dev-Q4_K_S.gguf"));
+        let paths = RuntimePaths::default();
+        assert!(plain.dest(&paths).ends_with("unet/flux1-dev-Q4_K_S.gguf"));
 
         // and the renamed one uses the override
-        assert!(renamed.dest().ends_with("vae/flux_ae.safetensors"));
+        assert!(renamed.dest(&paths).ends_with("vae/flux_ae.safetensors"));
     }
 }

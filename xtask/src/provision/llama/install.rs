@@ -1,4 +1,5 @@
 use super::helper::built_server;
+use crate::build_paths;
 use crate::chain::{Base, Link, Step, StepFuture};
 use living_voices::provision::llama::layout::llama_server_binary;
 use std::fs;
@@ -34,7 +35,7 @@ impl Step for InstallStep {
 
 impl InstallStep {
     fn install(&self) -> Result<(), String> {
-        let target = llama_server_binary();
+        let target = llama_server_binary(&build_paths());
         if let Some(parent) = target.parent() {
             create_dir_all(parent)?;
         }

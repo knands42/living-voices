@@ -1,10 +1,11 @@
-use living_voices::config::base_dir;
+use crate::build_paths;
 use living_voices::provision::llama::layout::llama_server_binary;
+use living_voices::workspace::repo_root;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 pub fn provision_dir() -> PathBuf {
-    base_dir().join("provision")
+    repo_root().join("provision")
 }
 
 pub fn source_dir() -> PathBuf {
@@ -16,7 +17,7 @@ pub fn build_dir() -> PathBuf {
 }
 
 pub fn built_server() -> PathBuf {
-    let name = llama_server_binary()
+    let name = llama_server_binary(&build_paths())
         .file_name()
         .map(|name| name.to_os_string())
         .unwrap_or_default();

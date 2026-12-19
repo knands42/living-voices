@@ -1,6 +1,6 @@
 use std::fs;
 
-use living_voices::config::base_dir;
+use living_voices::workspace::repo_root;
 
 use crate::chain::{Base, Link, Step, StepFuture};
 use crate::release::appimage::scripts::{
@@ -44,7 +44,7 @@ impl AssembleAppDirStep {
     fn assemble() -> Result<(), String> {
         let staged = stage()?;
         let appdir = dist_dir().join(APP_DIR);
-        let icon = base_dir().join(ICON);
+        let icon = repo_root().join(ICON);
 
         if !icon.is_file() {
             return Err(format!(

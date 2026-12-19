@@ -1,6 +1,7 @@
 use super::layout::{COMFY_HOST, comfy_dir, comfy_venv_python};
 use crate::provision::util;
 use crate::provision::util::log_file;
+use crate::workspace::RuntimePaths;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
@@ -18,9 +19,14 @@ pub struct ComfyServer {
 }
 
 impl ComfyServer {
-    pub fn spawn() -> Result<Self, String> {
+    pub fn spawn(paths: &RuntimePaths) -> Result<Self, String> {
         let port = util::get_available_port(PREFERRED_PORT, PORT_SEARCH_LIMIT)?;
-        Self::spawn_at(&comfy_venv_python(), &comfy_dir(), COMFY_HOST, port)
+        Self::spawn_at(
+            &comfy_venv_python(paths),
+            &comfy_dir(paths),
+            COMFY_HOST,
+            port,
+        )
     }
 
     fn spawn_at(python: &Path, dir: &Path, host: &str, port: u16) -> Result<Self, String> {

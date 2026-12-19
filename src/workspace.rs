@@ -1,0 +1,134 @@
+use std::path::{Path, PathBuf};
+
+const CONFIG_FILE: &str = "config.toml";
+#[cfg(debug_assertions)]
+const LOCAL_CONFIG_FILE: &str = "config-local.toml";
+const DB_FILE: &str = "living_voices.db";
+const LOG_FILE: &str = "living-voices.log";
+
+/// Where build tooling and debug runs find the source tree.
+pub fn repo_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+/// Runtime layout: one writable home for config, data and engines, plus the
+/// read-only engine payload shipped by a release when one exists.
+#[derive(Debug, Clone)]
+pub struct RuntimePaths {
+    root: PathBuf,
+    config_file: PathBuf,
+    engine_payload: PathBuf,
+}
+
+impl Default for RuntimePaths {
+    fn default() -> Self {
+        Self::resolve()
+    }
+}
+
+impl RuntimePaths {
+    pub fn resolve() -> Self {
+        #[cfg(debug_assertions)]
+        let root = repo_root();
+
+        #[cfg(not(debug_assertions))]
+        let root = release_root();
+
+        Self::at(root)
+    }
+
+    pub fn at(root: impl Into<PathBuf>) -> Self {
+        let root = root.into();
+        #[cfg(debug_assertions)]
+        let config_file = root.join(LOCAL_CONFIG_FILE);
+        #[cfg(not(debug_assertions))]
+        let config_file = root.join(CONFIG_FILE);
+
+        let engine_payload = std::env::var_os("LIVING_VOICES_ENGINES")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| root.clone());
+
+        Self {
+            root,
+            config_file,
+            engine_payload,
+        }
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub fn config_dir(&self) -> &Path {
+        &self.root
+    }
+
+    pub fn config_file(&self) -> &Path {
+        &self.config_file
+    }
+
+    pub fn db_path(&self) -> PathBuf {
+        self.root.join(DB_FILE)
+    }
+
+    pub fn log_file(&self) -> PathBuf {
+        self.root.join(LOG_FILE)
+    }
+
+    pub fn export_dir(&self) -> PathBuf {
+        self.root.join("export")
+    }
+
+    pub fn llama_dir(&self) -> PathBuf {
+        self.root.join("llama")
+    }
+
+    pub fn llama_models_dir(&self) -> PathBuf {
+        self.llama_dir().join("models")
+    }
+
+    pub fn llama_loras_dir(&self) -> PathBuf {
+        self.llama_dir().join("loras")
+    }
+
+    pub fn comfy_dir(&self) -> PathBuf {
+        self.root.join("comfyui")
+    }
+
+    pub fn comfy_models_dir(&self) -> PathBuf {
+        self.comfy_dir().join("models")
+    }
+
+    pub fn comfy_loras_dir(&self) -> PathBuf {
+        self.comfy_models_dir().join("loras")
+    }
+
+    pub fn comfy_custom_nodes_dir(&self) -> PathBuf {
+        self.comfy_dir().join("custom_nodes")
+    }
+
+    pub fn engine_payload(&self) -> &Path {
+        &self.engine_payload
+    }
+
+    /// A file the release ships: an installed copy under the writable root
+    /// wins, the bundled payload is the fallback.
+    pub fn bundled(&self, relative: &str) -> PathBuf {
+        let installed = self.root.join(relative);
+        if installed.exists() {
+            installed
+        } else {
+            self.engine_payload.join(relative)
+        }
+    }
+}
+
+#[cfg(not(debug_assertions))]
+fn release_root() -> PathBuf {
+    if let Ok(home) = std::env::var("LIVING_VOICES_HOME") {
+        return PathBuf::from(home);
+    }
+
+    let home = std::env::home_dir().expect("could not find the user home directory");
+    home.join(".living-voices")
+}

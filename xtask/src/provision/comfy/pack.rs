@@ -1,3 +1,4 @@
+use crate::build_paths;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 
@@ -46,10 +47,10 @@ impl Step for PackStep {
 
 impl PackStep {
     fn pack() -> Result<(), String> {
-        let source = comfy_dir();
+        let source = comfy_dir(&build_paths());
         write_stamp(&source)?;
 
-        let bundle = comfy_bundle();
+        let bundle = comfy_bundle(&build_paths());
         if let Some(parent) = bundle.parent() {
             create_dir_all(parent)?;
         }
@@ -69,7 +70,7 @@ impl PackStep {
         println!(
             "bundle: {label} ({}), lock: {}",
             human_bytes(size),
-            comfy_lock().display()
+            comfy_lock(&build_paths()).display()
         );
         Ok(())
     }

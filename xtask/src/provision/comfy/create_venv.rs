@@ -1,11 +1,12 @@
+use crate::build_paths;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use living_voices::config::base_dir;
 use living_voices::provision::comfy::layout::{
     COMFY_LOCK_FILE, comfy_dir, comfy_lock, comfy_python, comfy_venv_python,
 };
+use living_voices::workspace::repo_root;
 
 use crate::chain::{Base, Link, Step, StepFuture};
 use crate::cmd;
@@ -45,12 +46,12 @@ impl Step for CreateVenvStep {
 
 impl CreateVenvStep {
     fn create_venv() -> Result<(), String> {
-        let source_lock = base_dir().join(COMFY_LOCK_FILE);
+        let source_lock = repo_root().join(COMFY_LOCK_FILE);
 
-        let venv = comfy_dir().join("venv");
-        if !comfy_venv_python().is_file() {
+        let venv = comfy_dir(&build_paths()).join("venv");
+        if !comfy_venv_python(&build_paths()).is_file() {
             cmd::run(
-                Command::new(comfy_python())
+                Command::new(comfy_python(&build_paths()))
                     .arg("-m")
                     .arg("venv")
                     .arg(&venv),
@@ -58,7 +59,7 @@ impl CreateVenvStep {
             )?;
         }
 
-        let runtime_lock = comfy_lock();
+        let runtime_lock = comfy_lock(&build_paths());
         fs::copy(&source_lock, &runtime_lock).map_err(|err| {
             format!(
                 "could not copy {} into {}: {err}",
@@ -67,7 +68,7 @@ impl CreateVenvStep {
             )
         })?;
 
-        let python = comfy_venv_python();
+        let python = comfy_venv_python(&build_paths());
         let wanted = crate::env_or("COMFY_PIP_VERSION", PIP_VERSION);
 
         if installed_pip(&python)? != wanted {

@@ -67,9 +67,11 @@ impl EnginesHandle {
         F: FnMut(InstallEvent) + Send,
     {
         let settings = config.settings();
+        let paths = config.paths();
         let sink = std::sync::Mutex::new(on_event);
 
         start_provisioning(
+            &paths,
             &settings,
             |file, written, total| {
                 emit(
@@ -118,7 +120,8 @@ impl EnginesHandle {
 
         *guard = None;
 
-        let engines = start_engines(config, loras)
+        let paths = config.paths();
+        let engines = start_engines(&paths, config, loras)
             .await
             .map_err(EnginesError::Start)?;
 

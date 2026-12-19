@@ -13,6 +13,7 @@ use crate::provision::llama::llama_server::{
 use crate::provision::llama::model;
 use crate::provision::util::human_bytes;
 use crate::provision::{ComfyEvent, extract};
+use crate::workspace::RuntimePaths;
 
 const PROGRESS_EVERY_BYTES: u64 = 64 * 1024 * 1024;
 
@@ -50,6 +51,7 @@ impl MediaEngine {
 
 /// Start every engine `settings`, never persist the outcome on disk
 pub async fn start_provisioning<T, M>(
+    paths: &RuntimePaths,
     settings: &Settings,
     mut text_engine_callback: T,
     mut media_engine_callback: M,
@@ -58,7 +60,7 @@ where
     T: FnMut(String, u64, Option<u64>),
     M: FnMut(ComfyEvent),
 {
-    match provision_text_engine(settings, &mut text_engine_callback).await {
+    match provision_text_engine(paths, settings, &mut text_engine_callback).await {
         Ok(_) => {
             log::info!("chat, narrator & memory engine setup");
         }
@@ -68,7 +70,7 @@ where
     };
 
     if settings.models.image.enabled {
-        match provision_media_engine(&mut media_engine_callback).await {
+        match provision_media_engine(paths, &mut media_engine_callback).await {
             Ok(_) => {
                 log::info!("media engine setup");
             }
@@ -127,49 +129,61 @@ pub fn default_media_progress_logger() -> impl FnMut(ComfyEvent) {
 }
 
 /// Download every model a role will spawn, and no more
-async fn provision_text_engine<F>(settings: &Settings, on_progress: &mut F) -> Result<(), String>
+async fn provision_text_engine<F>(
+    paths: &RuntimePaths,
+    settings: &Settings,
+    on_progress: &mut F,
+) -> Result<(), String>
 where
     F: FnMut(String, u64, Option<u64>),
 {
-    model::ensure_cast_model(&mut *on_progress).await?;
+    model::ensure_cast_model(paths, &mut *on_progress).await?;
     // At most one of cast and persona runs at a time, so both ship and the role picks.
-    model::ensure_persona_model(&mut *on_progress).await?;
+    model::ensure_persona_model(paths, &mut *on_progress).await?;
     if settings.models.narrator.enabled {
-        model::ensure_narrator_model(&mut *on_progress).await?;
+        model::ensure_narrator_model(paths, &mut *on_progress).await?;
     }
-    model::ensure_memory_model(&mut *on_progress).await?;
-    if let Err(err) = model::ensure_adapters(&mut *on_progress).await {
+    model::ensure_memory_model(paths, &mut *on_progress).await?;
+    if let Err(err) = model::ensure_adapters(paths, &mut *on_progress).await {
         log::warn!("voice adapters unavailable: {err}");
     }
     Ok(())
 }
 
 /// Provision comfyui engine
-async fn provision_media_engine<M>(media_engine_callback: &mut M) -> Result<(), String>
+async fn provision_media_engine<M>(
+    paths: &RuntimePaths,
+    media_engine_callback: &mut M,
+) -> Result<(), String>
 where
     M: FnMut(ComfyEvent),
 {
-    if !comfy_main().is_file() {
-        let bundle = comfy_bundle();
+    if !comfy_main(paths).is_file() {
+        let bundle = comfy_bundle(paths);
+        let destination = comfy_dir(paths);
         log::info!("extracting {}", bundle.display());
-        tokio::task::spawn_blocking(move || extract::tar_zst(&bundle, &comfy_dir()))
+        tokio::task::spawn_blocking(move || extract::tar_zst(&bundle, &destination))
             .await
             .map_err(|err| format!("extract task failed: {err}"))??;
     }
 
     log::info!("setting up comfy (first run downloads deps and the image model)");
-    setup::run_pipeline(&mut *media_engine_callback).await?;
+    setup::run_pipeline(paths, &mut *media_engine_callback).await?;
     Ok(())
 }
 
-async fn start_text_engine(config: &ConfigHandle, loras: &[Lora]) -> Result<TextEngine, String> {
+async fn start_text_engine(
+    paths: &RuntimePaths,
+    config: &ConfigHandle,
+    loras: &[Lora],
+) -> Result<TextEngine, String> {
     let chat = match config.text_role() {
-        TextRole::Persona => start_persona_engine(loras).await?,
-        _ => start_chat_engine(loras).await?,
+        TextRole::Persona => start_persona_engine(paths, loras).await?,
+        _ => start_chat_engine(paths, loras).await?,
     };
 
-    let narrator = start_narrator_engine(config).await?;
-    let memory = start_memory_engine().await?;
+    let narrator = start_narrator_engine(paths, config).await?;
+    let memory = start_memory_engine(paths).await?;
 
     Ok(TextEngine {
         chat,
@@ -179,9 +193,10 @@ async fn start_text_engine(config: &ConfigHandle, loras: &[Lora]) -> Result<Text
 }
 
 /// The engine that follows the open adventure, so its adapter set can change with it.
-async fn start_chat_engine(loras: &[Lora]) -> Result<LlamaServer, String> {
-    let chat_model = llama_models_dir().join(CHAT_MODEL_FILE);
+async fn start_chat_engine(paths: &RuntimePaths, loras: &[Lora]) -> Result<LlamaServer, String> {
+    let chat_model = llama_models_dir(paths).join(CHAT_MODEL_FILE);
     let mut chat = LlamaServer::spawn(
+        paths,
         &chat_model,
         CHAT_MODEL_ALIAS,
         CHAT_PORT,
@@ -195,9 +210,10 @@ async fn start_chat_engine(loras: &[Lora]) -> Result<LlamaServer, String> {
     Ok(chat)
 }
 
-async fn start_persona_engine(loras: &[Lora]) -> Result<LlamaServer, String> {
-    let persona_model = llama_models_dir().join(PERSONA_MODEL_FILE);
+async fn start_persona_engine(paths: &RuntimePaths, loras: &[Lora]) -> Result<LlamaServer, String> {
+    let persona_model = llama_models_dir(paths).join(PERSONA_MODEL_FILE);
     let mut persona = LlamaServer::spawn(
+        paths,
         &persona_model,
         PERSONA_MODEL_ALIAS,
         CHAT_PORT,
@@ -211,13 +227,17 @@ async fn start_persona_engine(loras: &[Lora]) -> Result<LlamaServer, String> {
     Ok(persona)
 }
 
-async fn start_narrator_engine(config: &ConfigHandle) -> Result<Option<LlamaServer>, String> {
+async fn start_narrator_engine(
+    paths: &RuntimePaths,
+    config: &ConfigHandle,
+) -> Result<Option<LlamaServer>, String> {
     if !config.runs_narrator_engine() {
         return Ok(None);
     }
 
-    let narrator_model = llama_models_dir().join(NARRATOR_MODEL_FILE);
+    let narrator_model = llama_models_dir(paths).join(NARRATOR_MODEL_FILE);
     let mut narrator = LlamaServer::spawn(
+        paths,
         &narrator_model,
         NARRATOR_MODEL_ALIAS,
         NARRATOR_PORT,
@@ -232,9 +252,10 @@ async fn start_narrator_engine(config: &ConfigHandle) -> Result<Option<LlamaServ
 }
 
 /// The distiller is app-wide, so it is spawned once and outlives every adventure.
-async fn start_memory_engine() -> Result<LlamaServer, String> {
-    let memory_model = llama_models_dir().join(MEMORY_MODEL_FILE);
+async fn start_memory_engine(paths: &RuntimePaths) -> Result<LlamaServer, String> {
+    let memory_model = llama_models_dir(paths).join(MEMORY_MODEL_FILE);
     let mut memory = LlamaServer::spawn(
+        paths,
         &memory_model,
         MEMORY_MODEL_ALIAS,
         MEMORY_PORT,
@@ -248,8 +269,8 @@ async fn start_memory_engine() -> Result<LlamaServer, String> {
     Ok(memory)
 }
 
-async fn start_media_engine() -> Result<MediaEngine, String> {
-    let mut server = ComfyServer::spawn()?;
+async fn start_media_engine(paths: &RuntimePaths) -> Result<MediaEngine, String> {
+    let mut server = ComfyServer::spawn(paths)?;
     server.wait_until_ready().await?;
 
     log::info!("media engine answering on {}", server.base_url());
@@ -288,14 +309,15 @@ impl std::fmt::Debug for RunningEngines {
 }
 
 pub async fn start_engines(
+    paths: &RuntimePaths,
     config: &ConfigHandle,
     loras: &[Lora],
 ) -> Result<RunningEngines, String> {
-    let text = start_text_engine(config, loras).await?;
+    let text = start_text_engine(paths, config, loras).await?;
 
     let image_enabled = config.settings().models.image.enabled && !config.needs_setup();
     let media = if image_enabled {
-        start_media_engine()
+        start_media_engine(paths)
             .await
             .inspect_err(|err| log::warn!("media engine unavailable: {err}"))
             .ok()

@@ -4,9 +4,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
-use living_voices::config::base_dir;
+use crate::build_paths;
 use living_voices::provision::comfy::layout::comfy_bundle as comfy_bundle_path;
 use living_voices::provision::llama::layout::llama_server_binary;
+use living_voices::workspace::repo_root;
 use sha2::{Digest, Sha256};
 
 use crate::cmd;
@@ -51,7 +52,7 @@ pub fn clean_staging() -> Result<(), String> {
 }
 
 pub fn dist_dir() -> PathBuf {
-    base_dir().join("dist")
+    repo_root().join("dist")
 }
 
 pub fn binary_name() -> String {
@@ -120,7 +121,7 @@ pub fn variant_suffix() -> String {
 
 fn build_and_copy() -> Result<Staged, String> {
     cmd::run(
-        Command::new("cargo").current_dir(base_dir()).args([
+        Command::new("cargo").current_dir(repo_root()).args([
             "build",
             "--release",
             "--locked",
@@ -143,7 +144,7 @@ fn build_and_copy() -> Result<Staged, String> {
 
     let llama = package
         .join("llama")
-        .join(file_name(&llama_server_binary())?);
+        .join(file_name(&llama_server_binary(&build_paths()))?);
     copy_file(&llama_server(), &llama)?;
 
     let bundle = comfy_bundle()?;
@@ -163,7 +164,7 @@ fn build_and_copy() -> Result<Staged, String> {
 }
 
 fn release_binary() -> PathBuf {
-    base_dir()
+    repo_root()
         .join("target")
         .join("release")
         .join(binary_name())
@@ -172,11 +173,11 @@ fn release_binary() -> PathBuf {
 fn llama_server() -> PathBuf {
     std::env::var_os("LIVING_VOICES_LLAMA_SERVER")
         .map(PathBuf::from)
-        .unwrap_or_else(llama_server_binary)
+        .unwrap_or_else(|| llama_server_binary(&build_paths()))
 }
 
 fn comfy_bundle() -> Result<PathBuf, String> {
-    let bundle = comfy_bundle_path();
+    let bundle = comfy_bundle_path(&build_paths());
     if !bundle.is_file() {
         return Err(format!(
             "missing {}; run `cargo xtask comfy bundle`",

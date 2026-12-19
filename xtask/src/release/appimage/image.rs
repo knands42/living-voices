@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-use living_voices::config::base_dir;
 use living_voices::provision::fetch;
+use living_voices::workspace::repo_root;
 
 use crate::chain::{Base, Link, Step, StepFuture};
 use crate::cmd;
@@ -88,7 +88,7 @@ impl BuildAppImageStep {
             return Ok(tool);
         }
 
-        let tool = base_dir().join("provision").join("appimagetool.AppImage");
+        let tool = repo_root().join("provision").join("appimagetool.AppImage");
         if !tool.is_file() {
             let url = crate::env_or("APPIMAGE_TOOL_URL", APPIMAGETOOL_URL);
             let mut progress = Progress::default();

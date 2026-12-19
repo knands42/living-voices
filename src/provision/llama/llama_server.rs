@@ -1,10 +1,11 @@
 //! Supervises the `llama-server` child process.
 
-use super::layout::{llama_dir, llama_server_binary};
+use super::layout::llama_server_binary;
 use crate::backend::domain::lora::Lora;
 pub(crate) use crate::provision::llama::engine_profile::EngineProfile;
 use crate::provision::util;
 use crate::provision::util::log_file;
+use crate::workspace::RuntimePaths;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
@@ -29,6 +30,7 @@ pub struct LlamaServer {
 
 impl LlamaServer {
     pub fn spawn(
+        paths: &RuntimePaths,
         model: &Path,
         alias: &str,
         preferred_port: u16,
@@ -36,14 +38,15 @@ impl LlamaServer {
         loras: &[Lora],
     ) -> Result<Self, String> {
         let port = util::get_available_port(preferred_port, PORT_SEARCH_LIMIT)?;
-        let log = llama_dir().join(LLAMA_LOG);
+        let log = paths.llama_dir().join(LLAMA_LOG);
         Self::spawn_at(
-            &llama_server_binary(),
+            &llama_server_binary(paths),
             model,
             alias,
             port,
             profile,
             loras,
+            &paths.llama_loras_dir(),
             &log,
         )
     }
@@ -55,6 +58,7 @@ impl LlamaServer {
         port: u16,
         profile: &EngineProfile,
         loras: &[Lora],
+        lora_dir: &Path,
         log: &Path,
     ) -> Result<Self, String> {
         if !binary.is_file() {
@@ -87,7 +91,7 @@ impl LlamaServer {
             .args(["--cache-type-k", profile.kv_type])
             .args(["--cache-type-v", profile.kv_type])
             .arg("--jinja")
-            .args(lora_args(loras))
+            .args(lora_args(loras, lora_dir))
             .stdin(Stdio::null())
             .stdout(stdout)
             .stderr(stderr)
@@ -149,11 +153,10 @@ impl std::fmt::Debug for LlamaServer {
     }
 }
 
-fn lora_args(loras: &[Lora]) -> Vec<String> {
-    let dir = llama_dir().join("loras");
+fn lora_args(loras: &[Lora], lora_dir: &Path) -> Vec<String> {
     let scaled: Vec<String> = loras
         .iter()
-        .map(|lora| format!("{}:{}", dir.join(&lora.name).display(), lora.scale))
+        .map(|lora| format!("{}:{}", lora_dir.join(&lora.name).display(), lora.scale))
         .collect();
 
     if scaled.is_empty() {
@@ -169,9 +172,9 @@ fn lora_args(loras: &[Lora]) -> Vec<String> {
 mod test {
     use super::{CHAT_PORT, LlamaServer};
     use crate::backend::domain::lora::Lora;
-    use crate::provision::llama::layout::llama_dir;
     use crate::provision::llama::llama_server::{EngineProfile, PORT_SEARCH_LIMIT};
     use crate::provision::util;
+    use crate::workspace::RuntimePaths;
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -199,7 +202,16 @@ mod test {
             .join("llama-server.log");
 
         for attempt in 0..5 {
-            match LlamaServer::spawn_at(binary, model, alias, port, profile, loras, &log) {
+            match LlamaServer::spawn_at(
+                binary,
+                model,
+                alias,
+                port,
+                profile,
+                loras,
+                &RuntimePaths::default().llama_loras_dir(),
+                &log,
+            ) {
                 Err(err) if err.contains("Text file busy") && attempt < 4 => {
                     std::thread::sleep(std::time::Duration::from_millis(20));
                 }
@@ -461,7 +473,10 @@ mod test {
             "--lora-scaled",
             &format!(
                 "{}:0.8",
-                llama_dir().join("loras").join("tide-voice.gguf").display()
+                RuntimePaths::default()
+                    .llama_loras_dir()
+                    .join("tide-voice.gguf")
+                    .display()
             ),
         );
         assert!(

@@ -1,3 +1,4 @@
+use crate::build_paths;
 use living_voices::provision::comfy::layout::{
     COMFY_VERSION, comfy_custom_nodes_dir, comfy_dir, comfy_lock, comfy_main,
 };
@@ -36,20 +37,20 @@ impl Step for AssertInstalledStep {
 
 impl AssertInstalledStep {
     fn assert_installed() -> Result<(), String> {
-        for file in [comfy_main(), comfy_lock()] {
+        for file in [comfy_main(&build_paths()), comfy_lock(&build_paths())] {
             if !file.is_file() {
                 return Err(format!("{} is missing after install", file.display()));
             }
         }
 
-        let nodes = comfy_custom_nodes_dir();
+        let nodes = comfy_custom_nodes_dir(&build_paths());
         if !nodes.is_dir() {
             return Err(format!("{} is missing after install", nodes.display()));
         }
 
         println!(
             "engine: {} ({COMFY_VERSION}, locked deps, interpreter inside)",
-            comfy_dir().display()
+            comfy_dir(&build_paths()).display()
         );
         Ok(())
     }

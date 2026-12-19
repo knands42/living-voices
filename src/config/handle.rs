@@ -2,10 +2,9 @@ use std::io::Error as IoError;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
-use super::{
-    CONFIG_FILE, DB_FILE, ImageModel, Settings, TextModel, TextRole, base_dir, load_settings,
-};
+use super::{ImageModel, Settings, TextModel, TextRole, load_settings};
 use crate::provision::llama::layout::narrator_has_own_weights;
+use crate::workspace::RuntimePaths;
 
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -13,6 +12,7 @@ pub struct Config {
     pub config_dir: PathBuf,
     pub config_file: PathBuf,
     pub db_path: PathBuf,
+    pub paths: RuntimePaths,
     pub text_role: TextRole,
 }
 
@@ -23,6 +23,7 @@ impl Default for Config {
             config_dir: PathBuf::new(),
             config_file: PathBuf::new(),
             db_path: PathBuf::new(),
+            paths: RuntimePaths::default(),
             text_role: TextRole::default(),
         }
     }
@@ -30,8 +31,13 @@ impl Default for Config {
 
 impl Config {
     pub fn new() -> Result<Self, IoError> {
-        let config_dir = base_dir().to_path_buf();
-        let config_file = config_dir.join(CONFIG_FILE);
+        Self::from_paths(RuntimePaths::resolve())
+    }
+
+    pub fn from_paths(paths: RuntimePaths) -> Result<Self, IoError> {
+        let config_dir = paths.config_dir().to_path_buf();
+        let config_file = paths.config_file().to_path_buf();
+        let db_path = paths.db_path();
 
         if !config_file.exists() {
             log::info!(
@@ -41,18 +47,18 @@ impl Config {
             Settings::write_template(&config_file)?;
         }
 
-        let mut settings = load_settings(&config_dir, &config_file);
+        let mut settings = load_settings(&paths);
         if settings.models.image.output_dir.is_relative() {
             settings.models.image.output_dir = config_dir.join(&settings.models.image.output_dir);
         }
         log::info!("Config loaded from {}", config_file.display());
-        let db_path = config_dir.join(DB_FILE);
 
         Ok(Self {
             settings,
             config_dir,
             config_file,
             db_path,
+            paths,
             text_role: TextRole::default(),
         })
     }
@@ -170,6 +176,10 @@ impl ConfigHandle {
 
     pub fn db_path(&self) -> PathBuf {
         self.read().db_path.clone()
+    }
+
+    pub fn paths(&self) -> RuntimePaths {
+        self.read().paths.clone()
     }
 
     pub fn needs_setup(&self) -> bool {

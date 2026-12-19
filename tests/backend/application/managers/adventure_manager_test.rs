@@ -748,6 +748,7 @@ mod packaging {
         use living_voices::backend::application::gallery::adventure_gallery::AdventureGallery;
         use living_voices::backend::application::gallery::character_gallery::CharacterGallery;
         use living_voices::config::{Config, ConfigHandle};
+        use living_voices::workspace::RuntimePaths;
 
         let (pool, _db) = setup_db().await;
         let state = SharedState::new();
@@ -769,13 +770,16 @@ mod packaging {
             EnginesHandle::detached(),
             adventure_gallery.clone(),
         );
+        let paths = RuntimePaths::default();
         let schema_exporter = SchemaExporter::new(
+            paths.clone(),
             character_gallery.clone(),
             adventure_gallery.clone(),
             adventure_manager.clone(),
         )
         .with_export_dir(&export_dir);
         let schema_importer = SchemaImporter::new(
+            paths,
             character_gallery,
             adventure_gallery,
             adventure_manager.clone(),

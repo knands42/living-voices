@@ -28,7 +28,8 @@ use living_voices::backend::persistence::{
     narrator_persistence::insert_default_narrator,
     state_persistence::upsert_state,
 };
-use living_voices::config::{ConfigHandle, ImageModel};
+use living_voices::config::ConfigHandle;
+use living_voices::workspace::RuntimePaths;
 use sqlx::SqlitePool;
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Write};
@@ -234,6 +235,7 @@ pub fn adventure_manager(pool: &SqlitePool, gallery: &Path) -> AdventureManager 
 
 pub fn importer(pool: &SqlitePool, gallery: &Path) -> SchemaImporter {
     SchemaImporter::new(
+        RuntimePaths::resolve(),
         CharacterGallery::new(gallery),
         AdventureGallery::new(gallery),
         adventure_manager(pool, gallery),
@@ -303,7 +305,8 @@ pub async fn exported(name: &str) -> Exported {
 
     // one adapter name per test, so the shared engine loras dir never races
     let adapter_name = format!("{name}.safetensors");
-    let adapter = ImageModel::loras_dir().join(&adapter_name);
+    let paths = RuntimePaths::resolve();
+    let adapter = paths.comfy_loras_dir().join(&adapter_name);
     std::fs::create_dir_all(adapter.parent().expect("loras dir")).expect("create loras dir");
     std::fs::write(&adapter, b"weights").expect("stage adapter");
 
@@ -319,6 +322,7 @@ pub async fn exported(name: &str) -> Exported {
     seed_fixture(&pool, &adventure, &act, &state, &fact).await;
     let manager = adventure_manager(&pool, &gallery);
     let exporter = SchemaExporter::new(
+        paths,
         CharacterGallery::new(&gallery),
         AdventureGallery::new(&gallery),
         manager,

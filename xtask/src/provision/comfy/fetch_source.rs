@@ -1,3 +1,4 @@
+use crate::build_paths;
 use std::fs;
 use std::process::Command;
 
@@ -40,11 +41,11 @@ impl Step for FetchSourceStep {
 
 impl FetchSourceStep {
     fn fetch_source() -> Result<(), String> {
-        let dir = comfy_dir();
+        let dir = comfy_dir(&build_paths());
         let repo = crate::env_or("COMFY_REPO", COMFY_REPO);
         let commit = crate::env_or("COMFY_COMMIT", COMFY_COMMIT);
 
-        if !comfy_main().is_file() {
+        if !comfy_main(&build_paths()).is_file() {
             cmd::run(
                 Command::new("git")
                     .args(["clone", "--filter=blob:none", "--no-checkout"])

@@ -1,6 +1,6 @@
 [package]
 name = "living-voices"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
 
 [lib]
@@ -9,6 +9,9 @@ path = "src/lib.rs"
 
 [workspace]
 members = ["apps/gui", "apps/cli", "xtask"]
+
+[workspace.package]
+version = "0.1.0"
 
 
 [dependencies]

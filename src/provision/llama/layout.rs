@@ -1,5 +1,4 @@
-use crate::config::base_dir;
-use crate::provision::bundled;
+use crate::workspace::RuntimePaths;
 use std::path::PathBuf;
 
 pub const CHAT_MODEL_FILE: &str = "Llama-3.1-8B-Stheno-v3.4-Q5_K_M.gguf";
@@ -53,18 +52,18 @@ pub fn narrator_has_own_weights() -> bool {
     NARRATOR_MODEL_FILE != CHAT_MODEL_FILE
 }
 
-pub fn llama_dir() -> PathBuf {
-    base_dir().join("llama")
+pub fn llama_dir(paths: &RuntimePaths) -> PathBuf {
+    paths.llama_dir()
 }
 
-pub fn llama_models_dir() -> PathBuf {
-    llama_dir().join("models")
+pub fn llama_models_dir(paths: &RuntimePaths) -> PathBuf {
+    paths.llama_models_dir()
 }
 
-pub fn llama_server_binary() -> PathBuf {
+pub fn llama_server_binary(paths: &RuntimePaths) -> PathBuf {
     #[cfg(windows)]
-    return bundled(&format!("llama/{LLAMA_SERVER_BIN}.exe"));
+    return paths.bundled(&format!("llama/{LLAMA_SERVER_BIN}.exe"));
 
     #[cfg(not(windows))]
-    bundled(&format!("llama/{LLAMA_SERVER_BIN}"))
+    paths.bundled(&format!("llama/{LLAMA_SERVER_BIN}"))
 }

@@ -14,6 +14,10 @@ mod progress;
 mod provision;
 mod release;
 
+pub(crate) fn build_paths() -> living_voices::workspace::RuntimePaths {
+    living_voices::workspace::RuntimePaths::at(living_voices::workspace::repo_root())
+}
+
 const USAGE: &str = "\
 usage: cargo xtask <task> [step]
 

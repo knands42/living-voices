@@ -6,6 +6,7 @@ use super::layout::{
     llama_dir, llama_models_dir,
 };
 use crate::provision::fetch;
+use crate::workspace::RuntimePaths;
 
 fn is_present_at(path: &Path, file: &str) -> bool {
     path.file_name().is_some_and(|name| name == file) && path.is_file()
@@ -37,48 +38,62 @@ where
     Ok(path)
 }
 
-pub async fn ensure<F>(file: &str, url: &str, on_progress: F) -> Result<PathBuf, String>
+pub async fn ensure<F>(
+    paths: &RuntimePaths,
+    file: &str,
+    url: &str,
+    on_progress: F,
+) -> Result<PathBuf, String>
 where
     F: FnMut(String, u64, Option<u64>),
 {
-    ensure_in(llama_models_dir(), file, url, on_progress).await
+    ensure_in(llama_models_dir(paths), file, url, on_progress).await
 }
 
-pub async fn ensure_cast_model<F>(on_progress: F) -> Result<PathBuf, String>
+pub async fn ensure_cast_model<F>(paths: &RuntimePaths, on_progress: F) -> Result<PathBuf, String>
 where
     F: FnMut(String, u64, Option<u64>),
 {
-    ensure(CHAT_MODEL_FILE, CHAT_MODEL_URL, on_progress).await
+    ensure(paths, CHAT_MODEL_FILE, CHAT_MODEL_URL, on_progress).await
 }
 
-pub async fn ensure_narrator_model<F>(on_progress: F) -> Result<PathBuf, String>
+pub async fn ensure_narrator_model<F>(
+    paths: &RuntimePaths,
+    on_progress: F,
+) -> Result<PathBuf, String>
 where
     F: FnMut(String, u64, Option<u64>),
 {
-    ensure(NARRATOR_MODEL_FILE, NARRATOR_MODEL_URL, on_progress).await
+    ensure(paths, NARRATOR_MODEL_FILE, NARRATOR_MODEL_URL, on_progress).await
 }
 
-pub async fn ensure_persona_model<F>(on_progress: F) -> Result<PathBuf, String>
+pub async fn ensure_persona_model<F>(
+    paths: &RuntimePaths,
+    on_progress: F,
+) -> Result<PathBuf, String>
 where
     F: FnMut(String, u64, Option<u64>),
 {
-    ensure(PERSONA_MODEL_FILE, PERSONA_MODEL_URL, on_progress).await
+    ensure(paths, PERSONA_MODEL_FILE, PERSONA_MODEL_URL, on_progress).await
 }
 
-pub async fn ensure_memory_model<F>(on_progress: F) -> Result<PathBuf, String>
+pub async fn ensure_memory_model<F>(paths: &RuntimePaths, on_progress: F) -> Result<PathBuf, String>
 where
     F: FnMut(String, u64, Option<u64>),
 {
-    ensure(MEMORY_MODEL_FILE, MEMORY_MODEL_URL, on_progress).await
+    ensure(paths, MEMORY_MODEL_FILE, MEMORY_MODEL_URL, on_progress).await
 }
 
 /// The voice adapters the builder offers out of the box. They come down with the
 /// models because each one only fits the llama-3.1-8b base the chat engine serves.
-pub async fn ensure_adapters<F>(mut on_progress: F) -> Result<Vec<PathBuf>, String>
+pub async fn ensure_adapters<F>(
+    paths: &RuntimePaths,
+    mut on_progress: F,
+) -> Result<Vec<PathBuf>, String>
 where
     F: FnMut(String, u64, Option<u64>),
 {
-    let dir = llama_dir().join("loras");
+    let dir = llama_dir(paths).join("loras");
     let mut paths = Vec::with_capacity(PROVIDED_ADAPTERS.len());
 
     for file in PROVIDED_ADAPTERS {

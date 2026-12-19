@@ -1,4 +1,5 @@
 use living_voices::config::{Config, ConfigHandle, ImageModel, Settings, TextModel, TextRole};
+use living_voices::workspace::RuntimePaths;
 
 fn blank_config() -> Config {
     Config::default()
@@ -241,8 +242,9 @@ fn a_spawned_endpoint_is_published_without_touching_the_file() {
 #[test]
 fn adapters_live_in_their_engine_loras_dir_and_the_dir_is_created() {
     // when each model resolves its adapter directory
-    let image = ImageModel::loras_dir();
-    let text = TextModel::loras_dir();
+    let paths = RuntimePaths::resolve();
+    let image = ImageModel::loras_dir(&paths);
+    let text = TextModel::loras_dir(&paths);
 
     // then each lands beside its engine's models, and exists for the next copy
     assert!(image.ends_with("comfyui/models/loras"), "{image:?}");

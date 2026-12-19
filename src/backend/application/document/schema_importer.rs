@@ -19,7 +19,7 @@ use crate::backend::application::managers::adventure_manager::{
     AdventureManager, AdventureManagerError,
 };
 use crate::backend::domain::lora::LoraKind;
-use crate::config::{ImageModel, TextModel};
+use crate::workspace::RuntimePaths;
 
 #[derive(thiserror::Error, Debug)]
 pub enum SchemaImporterError {
@@ -57,11 +57,13 @@ pub enum SchemaImporterError {
 pub struct SchemaImporter {
     pub character_gallery: CharacterGallery,
     pub adventure_gallery: AdventureGallery,
+    paths: RuntimePaths,
     adventure_manager: AdventureManager,
 }
 
 impl SchemaImporter {
     pub fn new(
+        paths: RuntimePaths,
         character_gallery: CharacterGallery,
         adventure_gallery: AdventureGallery,
         adventure_manager: AdventureManager,
@@ -69,6 +71,7 @@ impl SchemaImporter {
         Self {
             character_gallery,
             adventure_gallery,
+            paths,
             adventure_manager,
         }
     }
@@ -153,7 +156,7 @@ impl SchemaImporter {
                 .character_gallery
                 .character_directory(title, character)
                 .join(file),
-            Packaged::Adapter { kind, file } => loras_dir(kind).join(file),
+            Packaged::Adapter { kind, file } => loras_dir(&self.paths, kind).join(file),
             Packaged::Banner { file } => self
                 .adventure_gallery
                 .adventure_presentation_dir(title)
@@ -227,10 +230,10 @@ fn lora_kind(folder: &str) -> Option<LoraKind> {
         .find(|kind| lora_folder(*kind) == folder)
 }
 
-fn loras_dir(kind: LoraKind) -> PathBuf {
+fn loras_dir(paths: &RuntimePaths, kind: LoraKind) -> PathBuf {
     match kind {
-        LoraKind::Image => ImageModel::loras_dir(),
-        LoraKind::Text => TextModel::loras_dir(),
+        LoraKind::Image => paths.comfy_loras_dir(),
+        LoraKind::Text => paths.llama_loras_dir(),
     }
 }
 

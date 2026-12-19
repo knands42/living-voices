@@ -1,3 +1,4 @@
+use crate::build_paths;
 use std::path::PathBuf;
 
 use living_voices::provision::comfy::layout::{comfy_dir, comfy_python};
@@ -52,7 +53,7 @@ impl Step for FetchPythonStep {
 
 impl FetchPythonStep {
     async fn fetch_python() -> Result<(), String> {
-        let python = comfy_python();
+        let python = comfy_python(&build_paths());
         if python.is_file() {
             println!("interpreter: {} (cached)", python.display());
             return Ok(());
@@ -85,8 +86,8 @@ impl FetchPythonStep {
             ));
         }
 
-        remove_dir_all(&comfy_dir().join("python"))?;
-        extract_tar_gz(&tarball, &comfy_dir())?;
+        remove_dir_all(&comfy_dir(&build_paths()).join("python"))?;
+        extract_tar_gz(&tarball, &comfy_dir(&build_paths()))?;
 
         if !python.is_file() {
             return Err(format!(
