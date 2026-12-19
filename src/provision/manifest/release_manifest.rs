@@ -4,9 +4,9 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use super::build_info::BuildInfo;
+use super::engine_store::Component;
 use crate::backend::application::document::schema_sign::hash_only;
-use crate::build_info::BuildInfo;
-use crate::engine_store::Component;
 use crate::provision::comfy::layout::comfy_bundle_name;
 use crate::provision::llama::layout::text_engine_id;
 

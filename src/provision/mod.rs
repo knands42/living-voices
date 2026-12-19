@@ -3,6 +3,7 @@ pub(crate) mod entrypoint;
 mod extract;
 pub mod fetch;
 pub mod llama;
+pub mod manifest;
 mod system_check;
 mod util;
 

@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use crate::engine_store::{Component, EngineStore};
+use crate::provision::manifest::engine_store::{Component, EngineStore};
 
 const CONFIG_FILE: &str = "config.toml";
 #[cfg(debug_assertions)]

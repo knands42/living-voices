@@ -68,7 +68,7 @@ async fn run() -> Result<(), String> {
 
 fn manifest_step(extra_dirs: &[String]) -> Result<(), String> {
     let output_dir = release::dist_dir();
-    let mut manifest = living_voices::release_manifest::ReleaseManifest::current();
+    let mut manifest = living_voices::provision::manifest::ReleaseManifest::current();
     manifest.collect_dir(&output_dir)?;
     for dir in extra_dirs {
         manifest.collect_dir(std::path::Path::new(dir))?;

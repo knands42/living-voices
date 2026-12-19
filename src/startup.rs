@@ -2,9 +2,9 @@ use crate::app::App;
 use crate::backend::PersistenceError;
 use crate::backend::application::port::image_port::ImageError;
 use crate::backend::{apply_schema, inspect_schema, open_pool};
-use crate::build_info::BuildInfo;
 use crate::config::{Config, ConfigHandle};
 use crate::provision::Gpu;
+use crate::provision::manifest::BuildInfo;
 use crate::workspace::RuntimePaths;
 
 const APP_NAME: &str = "Living Voices";
