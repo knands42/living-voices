@@ -6,6 +6,7 @@ use crate::backend::application::port::image_port::ImagePort;
 use crate::backend::application::port::memory_port::{ActCloserPort, MemoryDistillerPort};
 use crate::config::ConfigHandle;
 use crate::provision::Gpu;
+use crate::provision::manifest::UpdateCoordinator;
 use crate::ui::layout;
 use crate::ui::pages::{Event, Page, builder, chat, main_hub, setup};
 
@@ -57,6 +58,7 @@ impl<
         open_setup: bool,
     ) -> (Self, Task<Message>) {
         let handle = tokio::runtime::Handle::current();
+        let updater = UpdateCoordinator::new(config.paths());
 
         let (chat, _chat_task) = chat::State::boot(
             ctx.adventure_manager.clone(),
@@ -72,6 +74,7 @@ impl<
             ctx.schema_importer.clone(),
             ctx.adventure_gallery.clone(),
             ctx.character_manager.gallery().clone(),
+            updater,
             handle.clone(),
         );
         let (builder, builder_task) = builder::State::boot(
@@ -190,15 +193,20 @@ impl<
 
     pub fn subscription(&self) -> iced::Subscription<Message> {
         let resizes = iced::event::listen_with(input);
+        let updates = self.main_hub.subscription().map(Message::MainHub);
 
         match self.page {
-            Page::Setup => {
-                iced::Subscription::batch([self.setup.subscription().map(Message::Setup), resizes])
-            }
-            Page::Chat => {
-                iced::Subscription::batch([self.chat.subscription().map(Message::Chat), resizes])
-            }
-            Page::MainHub | Page::Builder => resizes,
+            Page::Setup => iced::Subscription::batch([
+                updates,
+                self.setup.subscription().map(Message::Setup),
+                resizes,
+            ]),
+            Page::Chat => iced::Subscription::batch([
+                updates,
+                self.chat.subscription().map(Message::Chat),
+                resizes,
+            ]),
+            Page::MainHub | Page::Builder => iced::Subscription::batch([updates, resizes]),
         }
     }
 

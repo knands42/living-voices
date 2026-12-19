@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use crate::backend::domain::adventure::{AdventureStatus, AdventureSummary, OngoingAdventure};
+use crate::provision::manifest::UpdateAvailable;
 use crate::ui::pages::main_hub::{Message, State};
 use crate::ui::{common, theme};
 use iced::border::Radius;
@@ -684,6 +685,43 @@ fn empty_state() -> Element<'static, Message> {
         .align_x(Alignment::Center)
         .align_y(Alignment::Center)
         .into()
+}
+
+// --- update notice ---------------------------------------------------------
+
+pub fn update_banner(update: &UpdateAvailable) -> Element<'_, Message> {
+    let changes = update
+        .changes()
+        .iter()
+        .map(|change| change.label())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let detail = if update.app_changed {
+        format!("Living Voices {} — {changes}", update.manifest.app.version)
+    } else {
+        format!("New engines — {changes}")
+    };
+
+    container(
+        row![
+            text("Update available")
+                .size(11.5)
+                .color(theme::GOLD)
+                .font(common::semibold()),
+            text(detail).size(11.5).color(theme::TEXT_MUTED),
+            Space::new().width(Length::Fill),
+            button(text("×").size(14.0))
+                .padding([2.0, 8.0])
+                .style(theme::back_button)
+                .on_press(Message::UpdateDismissed),
+        ]
+        .spacing(10.0)
+        .align_y(Alignment::Center),
+    )
+    .padding([7.0, 12.0])
+    .width(Length::Fill)
+    .style(move |_theme| theme::callout(theme::GOLD, 0.75))
+    .into()
 }
 
 // --- the username pop-up --------------------------------------------------

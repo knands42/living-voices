@@ -5,6 +5,8 @@ mod preview;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use iced::futures::SinkExt;
+use iced::futures::channel::mpsc::Sender;
 use iced::widget::image;
 use iced::widget::{Stack, column, container, text};
 use iced::{Element, Length, Task};
@@ -20,8 +22,11 @@ use crate::backend::domain::adventure::{
     Adventure, AdventureStatus, AdventureSummary, OngoingAdventure,
 };
 use crate::backend::domain::character::ImageFraming;
+use crate::provision::manifest::update::{CHECK_INTERVAL, UpdateAvailable, UpdateCoordinator};
 use crate::ui::layout;
-use crate::ui::pages::main_hub::body::{body, import_popup, new_adventure_popup, username_popup};
+use crate::ui::pages::main_hub::body::{
+    body, import_popup, new_adventure_popup, update_banner, username_popup,
+};
 use crate::ui::pages::main_hub::header::header;
 use crate::ui::pages::main_hub::preview::{
     AdventurePreview, PreviewCast, PreviewState, adventure_preview_popup,
@@ -100,6 +105,9 @@ pub enum Message {
     UsernameSubmitted,
     UsernameCancelled,
     UsernameSaved(Result<String, String>),
+    CheckForUpdate,
+    UpdateChecked(Result<Option<UpdateAvailable>, String>),
+    UpdateDismissed,
     Escape,
     Noop,
 }
@@ -161,6 +169,10 @@ pub struct State {
     import_name_token: u64,
     import_status: Option<String>,
     importing: bool,
+    updater: UpdateCoordinator,
+    checking_update: bool,
+    available_update: Option<UpdateAvailable>,
+    update_dismissed: bool,
     window_width: f32,
     window_height: f32,
 }
@@ -173,6 +185,7 @@ impl State {
         schema_importer: SchemaImporter,
         adventure_gallery: AdventureGallery,
         character_gallery: CharacterGallery,
+        updater: UpdateCoordinator,
         handle: tokio::runtime::Handle,
     ) -> (Self, Task<Message>) {
         let state = Self {
@@ -204,6 +217,10 @@ impl State {
             import_name_token: 0,
             import_status: None,
             importing: false,
+            updater,
+            checking_update: false,
+            available_update: None,
+            update_dismissed: false,
             window_width: layout::DEFAULT_WINDOW.width,
             window_height: layout::DEFAULT_WINDOW.height,
         };
@@ -525,6 +542,37 @@ impl State {
                 }
                 Err(error) => log::error!("could not save username: {error}"),
             },
+            Message::CheckForUpdate => {
+                if self.checking_update {
+                    return (Task::none(), Event::None);
+                }
+                self.checking_update = true;
+                return (self.check_update(), Event::None);
+            }
+            Message::UpdateChecked(result) => {
+                self.checking_update = false;
+                match result {
+                    Ok(Some(update)) => {
+                        if self.available_update.as_ref() != Some(&update) {
+                            self.update_dismissed = false;
+                        }
+                        let changes = update
+                            .changes()
+                            .iter()
+                            .map(|change| change.label())
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        log::info!("update available: {changes}");
+                        self.available_update = Some(update);
+                    }
+                    Ok(None) => {
+                        self.available_update = None;
+                        self.update_dismissed = false;
+                    }
+                    Err(error) => log::debug!("could not check for updates: {error}"),
+                }
+            }
+            Message::UpdateDismissed => self.update_dismissed = true,
             Message::Escape => {
                 if self.username_open {
                     self.username_open = false;
@@ -558,8 +606,37 @@ impl State {
         (Task::none(), Event::None)
     }
 
+    pub fn subscription(&self) -> iced::Subscription<Message> {
+        iced::Subscription::run(update_stream)
+    }
+
+    fn check_update(&self) -> Task<Message> {
+        let handle = self.handle.clone();
+        let updater = self.updater.clone();
+
+        Task::perform(
+            on_tokio(handle, async move {
+                updater
+                    .check_for_update()
+                    .await
+                    .map_err(|err| err.to_string())
+            }),
+            |result| {
+                Message::UpdateChecked(match result {
+                    Some(result) => result,
+                    None => Err("update check task failed".to_string()),
+                })
+            },
+        )
+    }
+
     pub fn view(&self) -> Element<'_, Message> {
         let mut content = column![header(self)];
+        if !self.update_dismissed
+            && let Some(update) = self.available_update.as_ref()
+        {
+            content = content.push(update_banner(update));
+        }
         if let Some(status) = self.export_status.as_deref() {
             content = content.push(
                 text(status)
@@ -955,4 +1032,15 @@ fn loaded<T: Default>(result: Option<Result<T, AdventureManagerError>>, what: &'
         }
         None => T::default(),
     }
+}
+
+fn update_stream() -> impl iced::futures::Stream<Item = Message> {
+    iced::stream::channel(1, move |mut output: Sender<Message>| async move {
+        loop {
+            if output.send(Message::CheckForUpdate).await.is_err() {
+                break;
+            }
+            futures_timer::Delay::new(CHECK_INTERVAL).await;
+        }
+    })
 }

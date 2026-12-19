@@ -105,30 +105,6 @@ impl UpdateCoordinator {
         }
     }
 
-    pub fn manifest_url(&self) -> &str {
-        &self.manifest_url
-    }
-
-    pub fn compare(&self, remote: &ReleaseManifest) -> Option<UpdateAvailable> {
-        let build = BuildInfo::current();
-        let store = self.paths.engine_store();
-
-        let app_changed = remote.app.version != build.app_version;
-        let schema_changed = remote.app.schema_version != build.schema_version;
-        let text_engine_changed = remote.engines.text.id != store.active_id(Component::Text);
-        let media_engine_changed = remote.engines.media.id != store.active_id(Component::Media);
-
-        let update = UpdateAvailable {
-            manifest: remote.clone(),
-            app_changed,
-            schema_changed,
-            text_engine_changed,
-            media_engine_changed,
-        };
-
-        update.has_changes().then_some(update)
-    }
-
     pub async fn check_for_update(&self) -> Result<Option<UpdateAvailable>, UpdateError> {
         let manifest = self.fetch_remote_manifest().await?;
         Ok(self.compare(&manifest))
@@ -156,8 +132,31 @@ impl UpdateCoordinator {
             .map_err(|err| UpdateError::Manifest(err.to_string()))
     }
 
-    /// Applying updates lands here next; for now the check only reports them.
-    pub async fn fetch_update(&self, _update: &UpdateAvailable) -> Result<(), UpdateError> {
+    async fn fetch_update(&self, _update: &UpdateAvailable) -> Result<(), UpdateError> {
         Ok(())
+    }
+
+    fn compare(&self, remote: &ReleaseManifest) -> Option<UpdateAvailable> {
+        let build = BuildInfo::current();
+        let store = self.paths.engine_store();
+
+        let app_changed = remote.app.version != build.app_version;
+        let schema_changed = remote.app.schema_version != build.schema_version;
+        let text_engine_changed = remote.engines.text.id != store.active_id(Component::Text);
+        let media_engine_changed = remote.engines.media.id != store.active_id(Component::Media);
+
+        let update = UpdateAvailable {
+            manifest: remote.clone(),
+            app_changed,
+            schema_changed,
+            text_engine_changed,
+            media_engine_changed,
+        };
+
+        update.has_changes().then_some(update)
+    }
+
+    fn manifest_url(&self) -> &str {
+        &self.manifest_url
     }
 }
