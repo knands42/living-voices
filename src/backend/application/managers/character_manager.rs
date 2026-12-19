@@ -245,6 +245,24 @@ impl<PROMPT: PromptPort, IMAGE: ImagePort> CharacterManager<PROMPT, IMAGE> {
         Some(Lora { name, scale, kind })
     }
 
+    pub async fn get_default_loras(&self) -> Result<Vec<Lora>, CharacterManagerError> {
+        let text_loras = Lora::DEFAULT_TEXT_LORAS
+            .iter()
+            .map(|name| Lora::text(name.to_string(), Lora::DEFAULT_SCALE))
+            .collect::<Vec<Lora>>();
+
+        Ok(text_loras)
+    }
+
+    fn adapter_dir(&self, kind: LoraKind) -> std::path::PathBuf {
+        match kind {
+            LoraKind::Image => ImageModel::loras_dir(),
+            LoraKind::Text => TextModel::loras_dir(),
+        }
+    }
+}
+
+impl<PROMPT: PromptPort, IMAGE: ImagePort> CharacterManager<PROMPT, IMAGE> {
     pub async fn create_character_body_prompt(
         &self,
         character: &Character,
@@ -468,13 +486,6 @@ impl<PROMPT: PromptPort, IMAGE: ImagePort> CharacterManager<PROMPT, IMAGE> {
         }
 
         Ok(())
-    }
-
-    fn adapter_dir(&self, kind: LoraKind) -> std::path::PathBuf {
-        match kind {
-            LoraKind::Image => ImageModel::loras_dir(),
-            LoraKind::Text => TextModel::loras_dir(),
-        }
     }
 }
 

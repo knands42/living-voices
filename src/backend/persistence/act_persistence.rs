@@ -78,7 +78,7 @@ pub async fn get_acts(
         .fetch_all(&mut *conn)
         .await?;
 
-    row.into_iter().rev().map(Act::try_from).collect()
+    row.into_iter().map(Act::try_from).collect()
 }
 
 pub async fn get_active_act(

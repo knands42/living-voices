@@ -1,29 +1,10 @@
 use chrono::Utc;
+use fixtures::*;
 use living_voices::backend::application::gallery::adventure_gallery::AdventureGallery;
 use living_voices::backend::domain::adventure::{Adventure, AdventureStatus};
 use living_voices::backend::domain::lore::Lore;
 use living_voices::backend::domain::narrator::Narrator;
 use uuid::Uuid;
-
-fn adventure() -> Adventure {
-    let id = Uuid::new_v4();
-
-    Adventure::new(
-        id,
-        "Salt & Ash",
-        "A drowned city",
-        Narrator::new(Uuid::new_v4(), id, "The Keeper", "hushed"),
-        "tense",
-        Lore::new(Uuid::new_v4(), ""),
-        AdventureStatus::Draft,
-        Utc::now(),
-        Utc::now(),
-    )
-}
-
-fn root() -> std::path::PathBuf {
-    std::env::temp_dir().join(format!("living_voices_gallery_{}", Uuid::new_v4()))
-}
 
 #[test]
 fn the_gallery_lists_presentation_then_scenes_in_shot_order() {
@@ -98,4 +79,28 @@ fn an_adventure_without_images_lists_nothing() {
     assert_eq!(cover, None);
 
     let _ = std::fs::remove_dir_all(root);
+}
+
+mod fixtures {
+    use super::*;
+
+    pub(super) fn adventure() -> Adventure {
+        let id = Uuid::new_v4();
+
+        Adventure::new(
+            id,
+            "Salt & Ash",
+            "A drowned city",
+            Narrator::new(Uuid::new_v4(), id, "The Keeper", "hushed"),
+            "tense",
+            Lore::new(Uuid::new_v4(), ""),
+            AdventureStatus::Draft,
+            Utc::now(),
+            Utc::now(),
+        )
+    }
+
+    pub(super) fn root() -> std::path::PathBuf {
+        std::env::temp_dir().join(format!("living_voices_gallery_{}", Uuid::new_v4()))
+    }
 }

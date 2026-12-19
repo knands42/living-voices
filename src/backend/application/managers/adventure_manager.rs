@@ -658,7 +658,19 @@ impl AdventureManager {
         Ok(adventure_id)
     }
 
-    pub async fn reset_adventure(&self, adventure_id: Uuid) -> Result<(), AdventureManagerError> {
+    pub async fn delete_adventure_session(
+        &self,
+        adventure_id: Uuid,
+        session_id: Uuid,
+    ) -> Result<(), AdventureManagerError> {
+        todo!()
+    }
+
+    pub async fn reset_adventure_session(
+        &self,
+        adventure_id: Uuid,
+        session_id: Uuid,
+    ) -> Result<(), AdventureManagerError> {
         todo!()
     }
 
@@ -784,11 +796,6 @@ impl AdventureManager {
 
         log::info!("adventure duplicated: {adventure_id} -> {new_id} '{title}'");
         Ok(new_id)
-    }
-
-    pub async fn get_player_username(&self) -> Result<String, AdventureManagerError> {
-        let mut conn = self.pool.acquire().await.map_err(PersistenceError::from)?;
-        Ok(get_username(&mut conn).await?)
     }
 }
 

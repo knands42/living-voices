@@ -7,6 +7,7 @@ use crate::backend::application::document::schema_importer::SchemaImporter;
 use crate::backend::application::gallery::adventure_gallery::AdventureGallery;
 use crate::backend::application::gallery::character_gallery::CharacterGallery;
 use crate::backend::application::managers::message::message_manager::MessageManager;
+use crate::backend::application::managers::user_manager::UserManager;
 use crate::backend::application::port::chat_port::{ChatPort, NarratorPort, PromptPort};
 use crate::backend::application::port::image_port::{ImageError, ImagePort};
 use crate::backend::application::port::memory_port::{ActCloserPort, MemoryDistillerPort};
@@ -30,6 +31,7 @@ pub struct AppContext<
     I: ImagePort + Clone + 'static,
 > {
     pub adventure_manager: AdventureManager,
+    pub user_manager: UserManager,
     pub schema_exporter: SchemaExporter,
     pub schema_importer: SchemaImporter,
     pub character_manager: CharacterManager<P, I>,
@@ -106,6 +108,7 @@ fn build_context(
     let character_gallery = CharacterGallery::new(gallery_root.clone());
     let adventure_gallery = AdventureGallery::new(gallery_root.clone());
 
+    let user_manager = UserManager::new(state.clone(), pool.clone());
     let adventures = AdventureManager::new(
         state.clone(),
         pool.clone(),
@@ -149,6 +152,7 @@ fn build_context(
 
     Ok(AppContext {
         adventure_manager: adventures,
+        user_manager,
         schema_exporter,
         schema_importer,
         character_manager: characters,

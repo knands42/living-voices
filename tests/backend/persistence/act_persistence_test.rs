@@ -64,7 +64,10 @@ async fn get_act_returns_every_act() {
     let mut conn = pool.acquire().await.expect("acquire");
 
     let acts = get_acts(&mut conn, adventure.id).await.expect("get acts");
-    assert_eq!(acts.len(), 2);
+    assert_eq!(
+        acts.iter().map(|act| act.ordinal).collect::<Vec<_>>(),
+        vec![1, 2]
+    );
 }
 
 #[tokio::test]

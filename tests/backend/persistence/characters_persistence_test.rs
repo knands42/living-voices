@@ -1,3 +1,4 @@
+use fixtures::*;
 use sqlx::sqlite::SqlitePool;
 use uuid::Uuid;
 
@@ -9,14 +10,6 @@ use living_voices::backend::persistence::characters_persistence::{
     insert_character, update_appearance_current_body, update_appearance_current_outfit,
     update_character,
 };
-
-async fn setup_adventure(pool: &SqlitePool) -> Uuid {
-    let mut conn = pool.acquire().await.expect("acquire");
-    insert_adventure(&mut conn, Uuid::new_v4(), "A", "B", "", "", vec![])
-        .await
-        .expect("insert adventure")
-        .id
-}
 
 #[tokio::test]
 async fn insert_character_persists_core_columns() {
@@ -344,4 +337,16 @@ async fn lore_and_loras_round_trip_through_insert_and_update() {
             .expect("read character");
     assert_eq!(lore, "Paid in full.");
     assert_eq!(loras, "[]");
+}
+
+mod fixtures {
+    use super::*;
+
+    pub(super) async fn setup_adventure(pool: &SqlitePool) -> Uuid {
+        let mut conn = pool.acquire().await.expect("acquire");
+        insert_adventure(&mut conn, Uuid::new_v4(), "A", "B", "", "", vec![])
+            .await
+            .expect("insert adventure")
+            .id
+    }
 }

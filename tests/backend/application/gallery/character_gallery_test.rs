@@ -1,37 +1,11 @@
 use chrono::Utc;
+use fixtures::*;
 use living_voices::backend::application::gallery::character_gallery::CharacterGallery;
 use living_voices::backend::domain::adventure::{Adventure, AdventureStatus};
 use living_voices::backend::domain::character::{Character, CharacterStatus, ImageFraming};
 use living_voices::backend::domain::lore::Lore;
 use living_voices::backend::domain::narrator::Narrator;
 use uuid::Uuid;
-
-fn adventure(id: Uuid) -> Adventure {
-    Adventure::new(
-        id,
-        "Salt & Ash",
-        "A drowned city",
-        Narrator::new(Uuid::new_v4(), id, "The Keeper", "hushed"),
-        "tense",
-        Lore::new(Uuid::new_v4(), ""),
-        AdventureStatus::Draft,
-        Utc::now(),
-        Utc::now(),
-    )
-}
-
-fn character(adventure_id: Uuid) -> Character {
-    Character::new(
-        Uuid::new_v4(),
-        "Mara Venn".to_string(),
-        "female".to_string(),
-        adventure_id,
-        "A tide-singer",
-        "",
-        CharacterStatus::Present,
-        false,
-    )
-}
 
 #[test]
 fn prefix_numbers_the_first_shot_zero_and_counts_up_from_there() {
@@ -184,4 +158,35 @@ fn a_character_without_shots_lists_nothing() {
     );
     assert!(gallery.gallery(&adventure.title, &character).is_empty());
     assert!(everything.is_empty());
+}
+
+mod fixtures {
+    use super::*;
+
+    pub(super) fn adventure(id: Uuid) -> Adventure {
+        Adventure::new(
+            id,
+            "Salt & Ash",
+            "A drowned city",
+            Narrator::new(Uuid::new_v4(), id, "The Keeper", "hushed"),
+            "tense",
+            Lore::new(Uuid::new_v4(), ""),
+            AdventureStatus::Draft,
+            Utc::now(),
+            Utc::now(),
+        )
+    }
+
+    pub(super) fn character(adventure_id: Uuid) -> Character {
+        Character::new(
+            Uuid::new_v4(),
+            "Mara Venn".to_string(),
+            "female".to_string(),
+            adventure_id,
+            "A tide-singer",
+            "",
+            CharacterStatus::Present,
+            false,
+        )
+    }
 }

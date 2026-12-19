@@ -19,6 +19,18 @@ pub struct Lora {
 
 impl Lora {
     pub const DEFAULT_SCALE: f32 = 1.0;
+    pub const DEFAULT_TEXT_LORAS: &[&str] = &[
+        "goodness.gguf",
+        "humor.gguf",
+        "impulsiveness.gguf",
+        "loving.gguf",
+        "mathematical.gguf",
+        "nonchalance.gguf",
+        "poeticism.gguf",
+        "remorse.gguf",
+        "sarcasm.gguf",
+        "sycophancy.gguf",
+    ];
 
     pub fn text(name: impl Into<String>, scale: f32) -> Self {
         Self {

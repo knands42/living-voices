@@ -1,17 +1,10 @@
+use fixtures::*;
 use sqlx::sqlite::SqlitePool;
 use uuid::Uuid;
 
 use crate::backend::application::helper::setup_db;
 use living_voices::backend::persistence::adventure_persistence::insert_adventure;
 use living_voices::backend::persistence::narrator_persistence::insert_default_narrator;
-
-async fn setup_adventure(pool: &SqlitePool) -> Uuid {
-    let mut conn = pool.acquire().await.expect("acquire");
-    insert_adventure(&mut conn, Uuid::new_v4(), "A", "B", "", "", vec![])
-        .await
-        .expect("insert adventure")
-        .id
-}
 
 #[tokio::test]
 async fn insert_narrator_persists_name_and_links_to_adventure() {
@@ -32,4 +25,16 @@ async fn insert_narrator_persists_name_and_links_to_adventure() {
             .expect("row");
     assert_eq!(name, "Narrator");
     assert_eq!(linked_adventure_id, adv_id.to_string());
+}
+
+mod fixtures {
+    use super::*;
+
+    pub(super) async fn setup_adventure(pool: &SqlitePool) -> Uuid {
+        let mut conn = pool.acquire().await.expect("acquire");
+        insert_adventure(&mut conn, Uuid::new_v4(), "A", "B", "", "", vec![])
+            .await
+            .expect("insert adventure")
+            .id
+    }
 }

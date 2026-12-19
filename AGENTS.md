@@ -1,24 +1,23 @@
 # AGENTS.md
 
-Local-first roleplay chat app. Rust binary, two front-ends (ratatui TUI + iced GUI) over one
-shared core, SQLite via `sqlx`, all LLMs local (Ollama / ComfyUI, OpenAI-compatible). Read
+Local-first roleplay chat app. Rust workspace: one shared lib plus two front-ends (ratatui TUI +
+iced GUI), SQLite via `sqlx`, all LLMs local (Ollama / ComfyUI, OpenAI-compatible). Read
 `docs/Flow.md` for the wiring map, `docs/design-guide.md` for UI/terminology rules, `README.md`
 for the product overview.
 
 ## Commands
 
-Everything goes through `just` (root `justfile`, importing `comfy-*.just` for model downloads and
-ComfyUI smoke tests).
+Everything goes through `just` (root `justfile`).
 
 | Command | What it does |
 | --- | --- |
+| `just setup` | installs build deps + llvm-tools + `cargo-llvm-cov`, copies `config.toml` to `config-local.toml` |
 | `just build` | `cargo build --workspace` (the root package is the lib only) |
 | `just test` | `cargo test` (offline-safe, see Testing) |
-| `just test-ignored` | `cargo test --test mod -- --ignored --test-threads=1` — LLM/ComfyUI tests; need real servers, **must** stay single-threaded |
-| `just lint` | **only** `cargo fmt`. There is no clippy target; don't claim one exists |
-| `just run-debug` | deletes `*.db*`, stages the gallery fixtures, then runs the debug binary |
-| `just seed-gallery` | copies `tests/assets/adventures` into ComfyUI's output dir; no-ops when either side is missing |
-| `just watch` | `cargo watch -x run` |
+| `just test-ignored` | pulls the required Ollama models (`test-models`), then `cargo test --test mod -- --ignored --test-threads=1` — LLM/ComfyUI tests need real servers, **must** stay single-threaded |
+| `just lint` | `cargo fmt`, then `cargo clippy --fix` |
+| `just run-debug` | builds, stages the gallery fixtures, deletes `*.db*`, then runs `target/debug/living_voices` |
+| `just seed-gallery` | copies `tests/assets/adventures` into `comfyui/output/adventures`; no-ops when either side is missing |
 | `just create-migration <name>` | `sqlx migrate add -r <name>` |
 | `just db` / `just db-tables` / `just db-reset` | sqlite3 shell / list tables / delete `$DB` (default `living_voices.db`) |
 | `just coverage` | `cargo llvm-cov`, ignoring `src/ui/`, `src/cli/`, `app.rs` |
@@ -26,13 +25,11 @@ ComfyUI smoke tests).
 | `just provision-llama` | fetch → extract → cmake build → install `llama/llama-server` |
 | `cargo xtask llama [fetch\|extract\|build\|install]` | those steps themselves, in `xtask/`; `just provision-llama` is a one-line delegate |
 | `just provision-llama-model` | download the GGUF into `llama/models` (same bytes fetched on first run) |
-| `just provision-comfy` | pinned ComfyUI + `comfyui/python` + venv from `comfy-requirements-<linux\|windows>.lock` inside `comfyui/`; models stay in `*-model-all` |
+| `just provision-comfy` | `cargo xtask comfy install` (checkout at the pinned commit, unpack interpreter, venv from lock) then `cargo xtask comfy bundle`; models stay in `*-model-all` |
 | `just provision-comfy-lock` | re-freeze the lock and attach a wheel sha256 per pin (`uv pip compile --generate-hashes`); installs use `--require-hashes`, so bump it when a version/commit/index moves |
-| `just provision-comfy-bundle` | release artifact `provision/comfyui-<version>-<os>.tar.zst` + `.sha256` (no `.git`, no venv, no models) |
-| `cargo xtask comfy install` | the same thing in `xtask/`: checkout at the pinned commit, unpack the interpreter, build `venv/` from the lock |
-| `cargo xtask comfy bundle` | `install` first, then the packing; both `just provision-comfy*` recipes are one-line delegates |
-| `just provision` / `provision-clean` | all of the above / delete `./provision`, `./llama`, `./comfyui` |
-| `just release` | `cargo xtask release`: release build, payload staging, then the host's container (AppDir + AppImage + tarball on Linux) |
+| `cargo xtask comfy install` / `bundle` | the install steps / packing release artifacts into `provision/comfyui-<version>-<os>.tar.zst` + `.sha256` (no `.git`, no venv, no models) |
+| `just provision` / `provision-clean` | install llama + ComfyUI / delete `./provision`, `./llama`, `./comfyui` |
+| `just release` | `cargo xtask release`: release build, payload staging, then AppImage + checksum on Linux or zip + NSIS installer on Windows |
 | `just release-clean` | delete `dist/` |
 
 - `.githooks/pre-commit` runs `cargo fmt`, `git add -u`, then `cargo test` — staged formatting
@@ -51,21 +48,25 @@ ComfyUI smoke tests).
 ```
 src/                        the lib: `cargo build` targets this package only
 src/startup.rs              boot shared by both front-ends: config, store, app, gpu
-apps/gui/src/main.rs        the GUI binary (windows_subsystem on Windows release)
-apps/cli/src/main.rs        the terminal binary (needs its console)
-lib.rs, app.rs              lib root, app bootstrap
+apps/gui/src/main.rs        the GUI binary (`living_voices`; windows_subsystem on Windows release)
+apps/cli/src/main.rs        the terminal binary (`living_voices_cli`, needs its console)
+lib.rs, app.rs              lib root, AppContext / DefaultContext wiring
 src/backend/domain/             pure types, no I/O (no sqlx, no reqwest)
-src/backend/application/        managers + prompt builders + traits
-  port/                         ChatHandler / PromptHandler / ImageHandler / MemoryHandler
+src/backend/application/        managers + prompt builders + engines + document + galleries
+  port/                         ChatPort / NarratorPort / PromptPort / ImagePort / MemoryDistillerPort / ActCloserPort
   context/prompts.rs            every LLM system prompt, as &str consts
   state.rs                      SharedState = Arc<RwLock<AppState>>
+  engines.rs                    EnginesHandle: installs/keeps the local text + image servers
+  document/                     adventure package export/import (json document + zipped assets)
+  gallery/                      adventure/character image paths + shot numbering
 src/backend/persistence/        one file per aggregate, raw sqlx queries
 src/ai/integrations/            adapters: text/{chat,memory,narrator,open_api_client}, image/comfy_image
-src/ui/                         iced GUI: main.rs (iced entry), app.rs (shell + router), pages/ (one per page)
-src/ui/slint_bkp/                the parked Slint GUI, not compiled — reference for the port only
+src/ui/                         iced GUI: main.rs (entry), app.rs (shell + router), pages/ (main_hub, builder, chat, setup)
 src/cli/                        ratatui TUI: draw/ + events/
 src/config/                     one file per TOML section: models, memory, director, setup,
                                 plus settings.rs (the document) and handle.rs (live + shared)
+src/provision/                  runtime engine provisioning: llama + comfy layout/fetch/extract,
+                                system_check (GPU), entrypoint (start/install engines)
 tests/                          mirrors src/, single binary entry tests/mod.rs
 xtask/src/chain.rs              Step/Base/run_chain: the provisioning chain both engines share
 xtask/src/provision/llama/      fetch → extract → build → install, one file per step
@@ -93,11 +94,12 @@ Layering rules the code actually follows:
 - Domain builders are consuming-chained: `Character::new(..).with_appearance(..)` (`None` by
   default, `with_*` sets `Some`).
 - iced: the Elm shape. `Page` is the only navigation state, every change arrives as a
-  `Message`, and `update` returns a `Task<Message>` — never block the UI thread. Each page in
-  `src/ui/pages/` owns its own `State`, `Message` and lifecycle: `boot(deps) -> (Self, Task)`,
-  `update(msg) -> (Task, Event)`, `view(&self)`. `Event` is how a page asks the shell for
-  something (navigate, engines ready); `src/ui/app.rs` is the only place that routes. A new page
-  is a `mod`, a `Page` variant, a `Message` variant, and its `boot` call in `App::boot`.
+  `Message`, and `update` returns `(Task<Message>, Event)` — never block the UI thread. Each page
+  in `src/ui/pages/` owns its own `State`, `Message` and lifecycle: `boot(deps) -> (Self, Task)`,
+  `update(msg) -> (Task, Event)`, `view(&self)` (plus `subscription` where it ticks/streams).
+  `Event` is how a page asks the shell for something (navigate, open builder/chat);
+  `src/ui/app.rs` is the only place that routes it. A new page is a `mod`, a `Page` variant, a
+  `Message` variant, and its `boot` call in `App::boot`.
 
 ## Code style: the code is the comment
 
@@ -121,109 +123,122 @@ Testing).
 - **The two front-ends are two packages under `apps/`, and `windows_subsystem` is per crate.**
   `living-voices-gui` builds `living_voices` with `windows_subsystem = "windows"` on Windows
   release, so it must never print to stdout there — a failure before the window opens is shown in a
-  Win32 message box and written to `living-voices.log`; `living-voices-cli` is a console binary and
-  owns the ratatui loop. Adding frontend code means choosing the package; `living_voices --cli`
-  refuses and names the other binary. Boot both need lives in `src/startup.rs`. Because the workspace
-  root is also the lib package, `cargo build` builds *only* the lib — use `cargo build --workspace`
-  (that is what `just build` does), and `cargo build -p living-voices-gui` when only the shipped
-  binary is needed.
+  Win32 message box and written to `living-voices.log`; `living-voices-cli` builds
+  `living_voices_cli`, a console binary that owns the ratatui loop. Adding frontend code means
+  choosing the package; `living_voices --cli` refuses and names the other binary. Both binaries
+  boot through `src/startup.rs`. Because the workspace root is also the lib package,
+  `cargo build` builds *only* the lib — use `cargo build --workspace` (that is what `just build`
+  does), and `cargo build -p living-voices-gui` when only the shipped binary is needed.
 - **An applied migration is immutable.** sqlx compares checksums and refuses to run when one changes;
   `startup::prepare_database` turns that into `StartupError::StaleDatabase`, which tells the user the
-  database predates this build and to delete it. Editing a migration (as the alpha seed was) means
-  every existing database must be removed — including `~/.living-voices/living_voices.db` and any
-  tester's. Add a new migration instead once people are running builds you care about.
+  database predates this build and to delete it. Editing a migration means every existing database
+  must be removed — including `~/.living-voices/living_voices.db` and any tester's. Add a new
+  migration instead once people are running builds you care about.
 
 - **A GUI callback must never block.** `update` returns `Task<Message>`, so every manager call goes
-  through `Task::perform` and every stream through `Task::run`; the old `Handle::current()` +
-  `block_in_place` pattern in `src/ui/slint_bkp/` does not exist here. Blocking the event thread
-  freezes the window and stops the frame clock.
+  through `Task::perform` and every stream through `Task::run`; blocking the event thread freezes
+  the window and stops the frame clock.
 - **The GUI competes for the card.** `iced` links `wgpu` by default, which is exactly the VRAM
-  ComfyUI and llama.cpp want (an 8 GiB card is the target). Building with `default-features = false`
-  plus `tiny-skia` keeps rendering on the CPU — check the feature list before adding renderer work.
+  ComfyUI and llama.cpp want (an 8 GiB card is the target). Check the feature list before adding
+  renderer work — neither `Cargo.toml` disables default features today.
 - **Managers must write twice.** Every mutation updates SQLite *and* `SharedState`, patching both
-  `adventure.characters` and `player` when the id matches — see `create_character` /
-  `update_character` in `character_manager.rs`. Missing the `player` branch desyncs the UI silently.
+  `adventure.characters` and `player` when the id matches — see `update_character` /
+  `update_image_prompt_shared_state` in `character_manager.rs`. Missing the `player` branch desyncs
+  the UI silently.
 - **Never hold a DB connection across an LLM `.await`.** `create_character_image_prompt` does
   `drop(conn)` before `handle_prompt` and re-acquires after; SQLite pooling deadlocks otherwise.
 - **Persistence uses runtime queries** (`sqlx::query(..).bind(..)`), not the `query!` macros, so the
   build needs no live database and no `.sqlx` cache.
-- **Paths depend on the build profile** (`src/config/mod.rs`): debug reads `config.toml` from the repo
-  working dir, release from `$HOME/.living-voice`. `config-local.toml` is gitignored, copied from
-  `config.toml` by `just dev-requirements`, and in debug builds it is deep-merged over `config.toml`,
-  so it only needs the keys it overrides. The first-run gate writes its one answer back into
-  `config.toml` (`[models.image] enabled` + `[setup] media_engine_asked`); `--setup` asks again.
+- **Paths depend on the build profile** (`src/config/mod.rs`): debug resolves everything from the
+  repo root (`CARGO_MANIFEST_DIR`) and reads `config-local.toml`; release uses
+  `$LIVING_VOICES_HOME` or `$HOME/.living-voices` and reads `config.toml`. `Config::new` writes the
+  repo's `config.toml` template to the config path when missing, and `just setup` copies
+  `config.toml` → `config-local.toml` for debug. `Settings::load_with_override` layers TOML files
+  key-by-key so an override only carries the keys it changes. The first-run gate writes its answer
+  back into the profile's config file (`[setup] prompted_gate`, `[models.narrator] enabled`,
+  `[models.image] enabled`); `--setup` opens the setup page again.
 - **Three appearance layers, each owned by one field.** `appearance` is the authored identity, already
-  shaped as an image fragment (face, hair, build, marks, art direction) — only the original full body
-  is drawn from it, and `Character::render()` feeds `current_look()` to the chat prompt. The layers
-  that age during play are `appearance_current_body` (`None` while the story has not changed the body,
-  so `current_look()` falls back to `appearance`, which is why it can never go stale),
-  `appearance_current_outfit` (never empty: the author supplies it, played scenes rewrite it) and
-  `appearance_current_pose` (per beat). Never put clothing in the body layer or body in outfit/pose —
+  shaped as an image fragment (face, hair, build, marks, art direction); `Character::render()` and
+  the image prompts fall back to it through `current_body_or_default()` while nothing in the story
+  has changed the body. The layers that age during play are `appearance_current_body` (`None` while
+  the story has not changed the body, so it can never go stale), `appearance_current_outfit`
+  (authored by the player, rewritten by played scenes) and `appearance_current_pose` (per beat).
+  Never put clothing in the body layer or body in outfit/pose —
   `ContextBuilder::compose_character_image_prompt` concatenates them, so duplicates fight and the
   model blends the contradiction. A pose shot carries **no** framing clause: the pose decides the
   frame.
 - **The release ships the engines, the home holds the state.** `llama-server` and the ComfyUI
   bundle ride inside the AppImage at `usr/lib/living-voices` (`AppRun` exports
-  `LIVING_VOICES_ENGINES`), and `provision::bundled` prefers an installed copy under
-  `base_dir()` first, which is what keeps the tarball's `install.sh` install working. Anything the
-  app writes — the `llama/models` download, the `llama/llama-server.log`, the extracted `comfyui/`
-  tree — must therefore resolve from `base_dir()`, never from the engine dir: inside an image the
-  engine dir is a read-only squashfs mount.
+  `LIVING_VOICES_ENGINES`); `provision::bundled` prefers an installed copy under `base_dir()`
+  first, falling back to `provision::engines_dir()`. Anything the app writes — the `llama/models`
+  download, `llama/llama-server.log`, the extracted `comfyui/` tree — resolves from `base_dir()`
+  (or `config::base_dir()`), never from the engine dir: inside an image the engine dir is a
+  read-only squashfs mount.
 - **Image backend**: the graphs live in `ai/integrations/image/workflow.rs` and `Workflow` builds
-  them, so `comfy_image.rs` only posts what it is given. `workflow` picks the text-to-image graph;
-  every shot is standalone, and a character with an image adapter drops its identity text from the
-  prompt (the weights own the face) while keeping outfit/pose. `ComfyImage` holds the `ConfigHandle`,
-  reads the live image settings per call, resolves each adapter name under `<workspace>/models/loras`,
-  and drops a missing file with a warning so the graph can chain `LoraLoaderModelOnly` onto the unet.
-  Node ids are found by
-  `class_type`, never assumed. Prompt wording is applied by
-  `ContextBuilder::compose_character_image_prompt`; only the shot's dimensions belong to the graph.
+  them, so `comfy_image.rs` only posts what it is given. `Workflow::get_workflow_prompt` picks the
+  text-to-image graph by `SupportedModel` (`FluxQ8`, `FluxQ4`, `Qwen`); every shot is standalone at
+  1024×1024. `ComfyImage` holds the `ConfigHandle`, reads the live image settings per call,
+  resolves each adapter name under `ImageModel::loras_dir()` (`comfyui/models/loras`), and drops a
+  missing file with a warning so the graph can chain `LoraLoaderModelOnly` onto the unet. Node ids
+  are found by `class_type`, never assumed. Prompt wording is applied by
+  `ContextBuilder::compose_character_image_prompt` (framing clauses in `context/prompts.rs`); only
+  the shot's dimensions belong to the graph.
 - **There is no reference chain.** Every shot is text-to-image at a square 1024; no `ShotReference`,
   no img2img, no `LoadImage` staging. The identity anchor only matters when a character has no
   adapter.
-- **Adapters live on the character**, not the adventure, and carry a `LoraKind`: `Text` feeds the
-  chat spawn (`Adventure::loras()` filters text kinds and dedupes by path); `Image` feeds ComfyUI.
-  `CharacterManager` copies each image adapter into the ComfyUI workspace's `models/loras` and records
-  that staged path in the local config's `character_loras` registry on create/update (and clears it on
-  delete); the builder only saves the character, and the row keeps the authored path. A character with an image adapter keeps
-  `appearance` and outfit verbatim — the manager skips the body/outfit LLM rewrite — and its identity
-  text is left out of the image prompt. `lore` is private character text for chat, never an image
-  layer.
-- **Shots are numbered, never overwritten**: `{adventure}/{character}/{character}_{shot}_{n}`, the
-  first of a framing `_0`. ComfyUI appends its own `_00001_` counter after that, so the number is the
-  one `CharacterGallery` wrote — parse it, don't compare filenames as text.
+- **Adapters live on the character**, not the adventure, as `Lora { name, scale, kind }` where
+  `kind` is `Text` or `Image`; `name` is a file in the engine's adapter dir
+  (`ImageModel::loras_dir()` → `comfyui/models/loras`, `TextModel::loras_dir()` → `llama/loras`),
+  never an absolute path. The builder calls `CharacterManager::stage_lora_adapter` to copy a
+  picked file in under a short random name (or accept one already in the dir); the character row
+  stores the `loras` JSON. `Adventure::loras()` feeds the chat engine spawn with text kinds only,
+  deduped by `name`; `ComfyImage` forwards image kinds and skips missing files. A character with an
+  image adapter keeps `appearance` and outfit verbatim — the manager skips the body/outfit LLM
+  rewrite — and its identity text is left out of the image prompt (portrait may still use
+  `appearance_current_body`). `lore` is private character text for chat, never an image layer.
+- **Shots are numbered, never overwritten**: character shots are
+  `adventures/{adventure_slug}/characters/{character_slug}/{character_slug}_{portrait|full_body|pose}_{n}`,
+  the first of a framing `_0`; adventure gallery uses
+  `adventures/{adventure_slug}/presentation/presentation_{n}` and
+  `adventures/{adventure_slug}/locations/{scene_slug}/{scene_slug}_{n}`. ComfyUI appends its own
+  `_00001_` counter after that prefix, so parse the number `CharacterGallery` / `AdventureGallery`
+  wrote — don't compare filenames as text.
 
-## UI data flow (do not re-read per edit)
+## UI data flow
 
-`AppState` holds only the **ongoing adventure**: `current_adventure`, `current_act`,
-`current_state`, `current_facts`, `player`. Not a general-purpose cache — no builder/authoring data.
-`load_adventure`, `update_adventure`, `upsert_act` and `CharacterManager` keep it current, so
-reading it costs no I/O.
+`AppState` holds only the **ongoing adventure**: `current_adventure`, `current_session_id`,
+`current_act`, `current_state`, `current_facts`, `player`. Not a general-purpose cache — no
+builder/authoring data. `load_adventure`, `update_adventure`, `upsert_act` and the managers keep it
+current, so reading it costs no I/O.
 
-- **`open(adventure_id)`** is the one expensive read: `load_adventure` (the 8-way join) warms the
-  snapshot, then `show`.
-- **`show(section)`** renders the adventure from the snapshot (free) plus the acts and "is there an
-  opening" from two small indexed queries (`get_acts`, `get_messages(id, 1)`). That is the whole
-  cost of a render — never re-run `get_adventure` per save.
-- **Saves write once, then re-render**; the re-render is what keeps a story section's `dirty`
-  indicator honest.
-- **The UI never mutates navigation state directly.** A page asks for a section with a `Message`,
-  `update` renders *then* sets the page/section field. The same rule as the parked Slint build
-  (`src/ui/slint_bkp/`), where a `<=>` binding on the section was removed for exactly this reason.
+- **The builder** opens an adventure once (`builder::State::open` → `get_adventure`,
+  `get_authored_acts`, `get_authored_state`, `get_authored_facts`, `get_authored_messages`) into a
+  local `Draft`; sections edit that draft and only hit a manager on save/publish through the page's
+  internal `Effect` enum.
+- **The hub** loads adventure summaries/shelf through `AdventureManager`, covers through
+  `AdventureGallery`/`CharacterGallery`, and exports/imports through `SchemaExporter` /
+  `SchemaImporter`.
+- **The chat page** opens with `AdventureManager::start_adventure`, which resolves/creates the
+  session, seeds the first act, calls `load_adventure`, switches `ConfigHandle`'s text role, and
+  ensures the engines with `Adventure::loras()`.
+- **The UI never mutates navigation state directly.** A page returns `Event`
+  (`Show`/`OpenBuilder`/`OpenChat`); `ui::app::App::dispatch` sets `self.page` and calls the target
+  page's `open`/`update`.
 - A new character is created immediately by `CharacterManager::create_draft`, which persists
   `Character::draft(adventure_id)` and returns it so the page never reads it back. Its name is
-  `Character::PLACEHOLDER_NAME` until the player types one, and `builder_view` does not count a
-  placeholder as a filled cast (`is_placeholder`).
+  `Character::PLACEHOLDER_NAME` until the player types one, and the builder's cast summary does not
+  count a placeholder as a filled cast (`is_placeholder`).
 
 ## Testing
 
 - Integration-style under `tests/`, mirroring `src/`, all pulled in from `tests/mod.rs`
   (`mod backend; mod ai;`). Unit tests inside `src/` are rare.
-- `tests/backend/application/helper.rs` and `tests/backend/persistence/helper.rs` are the shared
-  fixtures: `setup_db()` creates a real temp SQLite file
-  (`living_voices_memory_test_<uuid>.db` in the crate root), runs migrations, and returns a `TempDb`
-  guard that deletes it (plus `-wal`/`-shm`) on drop. `run_migrations` consumes its pool, so
-  `setup_db` opens a second one for the test. Copy that pattern, don't invent one.
+- `tests/backend/application/helper.rs` holds the shared fixtures: `setup_db()` creates a real temp
+  SQLite file (`living_voices_memory_test_<uuid>.db` in the crate root), runs migrations on a first
+  pool, then returns `(pool, TempDb)` with a fresh pool for the test; `TempDb` deletes the file
+  plus `-wal`/`-shm` on drop. It also holds `StubChat`, `StubImage` and the seed/start helpers.
+  `tests/backend/persistence/helper.rs` holds the DB-level seed helpers (`seed_adventure`,
+  `seed_act`, `seed_message`). Copy that pattern, don't invent one.
 - Anything needing a live model is `#[ignore = "requires a running Ollama server"]` (or ComfyUI), so
   plain `cargo test` needs no servers. Those hit real `:11434/v1` / `:8188` and share DB files, hence
   `--test-threads=1`.
@@ -238,7 +253,7 @@ reading it costs no I/O.
 implementations: explain the approach, name the parts and how they connect, point at where the code
 goes and what it must do, then let the user write it and review what they wrote. Boilerplate,
 scaffolding, config and **tests** are fine to write outright — the learning value is in the feature
-logic, not the glue. `.kiro/skills/guide-me/SKILL.md` (gitignored, local) holds the long form.
+logic, not the glue.
 
 ### Teaching shape: pick the architecture, show the flow
 

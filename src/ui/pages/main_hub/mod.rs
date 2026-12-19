@@ -15,6 +15,7 @@ use crate::backend::application::document::schema_exporter::SchemaExporter;
 use crate::backend::application::document::schema_importer::SchemaImporter;
 use crate::backend::application::gallery::adventure_gallery::AdventureGallery;
 use crate::backend::application::gallery::character_gallery::CharacterGallery;
+use crate::backend::application::managers::user_manager::UserManager;
 use crate::backend::domain::adventure::{
     Adventure, AdventureStatus, AdventureSummary, OngoingAdventure,
 };
@@ -111,6 +112,7 @@ pub struct State {
     catalogue: Catalogue,
     handle: tokio::runtime::Handle,
     adventure_manager: AdventureManager,
+    user_manager: UserManager,
     schema_exporter: SchemaExporter,
     schema_importer: SchemaImporter,
     adventure_gallery: AdventureGallery,
@@ -138,6 +140,7 @@ pub struct State {
 impl State {
     pub fn boot(
         adventure_manager: AdventureManager,
+        user_manager: UserManager,
         schema_exporter: SchemaExporter,
         schema_importer: SchemaImporter,
         adventure_gallery: AdventureGallery,
@@ -148,6 +151,7 @@ impl State {
             catalogue: Catalogue::default(),
             handle,
             adventure_manager,
+            user_manager,
             schema_exporter,
             schema_importer,
             adventure_gallery,
@@ -463,6 +467,7 @@ impl State {
     fn load(&self) -> Task<Message> {
         let handle = self.handle.clone();
         let adventure_manager = self.adventure_manager.clone();
+        let user_manager = self.user_manager.clone();
         let adventure_gallery = self.adventure_gallery.clone();
 
         Task::batch([
@@ -499,9 +504,7 @@ impl State {
                 |result| Message::ShelfLoaded(loaded(result, "ongoing adventures")),
             ),
             Task::perform(
-                on_tokio(handle, async move {
-                    adventure_manager.get_player_username().await
-                }),
+                on_tokio(handle, async move { user_manager.get_username().await }),
                 |result| Message::PlayerLoaded(loaded(result, "player username")),
             ),
         ])

@@ -66,6 +66,7 @@ impl<
         );
         let (main_hub, hub_task) = main_hub::State::boot(
             ctx.adventure_manager.clone(),
+            ctx.user_manager.clone(),
             ctx.schema_exporter.clone(),
             ctx.schema_importer.clone(),
             ctx.adventure_gallery.clone(),

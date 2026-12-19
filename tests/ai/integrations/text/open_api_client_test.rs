@@ -1,3 +1,4 @@
+use fixtures::*;
 use living_voices::ai::{
     ChatMessage, JsonSchema, MemoryHandler, OpenAiCompatibleClient, ResponseFormat,
 };
@@ -8,10 +9,6 @@ const CHAT_MODEL: &str = "llama3.1:8b";
 const MEMORY_MODEL: &str = "hf.co/sennaLLMLearner/qwen2.5-7b-memory-distiller:Q4_K_M";
 const CHAT_TEMPERATURE: f32 = 0.5;
 const MEMORY_TEMPERATURE: f32 = 0.1;
-
-fn client() -> OpenAiCompatibleClient {
-    OpenAiCompatibleClient::new(OLLAMA_URL).expect("build client")
-}
 
 #[tokio::test]
 #[ignore = "requires a running Ollama server"]
@@ -89,4 +86,12 @@ async fn memory_model_returns_a_memory_record() {
             .all(|fact| !fact.subject.trim().is_empty() && !fact.fact.trim().is_empty()),
         "expected every fact to carry a subject and a statement"
     );
+}
+
+mod fixtures {
+    use super::*;
+
+    pub(super) fn client() -> OpenAiCompatibleClient {
+        OpenAiCompatibleClient::new(OLLAMA_URL).expect("build client")
+    }
 }
