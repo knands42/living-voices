@@ -1,7 +1,7 @@
 use crate::app::App;
 use crate::backend::PersistenceError;
 use crate::backend::application::port::image_port::ImageError;
-use crate::backend::{open_pool, run_migrations};
+use crate::backend::{apply_schema, inspect_schema, open_pool};
 use crate::build_info::BuildInfo;
 use crate::config::{Config, ConfigHandle};
 use crate::provision::Gpu;
@@ -77,7 +77,26 @@ async fn prepare_database(config: &Config) -> Result<sqlx::SqlitePool, StartupEr
         .await
         .map_err(StartupError::Pool)?;
 
-    run_migrations(&pool).await.map_err(|err| match err {
+    let schema = inspect_schema(&pool)
+        .await
+        .map_err(StartupError::Migration)?;
+    log::debug!(
+        "database schema: applied {}, target {}, pending {}",
+        schema.applied,
+        schema.target,
+        schema.pending
+    );
+    if schema.changes_existing_database() {
+        let backup = config.paths.backup_path(schema.applied, schema.target);
+        log::info!(
+            "upgrading database schema {} -> {}; update backup would be {}",
+            schema.applied,
+            schema.target,
+            backup.display()
+        );
+    }
+
+    apply_schema(&pool).await.map_err(|err| match err {
         PersistenceError::Migration(sqlx::migrate::MigrateError::VersionMismatch(version)) => {
             StartupError::StaleDatabase {
                 db: config.db_path.display().to_string(),

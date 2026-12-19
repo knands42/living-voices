@@ -79,6 +79,15 @@ impl RuntimePaths {
         self.root.join("export")
     }
 
+    pub fn backups_dir(&self) -> PathBuf {
+        self.root.join("backups")
+    }
+
+    pub fn backup_path(&self, from_version: i64, to_version: i64) -> PathBuf {
+        self.backups_dir()
+            .join(format!("living_voices-v{from_version}-to-v{to_version}.db"))
+    }
+
     pub fn llama_dir(&self) -> PathBuf {
         self.root.join("llama")
     }

@@ -3,6 +3,9 @@ pub mod domain;
 pub mod persistence;
 
 pub use persistence::{
-    PersistenceError, SeedAdventure, SeedCharacter, db::open_pool, find_seed,
-    migrator::run_migrations, run_seeds, seed_one, seed_titles,
+    PersistenceError, SeedAdventure, SeedCharacter,
+    db::open_pool,
+    find_seed,
+    migrator::{SchemaState, apply_schema, inspect_schema, run_migrations, schema_version},
+    run_seeds, seed_one, seed_titles,
 };
