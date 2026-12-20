@@ -204,10 +204,10 @@ release-engines-to-github tag="engines-latest" variant="default" native="ON" bac
     rm -rf dist/engine-assets
     mkdir -p dist/engine-assets
     cp {{ comfy_bundle }} {{ comfy_bundle }}.sha256 dist/engine-assets/
-    {{ if os() == "windows" { "cp " + llama_runtime_bin + " dist/engine-assets/llama-server-windows-x86_64-" + backend + ".exe" } else { "cp " + llama_runtime_bin + " dist/engine-assets/llama-server-linux-x86_64-" + variant + "-" + backend } }}
+    text_file=$(cargo xtask release-file text {{ variant }} {{ backend }})
+    cp {{ llama_runtime_bin }} "dist/engine-assets/$text_file"
     @ls -lh dist/engine-assets
-    @test -f dist/engine-assets/llama-server-linux-x86_64-{{ variant }}-{{ backend }} || echo "warning: missing Linux llama-server; build it on Linux before tagging"
-    @test -f dist/engine-assets/llama-server-windows-x86_64-{{ backend }}.exe || echo "warning: missing Windows llama-server; build it on Windows before tagging"
+    @test -f "dist/engine-assets/$text_file" || echo "warning: missing $text_file"
     gh release upload {{ tag }} dist/engine-assets/* --clobber
 
 # -------------------- testing -------------------- #

@@ -15,7 +15,9 @@ mod provision;
 mod release;
 
 pub(crate) fn build_paths() -> living_voices::config::runtime_paths::RuntimePaths {
-    living_voices::config::runtime_paths::RuntimePaths::at(living_voices::config::runtime_paths::repo_root())
+    living_voices::config::runtime_paths::RuntimePaths::at(
+        living_voices::config::runtime_paths::repo_root(),
+    )
 }
 
 const USAGE: &str = "\
@@ -32,6 +34,8 @@ tasks:
 
   release          build the app-only package (AppImage on Linux, installer on Windows)
   manifest [dir]   write dist/release-manifest.json from dist plus extra asset dirs
+  release-file <kind> [variant] [backend]
+                   print a standard engine release asset filename (text or media)
   path <name>      print a runtime path (text-engine, media-engine, comfy-output, comfy-bundle, llama-server)
 ";
 
@@ -57,6 +61,11 @@ async fn run() -> Result<(), String> {
         "comfy" => comfy_step(step.unwrap_or("bundle")).await,
         "release" | "appimage" => release_step(step.unwrap_or("build")).await,
         "manifest" => manifest_step(rest),
+        "release-file" => release_file_step(
+            step.ok_or_else(|| format!("missing release file kind\n\n{USAGE}"))?,
+            raw.get(2).map(String::as_str),
+            raw.get(3).map(String::as_str),
+        ),
         "path" => path_step(step.ok_or_else(|| format!("missing path name\n\n{USAGE}"))?),
         "help" | "-h" | "--help" | "" => {
             print!("{USAGE}");
@@ -99,6 +108,33 @@ fn path_step(name: &str) -> Result<(), String> {
     };
 
     println!("{}", path.display());
+    Ok(())
+}
+
+fn release_file_step(
+    kind: &str,
+    variant: Option<&str>,
+    backend: Option<&str>,
+) -> Result<(), String> {
+    use living_voices::config::release_files::{
+        DEFAULT_TEXT_ENGINE_BACKEND, DEFAULT_TEXT_ENGINE_VARIANT, media_engine_release_file,
+        text_engine_release_file,
+    };
+
+    let name = match kind {
+        "text" => text_engine_release_file(
+            variant.unwrap_or(DEFAULT_TEXT_ENGINE_VARIANT),
+            backend.unwrap_or(DEFAULT_TEXT_ENGINE_BACKEND),
+        ),
+        "media" => media_engine_release_file(std::env::consts::OS),
+        other => {
+            return Err(format!(
+                "unknown release file kind `{other}`; expected text or media"
+            ));
+        }
+    };
+
+    println!("{name}");
     Ok(())
 }
 

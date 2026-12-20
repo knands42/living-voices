@@ -38,18 +38,7 @@ pub fn text_engine_id() -> String {
 pub const VOICE_ADAPTERS_URL: &str =
     "https://github.com/knands42/living-voices/releases/download/voice-adapters";
 
-pub const PROVIDED_ADAPTERS: &[&str] = &[
-    "goodness.gguf",
-    "humor.gguf",
-    "impulsiveness.gguf",
-    "loving.gguf",
-    "mathematical.gguf",
-    "nonchalance.gguf",
-    "poeticism.gguf",
-    "remorse.gguf",
-    "sarcasm.gguf",
-    "sycophancy.gguf",
-];
+pub use crate::config::release_files::PROVIDED_ADAPTERS;
 
 pub fn adapter_url(file: &str) -> String {
     format!("{VOICE_ADAPTERS_URL}/{file}")

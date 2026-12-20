@@ -9,7 +9,8 @@ use thiserror::Error;
 
 pub const DEFAULT_MANIFEST_URL: &str =
     "https://github.com/knands42/living-voices/releases/latest/download/release-manifest.json";
-pub const DEFAULT_ENGINES_BASE_URL: &str = "https://github.com/knands42/living-voices/releases/download/engines-latest";
+pub const DEFAULT_ENGINES_BASE_URL: &str =
+    "https://github.com/knands42/living-voices/releases/download/engines-latest";
 pub const UPDATE_URL_ENV: &str = "LIVING_VOICES_UPDATE_URL";
 pub const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 
@@ -135,30 +136,32 @@ impl UpdateCoordinator {
             .map_err(|err| UpdateError::Manifest(err.to_string()))
     }
 
-    async fn fetch_update(&self, config: &ConfigHandle, update: &UpdateAvailable) -> Result<(), UpdateError> {
+    async fn fetch_update(
+        &self,
+        config: &ConfigHandle,
+        update: &UpdateAvailable,
+    ) -> Result<(), UpdateError> {
         let runtime_paths = config.runtime_paths();
         let release_files = config.release_files();
         let engine_store = runtime_paths.engine_store();
 
-        if update.media_engine_changed {
-
-        }
+        if update.media_engine_changed {}
 
         if update.text_engine_changed {
             let latest_text_engine_release = release_files.text_engine_release_file;
-            let _ = self.fetch(format!("{DEFAULT_ENGINES_BASE_URL}/{latest_text_engine_release}"));
+            let _ = self.fetch(format!(
+                "{DEFAULT_ENGINES_BASE_URL}/{latest_text_engine_release}"
+            ));
 
-            let local_target_to_override = engine_store.target_dir(Component::Text).join("llama-server");
+            let local_target_to_override = engine_store
+                .target_dir(Component::Text)
+                .join("llama-server");
             // override
         }
 
-        if update.app_changed {
+        if update.app_changed {}
 
-        }
-
-        if update.schema_changed {
-
-        }
+        if update.schema_changed {}
 
         Ok(())
     }
@@ -187,14 +190,14 @@ impl UpdateCoordinator {
         &self.manifest_url
     }
 
-    async fn fetch(&self, url: &str) -> Result<ReleaseManifest, UpdateError> {
+    async fn fetch(&self, url: impl AsRef<str>) -> Result<ReleaseManifest, UpdateError> {
         let client = reqwest::Client::builder()
             .timeout(REQUEST_TIMEOUT)
             .build()
             .map_err(|err| UpdateError::Fetch(err.to_string()))?;
 
         let response = client
-            .get(url)
+            .get(url.as_ref())
             .send()
             .await
             .map_err(|err| UpdateError::Fetch(err.to_string()))?;

@@ -1,8 +1,8 @@
 use std::io::Error as IoError;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
-use crate::config::release_files::ReleaseFiles;
-use super::{ImageModel, Settings, TextModel, TextRole, load_settings};
+
+use super::{ImageModel, ReleaseFiles, Settings, TextModel, TextRole, load_settings};
 use crate::config::runtime_paths::RuntimePaths;
 use crate::provision::llama::layout::narrator_has_own_weights;
 
@@ -184,7 +184,7 @@ impl ConfigHandle {
     pub fn runtime_paths(&self) -> RuntimePaths {
         self.read().runtime_paths.clone()
     }
-    
+
     pub fn release_files(&self) -> ReleaseFiles {
         self.read().release_files.clone()
     }

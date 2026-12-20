@@ -6,15 +6,16 @@ mod director;
 mod handle;
 mod memory;
 mod models;
+pub mod release_files;
+pub mod runtime_paths;
 mod settings;
 mod setup;
-pub mod runtime_paths;
-mod release_files;
 
 pub use director::{DirectorSettings, MessageThresholdRange};
 pub use handle::{Config, ConfigHandle};
 pub use memory::MemorySettings;
 pub use models::{ImageModel, Models, SupportedModel, TextModel, TextRole};
+pub use release_files::ReleaseFiles;
 pub use settings::Settings;
 pub use setup::SetupSettings;
 

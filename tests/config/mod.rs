@@ -1,5 +1,7 @@
 use living_voices::config::runtime_paths::RuntimePaths;
-use living_voices::config::{Config, ConfigHandle, ImageModel, Settings, TextModel, TextRole};
+use living_voices::config::{
+    Config, ConfigHandle, ImageModel, ReleaseFiles, Settings, TextModel, TextRole,
+};
 
 fn blank_config() -> Config {
     Config::default()
@@ -237,6 +239,30 @@ fn a_spawned_endpoint_is_published_without_touching_the_file() {
     );
 
     std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn release_files_expose_the_standard_provision_and_update_names() {
+    // given the default release file names
+    let files = ReleaseFiles::default();
+
+    // then the updater and provisioning resolve the same media bundle
+    assert_eq!(
+        files.media_engine_release_file,
+        living_voices::provision::comfy::layout::comfy_bundle_name()
+    );
+
+    // and the text asset follows the platform release convention
+    assert!(files.text_engine_release_file.starts_with("llama-server-"));
+    assert!(
+        files
+            .text_engine_release_file
+            .contains(std::env::consts::OS)
+    );
+    assert_eq!(
+        files.adapters,
+        living_voices::provision::llama::layout::PROVIDED_ADAPTERS
+    );
 }
 
 #[test]

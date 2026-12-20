@@ -87,7 +87,9 @@ async fn prepare_database(config: &Config) -> Result<sqlx::SqlitePool, StartupEr
         schema.pending
     );
     if schema.changes_existing_database() {
-        let backup = config.runtime_paths.backup_path(schema.applied, schema.target);
+        let backup = config
+            .runtime_paths
+            .backup_path(schema.applied, schema.target);
         log::info!(
             "upgrading database schema {} -> {}; update backup would be {}",
             schema.applied,

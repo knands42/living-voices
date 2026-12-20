@@ -1,3 +1,4 @@
+use crate::config::release_files::media_engine_release_file;
 use crate::config::runtime_paths::RuntimePaths;
 use std::path::PathBuf;
 
@@ -24,7 +25,7 @@ pub fn comfy_dir(paths: &RuntimePaths) -> PathBuf {
 
 /// The release artifact shipped next to the binary, extracted into [`comfy_dir`].
 pub fn comfy_bundle_name() -> String {
-    format!("comfyui-{COMFY_VERSION}-{}.tar.zst", std::env::consts::OS)
+    media_engine_release_file(std::env::consts::OS)
 }
 
 pub fn comfy_bundle(paths: &RuntimePaths) -> PathBuf {
