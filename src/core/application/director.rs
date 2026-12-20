@@ -60,7 +60,7 @@ impl Director {
             None
         }
 
-        // TODO: pick among multiple candidates without targets (CPU embedding)
+        // TODO: open source alternative to JEV
     }
 
     pub fn pick_follow_up_speaker<'a>(

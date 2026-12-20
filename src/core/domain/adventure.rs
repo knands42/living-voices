@@ -314,7 +314,7 @@ impl Adventure {
 
         let (character_id, narrator_id, speaker_name) = match character {
             Some(character) => (Some(character.id), None, character.name.as_str()),
-            None => (None, Some(self.narrator.id), Message::NARRATOR_SPEAKER_NAME), // TODO: Consider not using narrator here, it might be good to have a chat bubble for an NPC outside the cast on the chat UI
+            None => (None, Some(self.narrator.id), Message::NARRATOR_SPEAKER_NAME),
         };
 
         let body = Adventure::strip_speaker_prefix(text, speaker_name);
