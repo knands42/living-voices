@@ -1,6 +1,6 @@
 use super::layout;
 use crate::config::SupportedModel;
-use crate::workspace::RuntimePaths;
+use crate::config::runtime_paths::RuntimePaths;
 use std::path::PathBuf;
 
 // URLs mirror comfy-image.just: change them in lockstep. All GGUF/safetensors,

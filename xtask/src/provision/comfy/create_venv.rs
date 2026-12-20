@@ -3,10 +3,10 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
+use living_voices::config::runtime_paths::repo_root;
 use living_voices::provision::comfy::layout::{
     COMFY_LOCK_FILE, comfy_dir, comfy_lock, comfy_python, comfy_venv_python,
 };
-use living_voices::workspace::repo_root;
 
 use crate::chain::{Base, Link, Step, StepFuture};
 use crate::cmd;

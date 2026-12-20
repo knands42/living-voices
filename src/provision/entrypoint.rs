@@ -4,6 +4,7 @@ use super::llama::layout::{
     NARRATOR_MODEL_FILE, PERSONA_MODEL_ALIAS, PERSONA_MODEL_FILE, llama_models_dir,
 };
 use crate::backend::domain::lora::Lora;
+use crate::config::runtime_paths::RuntimePaths;
 use crate::config::{ConfigHandle, Settings, TextRole};
 use crate::provision::comfy::comfy_server::ComfyServer;
 use crate::provision::comfy::setup;
@@ -13,7 +14,6 @@ use crate::provision::llama::llama_server::{
 use crate::provision::llama::model;
 use crate::provision::util::human_bytes;
 use crate::provision::{ComfyEvent, extract};
-use crate::workspace::RuntimePaths;
 
 const PROGRESS_EVERY_BYTES: u64 = 64 * 1024 * 1024;
 

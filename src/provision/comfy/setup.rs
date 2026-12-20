@@ -1,9 +1,9 @@
 use super::layout::{self, comfy_dir, comfy_lock, comfy_python, comfy_venv_python};
 use crate::config::SupportedModel;
+use crate::config::runtime_paths::RuntimePaths;
 use crate::provision::comfy::assets;
 use crate::provision::comfy::assets::Asset;
 use crate::provision::fetch;
-use crate::workspace::RuntimePaths;
 use std::path::Path;
 use std::process::Command;
 

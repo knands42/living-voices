@@ -116,7 +116,7 @@ fn build_context(
         engines.clone(),
         adventure_gallery.clone(),
     );
-    let paths = config.paths();
+    let paths = config.runtime_paths();
     let schema_exporter = SchemaExporter::new(
         paths.clone(),
         character_gallery.clone(),

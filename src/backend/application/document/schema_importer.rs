@@ -19,7 +19,7 @@ use crate::backend::application::managers::adventure_manager::{
     AdventureManager, AdventureManagerError,
 };
 use crate::backend::domain::lora::LoraKind;
-use crate::workspace::RuntimePaths;
+use crate::config::runtime_paths::RuntimePaths;
 
 #[derive(thiserror::Error, Debug)]
 pub enum SchemaImporterError {

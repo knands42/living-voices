@@ -5,8 +5,8 @@ use super::layout::{
     NARRATOR_MODEL_URL, PERSONA_MODEL_FILE, PERSONA_MODEL_URL, PROVIDED_ADAPTERS, adapter_url,
     llama_dir, llama_models_dir,
 };
+use crate::config::runtime_paths::RuntimePaths;
 use crate::provision::fetch;
-use crate::workspace::RuntimePaths;
 
 fn is_present_at(path: &Path, file: &str) -> bool {
     path.file_name().is_some_and(|name| name == file) && path.is_file()

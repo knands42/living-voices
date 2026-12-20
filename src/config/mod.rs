@@ -1,5 +1,5 @@
-use crate::workspace::RuntimePaths;
 use env_logger::{Builder, Target};
+use runtime_paths::RuntimePaths;
 const LOCAL_CONFIG_FILE: &str = "config-local.toml";
 
 mod director;
@@ -8,6 +8,8 @@ mod memory;
 mod models;
 mod settings;
 mod setup;
+pub mod runtime_paths;
+mod release_files;
 
 pub use director::{DirectorSettings, MessageThresholdRange};
 pub use handle::{Config, ConfigHandle};

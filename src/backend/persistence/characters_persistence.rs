@@ -79,6 +79,7 @@ impl TryFrom<CharacterRow> for Character {
     }
 }
 
+// TODO: structure the db correctly so a LORA string can be parsed (or array)
 fn parse_loras(value: &str) -> Vec<Lora> {
     serde_json::from_str(value).unwrap_or_else(|err| {
         log::warn!("could not read the character's loras: {err}");

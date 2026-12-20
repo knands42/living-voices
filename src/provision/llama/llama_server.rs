@@ -2,10 +2,10 @@
 
 use super::layout::llama_server_binary;
 use crate::backend::domain::lora::Lora;
+use crate::config::runtime_paths::RuntimePaths;
 pub(crate) use crate::provision::llama::engine_profile::EngineProfile;
 use crate::provision::util;
 use crate::provision::util::log_file;
-use crate::workspace::RuntimePaths;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
@@ -38,7 +38,7 @@ impl LlamaServer {
         loras: &[Lora],
     ) -> Result<Self, String> {
         let port = util::get_available_port(preferred_port, PORT_SEARCH_LIMIT)?;
-        let log = paths.llama_dir().join(LLAMA_LOG);
+        let log = paths.text_engine_dir().join(LLAMA_LOG);
         Self::spawn_at(
             &llama_server_binary(paths),
             model,
@@ -172,9 +172,9 @@ fn lora_args(loras: &[Lora], lora_dir: &Path) -> Vec<String> {
 mod test {
     use super::{CHAT_PORT, LlamaServer};
     use crate::backend::domain::lora::Lora;
+    use crate::config::runtime_paths::RuntimePaths;
     use crate::provision::llama::llama_server::{EngineProfile, PORT_SEARCH_LIMIT};
     use crate::provision::util;
-    use crate::workspace::RuntimePaths;
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicU64, Ordering};
 

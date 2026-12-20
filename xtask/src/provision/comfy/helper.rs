@@ -2,7 +2,7 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use living_voices::workspace::repo_root;
+use living_voices::config::runtime_paths::repo_root;
 use sha2::{Digest, Sha256};
 
 pub fn archive_dir() -> PathBuf {

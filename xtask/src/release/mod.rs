@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
-use living_voices::workspace::repo_root;
+use living_voices::config::runtime_paths::repo_root;
 use sha2::{Digest, Sha256};
 
 use crate::cmd;

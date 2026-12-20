@@ -1,7 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+use living_voices::config::runtime_paths::RuntimePaths;
 use living_voices::startup::{self, StartupError};
-use living_voices::workspace::RuntimePaths;
 
 #[derive(thiserror::Error, Debug)]
 enum UiError {

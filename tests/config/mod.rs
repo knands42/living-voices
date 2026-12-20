@@ -1,5 +1,5 @@
+use living_voices::config::runtime_paths::RuntimePaths;
 use living_voices::config::{Config, ConfigHandle, ImageModel, Settings, TextModel, TextRole};
-use living_voices::workspace::RuntimePaths;
 
 fn blank_config() -> Config {
     Config::default()

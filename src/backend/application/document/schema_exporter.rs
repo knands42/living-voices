@@ -22,7 +22,7 @@ use crate::backend::domain::character::Character;
 use crate::backend::domain::lora::LoraKind;
 use crate::backend::domain::memory::{Act, Fact, State};
 use crate::backend::domain::message::Message;
-use crate::workspace::RuntimePaths;
+use crate::config::runtime_paths::RuntimePaths;
 use uuid::Uuid;
 
 pub const CHARACTERS_DIR: &str = "characters";

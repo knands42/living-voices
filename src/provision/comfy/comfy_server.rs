@@ -1,7 +1,7 @@
 use super::layout::{COMFY_HOST, comfy_dir, comfy_venv_python};
+use crate::config::runtime_paths::RuntimePaths;
 use crate::provision::util;
 use crate::provision::util::log_file;
-use crate::workspace::RuntimePaths;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;

@@ -29,7 +29,7 @@ use living_voices::backend::persistence::{
     state_persistence::upsert_state,
 };
 use living_voices::config::ConfigHandle;
-use living_voices::workspace::RuntimePaths;
+use living_voices::config::runtime_paths::RuntimePaths;
 use sqlx::SqlitePool;
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Write};

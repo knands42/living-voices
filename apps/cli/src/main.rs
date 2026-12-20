@@ -1,10 +1,10 @@
 use living_voices::backend::application::port::image_port::ImageError;
 use living_voices::cli;
+use living_voices::config::runtime_paths::RuntimePaths;
 use living_voices::provision::{
     default_media_progress_logger, default_text_progress_logger, start_provisioning,
 };
 use living_voices::startup::{self, StartupError};
-use living_voices::workspace::RuntimePaths;
 
 #[derive(thiserror::Error, Debug)]
 enum CliError {
@@ -37,7 +37,7 @@ async fn run(paths: RuntimePaths) -> Result<(), CliError> {
     let mut settings = config.settings();
     settings.models.image.enabled &= !config.needs_setup();
 
-    let paths = config.paths();
+    let paths = config.runtime_paths();
     start_provisioning(
         &paths,
         &settings,

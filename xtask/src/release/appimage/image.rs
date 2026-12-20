@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 use std::process::Command;
 
+use living_voices::config::runtime_paths::repo_root;
 use living_voices::provision::fetch;
-use living_voices::workspace::repo_root;
 
 use crate::chain::{Base, Link, Step, StepFuture};
 use crate::cmd;

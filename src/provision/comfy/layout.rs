@@ -1,4 +1,4 @@
-use crate::workspace::RuntimePaths;
+use crate::config::runtime_paths::RuntimePaths;
 use std::path::PathBuf;
 
 pub const COMFY_VERSION: &str = "v0.44.1";
@@ -19,7 +19,7 @@ pub const COMFY_LOCK_FILE: &str = "comfy-requirements-linux.lock";
 /// `{root}/comfyui`: the extracted engine tree, holding `main.py`, the
 /// bundled `python/` interpreter, the `venv/` built on first run, and the lock.
 pub fn comfy_dir(paths: &RuntimePaths) -> PathBuf {
-    paths.comfy_dir()
+    paths.media_engine_dir()
 }
 
 /// The release artifact shipped next to the binary, extracted into [`comfy_dir`].

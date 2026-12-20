@@ -2,10 +2,10 @@ use crate::app::App;
 use crate::backend::PersistenceError;
 use crate::backend::application::port::image_port::ImageError;
 use crate::backend::{apply_schema, inspect_schema, open_pool};
+use crate::config::runtime_paths::RuntimePaths;
 use crate::config::{Config, ConfigHandle};
 use crate::provision::Gpu;
 use crate::provision::manifest::BuildInfo;
-use crate::workspace::RuntimePaths;
 
 const APP_NAME: &str = "Living Voices";
 
@@ -52,9 +52,6 @@ pub fn setup_requested() -> bool {
 
 pub async fn boot(paths: RuntimePaths) -> Result<Booted, StartupError> {
     BuildInfo::current().log();
-    if let Err(err) = paths.adopt_legacy_gallery() {
-        log::warn!("could not move legacy gallery images: {err}");
-    }
     let config = Config::from_paths(paths).map_err(StartupError::Config)?;
     log::info!("Config loaded from {}", config.config_file.display());
 
@@ -90,7 +87,7 @@ async fn prepare_database(config: &Config) -> Result<sqlx::SqlitePool, StartupEr
         schema.pending
     );
     if schema.changes_existing_database() {
-        let backup = config.paths.backup_path(schema.applied, schema.target);
+        let backup = config.runtime_paths.backup_path(schema.applied, schema.target);
         log::info!(
             "upgrading database schema {} -> {}; update backup would be {}",
             schema.applied,

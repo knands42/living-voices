@@ -1,6 +1,6 @@
 use crate::build_paths;
+use living_voices::config::runtime_paths::repo_root;
 use living_voices::provision::llama::layout::llama_server_binary;
-use living_voices::workspace::repo_root;
 use std::fs;
 use std::path::{Path, PathBuf};
 

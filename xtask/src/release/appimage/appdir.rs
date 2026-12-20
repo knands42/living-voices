@@ -1,6 +1,6 @@
 use std::fs;
 
-use living_voices::workspace::repo_root;
+use living_voices::config::runtime_paths::repo_root;
 
 use crate::chain::{Base, Link, Step, StepFuture};
 use crate::release::appimage::scripts::{APP_DIR, app_run, desktop_entry, make_executable};

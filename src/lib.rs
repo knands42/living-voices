@@ -6,4 +6,3 @@ pub mod config;
 pub mod provision;
 pub mod startup;
 mod ui;
-pub mod workspace;

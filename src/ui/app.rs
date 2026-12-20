@@ -58,7 +58,7 @@ impl<
         open_setup: bool,
     ) -> (Self, Task<Message>) {
         let handle = tokio::runtime::Handle::current();
-        let updater = UpdateCoordinator::new(config.paths());
+        let updater = UpdateCoordinator::new(config.runtime_paths());
 
         let (chat, _chat_task) = chat::State::boot(
             ctx.adventure_manager.clone(),

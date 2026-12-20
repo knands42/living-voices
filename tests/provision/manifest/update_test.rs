@@ -3,10 +3,10 @@ use std::net::TcpListener;
 use std::path::PathBuf;
 use std::thread::JoinHandle;
 
+use living_voices::config::runtime_paths::RuntimePaths;
 use living_voices::provision::manifest::engine_store::Component;
 use living_voices::provision::manifest::release_manifest::ReleaseManifest;
 use living_voices::provision::manifest::{Change, UpdateCoordinator};
-use living_voices::workspace::RuntimePaths;
 
 fn serve(manifest: &ReleaseManifest) -> (String, JoinHandle<()>) {
     let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind local server");

@@ -1,10 +1,10 @@
 use std::io::Error as IoError;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
-
+use crate::config::release_files::ReleaseFiles;
 use super::{ImageModel, Settings, TextModel, TextRole, load_settings};
+use crate::config::runtime_paths::RuntimePaths;
 use crate::provision::llama::layout::narrator_has_own_weights;
-use crate::workspace::RuntimePaths;
 
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -12,7 +12,8 @@ pub struct Config {
     pub config_dir: PathBuf,
     pub config_file: PathBuf,
     pub db_path: PathBuf,
-    pub paths: RuntimePaths,
+    pub runtime_paths: RuntimePaths,
+    pub release_files: ReleaseFiles,
     pub text_role: TextRole,
 }
 
@@ -23,7 +24,8 @@ impl Default for Config {
             config_dir: PathBuf::new(),
             config_file: PathBuf::new(),
             db_path: PathBuf::new(),
-            paths: RuntimePaths::default(),
+            runtime_paths: RuntimePaths::default(),
+            release_files: ReleaseFiles::default(),
             text_role: TextRole::default(),
         }
     }
@@ -34,10 +36,10 @@ impl Config {
         Self::from_paths(RuntimePaths::resolve())
     }
 
-    pub fn from_paths(paths: RuntimePaths) -> Result<Self, IoError> {
-        let config_dir = paths.config_dir().to_path_buf();
-        let config_file = paths.config_file().to_path_buf();
-        let db_path = paths.db_path();
+    pub fn from_paths(runtime_paths: RuntimePaths) -> Result<Self, IoError> {
+        let config_dir = runtime_paths.config_dir().to_path_buf();
+        let config_file = runtime_paths.config_file().to_path_buf();
+        let db_path = runtime_paths.db_path();
 
         if !config_file.exists() {
             log::info!(
@@ -47,7 +49,7 @@ impl Config {
             Settings::write_template(&config_file)?;
         }
 
-        let mut settings = load_settings(&paths);
+        let mut settings = load_settings(&runtime_paths);
         if settings.models.image.output_dir.is_relative() {
             settings.models.image.output_dir = config_dir.join(&settings.models.image.output_dir);
         }
@@ -58,7 +60,8 @@ impl Config {
             config_dir,
             config_file,
             db_path,
-            paths,
+            runtime_paths,
+            release_files: ReleaseFiles::default(),
             text_role: TextRole::default(),
         })
     }
@@ -178,8 +181,12 @@ impl ConfigHandle {
         self.read().db_path.clone()
     }
 
-    pub fn paths(&self) -> RuntimePaths {
-        self.read().paths.clone()
+    pub fn runtime_paths(&self) -> RuntimePaths {
+        self.read().runtime_paths.clone()
+    }
+    
+    pub fn release_files(&self) -> ReleaseFiles {
+        self.read().release_files.clone()
     }
 
     pub fn needs_setup(&self) -> bool {

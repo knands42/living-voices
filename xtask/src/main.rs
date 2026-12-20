@@ -14,8 +14,8 @@ mod progress;
 mod provision;
 mod release;
 
-pub(crate) fn build_paths() -> living_voices::workspace::RuntimePaths {
-    living_voices::workspace::RuntimePaths::at(living_voices::workspace::repo_root())
+pub(crate) fn build_paths() -> living_voices::config::runtime_paths::RuntimePaths {
+    living_voices::config::runtime_paths::RuntimePaths::at(living_voices::config::runtime_paths::repo_root())
 }
 
 const USAGE: &str = "\

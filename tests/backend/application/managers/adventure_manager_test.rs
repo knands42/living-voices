@@ -747,8 +747,8 @@ mod packaging {
         use living_voices::backend::application::engines::EnginesHandle;
         use living_voices::backend::application::gallery::adventure_gallery::AdventureGallery;
         use living_voices::backend::application::gallery::character_gallery::CharacterGallery;
+        use living_voices::config::runtime_paths::RuntimePaths;
         use living_voices::config::{Config, ConfigHandle};
-        use living_voices::workspace::RuntimePaths;
 
         let (pool, _db) = setup_db().await;
         let state = SharedState::new();

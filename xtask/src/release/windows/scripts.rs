@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use living_voices::workspace::repo_root;
+use living_voices::config::runtime_paths::repo_root;
 
 // the uninstall identity: it must not change between versions or installs stack up
 const INNO_APP_ID: &str = "{{8B9C1F2E-7D3A-4A6B-9E5C-0F1D2A3B4C5D}";

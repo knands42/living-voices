@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-use crate::workspace::RuntimePaths;
+use crate::config::runtime_paths::RuntimePaths;
 
 const DEFAULT_TEXT_MODEL_URL: &str = "http://localhost:11434/v1";
 const DEFAULT_MEMORY_MODEL_URL: &str = "http://localhost:11434/v1";

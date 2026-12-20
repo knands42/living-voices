@@ -1,4 +1,4 @@
-use crate::workspace::RuntimePaths;
+use crate::config::runtime_paths::RuntimePaths;
 use std::path::PathBuf;
 
 pub const LLAMA_VERSION: &str = "v0.9.0";
@@ -61,7 +61,7 @@ pub fn narrator_has_own_weights() -> bool {
 }
 
 pub fn llama_dir(paths: &RuntimePaths) -> PathBuf {
-    paths.llama_dir()
+    paths.text_engine_dir()
 }
 
 pub fn llama_models_dir(paths: &RuntimePaths) -> PathBuf {
