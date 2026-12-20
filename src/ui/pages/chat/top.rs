@@ -2,7 +2,7 @@ use iced::widget::text::Wrapping;
 use iced::widget::{container, row, text};
 use iced::{Alignment, Color, Element};
 
-use crate::backend::domain::memory::{Act, ActStatus};
+use crate::core::domain::memory::{Act, ActStatus};
 use crate::ui::pages::chat::{Message, OngoingAdventure};
 use crate::ui::{common, theme};
 

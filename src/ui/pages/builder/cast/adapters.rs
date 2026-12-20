@@ -1,8 +1,8 @@
 use iced::widget::{button, column, container, row, text};
 use iced::{Alignment, Element, Length};
 
-use crate::backend::domain::character::Character;
-use crate::backend::domain::lora::{Lora, LoraKind};
+use crate::core::domain::character::Character;
+use crate::core::domain::lora::{Lora, LoraKind};
 use crate::ui::pages::builder::widgets::{caption, hinted};
 use crate::ui::{common, theme};
 

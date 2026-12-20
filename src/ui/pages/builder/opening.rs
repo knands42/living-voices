@@ -2,10 +2,10 @@ use iced::widget::{Space, button, column, row, text, text_editor};
 use iced::{Alignment, Element, Length};
 use uuid::Uuid;
 
-use crate::backend::domain::adventure::Adventure;
-use crate::backend::domain::character::Character;
-use crate::backend::domain::memory::{Fact, State as SceneState};
-use crate::backend::domain::message::Message as MessageLine;
+use crate::core::domain::adventure::Adventure;
+use crate::core::domain::character::Character;
+use crate::core::domain::memory::{Fact, State as SceneState};
+use crate::core::domain::message::Message as MessageLine;
 use crate::ui::pages::builder::Effect;
 use crate::ui::pages::builder::widgets::{
     caption, card, editor, field, labelled, pill, section_header, surface,

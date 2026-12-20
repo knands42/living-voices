@@ -1,7 +1,7 @@
 use iced::widget::{Space, button, column, container, mouse_area, row, text};
 use iced::{Alignment, Element, Length};
 
-use crate::backend::domain::message::Message as MessageLine;
+use crate::core::domain::message::Message as MessageLine;
 use crate::ui::pages::chat::composer::composer;
 use crate::ui::pages::chat::look::AVATAR;
 use crate::ui::pages::chat::markup::{Look, rich};

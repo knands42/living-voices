@@ -3,10 +3,10 @@ use serde::Serialize;
 use crate::ai::integrations::text::chat_handler::{ChatCompletion, chat_reply_schema};
 use crate::ai::integrations::text::open_api_client::{OpenAiCompatibleClient, ResponseFormat};
 use crate::ai::types::ChatMessage;
-use crate::backend::application::port::chat_port::{
+use crate::core::application::port::chat_port::{
     ChatReply, ChatResponseError, NarratorPort, PromptTurn,
 };
-use crate::backend::domain::message::Message;
+use crate::core::domain::message::Message;
 use crate::config::{ConfigHandle, TextModel};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

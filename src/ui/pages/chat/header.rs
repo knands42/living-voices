@@ -2,7 +2,7 @@ use iced::widget::text::Wrapping;
 use iced::widget::{Space, button, column, container, row, text};
 use iced::{Alignment, Element, Length};
 
-use crate::backend::domain::adventure::Adventure;
+use crate::core::domain::adventure::Adventure;
 use crate::ui::layout::{self, ChatLayout, Docked, Placement};
 use crate::ui::pages::chat::Message;
 use crate::ui::pages::chat::cast::CAST_LENGTH;

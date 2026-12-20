@@ -1,4 +1,4 @@
-use crate::backend::application::port::chat_port::{PromptTurn, Role as RolePort};
+use crate::core::application::port::chat_port::{PromptTurn, Role as RolePort};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

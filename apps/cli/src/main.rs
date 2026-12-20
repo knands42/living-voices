@@ -1,4 +1,4 @@
-use living_voices::backend::application::port::image_port::ImageError;
+use living_voices::core::application::port::image_port::ImageError;
 use living_voices::cli;
 use living_voices::config::runtime_paths::RuntimePaths;
 use living_voices::provision::{

@@ -1,7 +1,7 @@
 use crate::app::DefaultContext;
-use crate::backend::domain::adventure::Adventure;
-use crate::backend::domain::character::{Character, CharacterStatus};
-use crate::backend::domain::message::Message;
+use crate::core::domain::adventure::Adventure;
+use crate::core::domain::character::{Character, CharacterStatus};
+use crate::core::domain::message::Message;
 use crate::cli::draw::avatar::{Avatar, AvatarKind};
 use crate::cli::draw::theme::{
     CARD_EDGE, EMBER, GOLD, GOLD_FADED, INK, PANEL, VOID, dim, fill_bg, ink, muted, scatter_runes,

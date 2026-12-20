@@ -1,6 +1,6 @@
 use fixtures::*;
 use living_voices::ai::ChatHandler;
-use living_voices::backend::application::port::chat_port::{ChatPort, PromptTurn};
+use living_voices::core::application::port::chat_port::{ChatPort, PromptTurn};
 use living_voices::config::TextModel;
 
 #[tokio::test]

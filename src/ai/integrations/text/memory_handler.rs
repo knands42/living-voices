@@ -4,12 +4,12 @@ use serde_json::json;
 use crate::ai::error::AiError;
 use crate::ai::integrations::text::open_api_client::{JsonSchema, OpenAiCompatibleClient};
 use crate::ai::types::ChatMessage;
-use crate::backend::application::port::chat_port::PromptTurn;
-use crate::backend::application::port::memory_port::{
+use crate::core::application::port::chat_port::PromptTurn;
+use crate::core::application::port::memory_port::{
     ActCloserPort, ClosedAct, ClosedActError, ClosedActStatus, DistillError, DistilledFact,
     DistilledMemory, DistilledState, MemoryDistillerPort,
 };
-use crate::backend::domain::memory::CharacterCondition;
+use crate::core::domain::memory::CharacterCondition;
 use crate::config::{ConfigHandle, TextModel};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

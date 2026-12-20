@@ -1,7 +1,7 @@
 //! Supervises the `llama-server` child process.
 
 use super::layout::llama_server_binary;
-use crate::backend::domain::lora::Lora;
+use crate::core::domain::lora::Lora;
 use crate::config::runtime_paths::RuntimePaths;
 pub(crate) use crate::provision::llama::engine_profile::EngineProfile;
 use crate::provision::util;
@@ -171,7 +171,7 @@ fn lora_args(loras: &[Lora], lora_dir: &Path) -> Vec<String> {
 #[cfg(test)]
 mod test {
     use super::{CHAT_PORT, LlamaServer};
-    use crate::backend::domain::lora::Lora;
+    use crate::core::domain::lora::Lora;
     use crate::config::runtime_paths::RuntimePaths;
     use crate::provision::llama::llama_server::{EngineProfile, PORT_SEARCH_LIMIT};
     use crate::provision::util;

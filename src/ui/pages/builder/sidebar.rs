@@ -2,8 +2,8 @@ use iced::widget::text::Wrapping;
 use iced::widget::{Space, button, column, container, row, text};
 use iced::{Alignment, Background, Border, Element, Length, alignment};
 
-use crate::backend::application::port::chat_port::PromptPort;
-use crate::backend::application::port::image_port::ImagePort;
+use crate::core::application::port::chat_port::PromptPort;
+use crate::core::application::port::image_port::ImagePort;
 use crate::ui::pages::builder::{Draft, Message, Section, State};
 use crate::ui::{common, theme};
 

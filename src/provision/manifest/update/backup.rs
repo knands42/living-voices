@@ -20,7 +20,7 @@ impl UpdateCoordinator {
             fs::remove_file(&backup).map_err(|err| UpdateError::Backup(err.to_string()))?;
         }
 
-        let pool = crate::backend::open_pool(source.to_string_lossy().as_ref())
+        let pool = crate::core::open_pool(source.to_string_lossy().as_ref())
             .await
             .map_err(|err| UpdateError::Backup(err.to_string()))?;
         let target = backup.to_string_lossy().replace('\'', "\'\'");

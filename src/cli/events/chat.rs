@@ -1,8 +1,8 @@
 use tokio::runtime::Handle;
 
 use crate::app::DefaultContext;
-use crate::backend::application::message_manager::TurnEvent;
-use crate::backend::domain::message::Message;
+use crate::core::application::message_manager::TurnEvent;
+use crate::core::domain::message::Message;
 use crate::cli::events::event_handler::Flow;
 use crate::cli::state::{ChatEvent, CliState, Page};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent, MouseEventKind};

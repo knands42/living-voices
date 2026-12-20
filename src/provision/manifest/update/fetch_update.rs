@@ -2,7 +2,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use super::update_manager::{UpdateAvailable, UpdateCoordinator, UpdateError, UpdateOutcome};
-use crate::backend::application::engines::EnginesHandle;
+use crate::core::application::engines::EnginesHandle;
 
 impl UpdateCoordinator {
     pub async fn fetch_update(

@@ -19,18 +19,18 @@ use iced::widget::{Space, Stack, button, column, container, mouse_area, opaque, 
 use iced::{Alignment, Background, Element, Length, Task};
 use uuid::Uuid;
 
-use crate::backend::application::adventure_manager::{
+use crate::core::application::adventure_manager::{
     AdventureManager, AdventureStartEvent, MemorySnapshot,
 };
-use crate::backend::application::gallery::adventure_gallery::AdventureGallery;
-use crate::backend::application::gallery::character_gallery::CharacterGallery;
-use crate::backend::application::managers::message::message_manager::{MessageManager, TurnEvent};
-use crate::backend::application::port::chat_port::{ChatPort, NarratorPort};
-use crate::backend::application::port::memory_port::{ActCloserPort, MemoryDistillerPort};
-use crate::backend::domain::adventure::Adventure;
-use crate::backend::domain::character::{Character, ImageFraming};
-use crate::backend::domain::memory::{Act, Fact, State as SceneState};
-use crate::backend::domain::message::Message as MessageLine;
+use crate::core::application::gallery::adventure_gallery::AdventureGallery;
+use crate::core::application::gallery::character_gallery::CharacterGallery;
+use crate::core::application::managers::message::message_manager::{MessageManager, TurnEvent};
+use crate::core::application::port::chat_port::{ChatPort, NarratorPort};
+use crate::core::application::port::memory_port::{ActCloserPort, MemoryDistillerPort};
+use crate::core::domain::adventure::Adventure;
+use crate::core::domain::character::{Character, ImageFraming};
+use crate::core::domain::memory::{Act, Fact, State as SceneState};
+use crate::core::domain::message::Message as MessageLine;
 use crate::ui::common;
 use crate::ui::pages::chat::header::header;
 use crate::ui::pages::chat::meta::meta_rail;

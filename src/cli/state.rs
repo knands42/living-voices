@@ -1,8 +1,8 @@
 use ratatui::layout::Rect;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
-use crate::backend::domain::adventure::Adventure;
-use crate::backend::domain::message::Message;
+use crate::core::domain::adventure::Adventure;
+use crate::core::domain::message::Message;
 
 pub enum Page {
     Main,

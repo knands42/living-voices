@@ -2,7 +2,7 @@ use iced::widget::text::Wrapping;
 use iced::widget::{Space, column, container, row, text};
 use iced::{Alignment, Element, Length};
 
-use crate::backend::domain::memory::{CharacterCondition, Fact, State as SceneState};
+use crate::core::domain::memory::{CharacterCondition, Fact, State as SceneState};
 use crate::ui::pages::chat::{Message, OngoingAdventure};
 use crate::ui::{common, theme};
 

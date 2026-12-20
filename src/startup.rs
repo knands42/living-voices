@@ -1,7 +1,7 @@
 use crate::app::App;
-use crate::backend::PersistenceError;
-use crate::backend::application::port::image_port::ImageError;
-use crate::backend::{apply_schema, inspect_schema, open_pool};
+use crate::core::PersistenceError;
+use crate::core::application::port::image_port::ImageError;
+use crate::core::{apply_schema, inspect_schema, open_pool};
 use crate::config::runtime_paths::RuntimePaths;
 use crate::config::{Config, ConfigHandle};
 use crate::provision::Gpu;
@@ -117,7 +117,7 @@ async fn prepare_database(config: &Config) -> Result<sqlx::SqlitePool, StartupEr
 
 #[cfg(debug_assertions)]
 async fn seed(config: &Config) -> Result<(), StartupError> {
-    use crate::backend::{run_seeds, seed_titles};
+    use crate::core::{run_seeds, seed_titles};
 
     log::info!("Seeding demo world: {}", seed_titles().join(", "));
 

@@ -3,7 +3,7 @@ use iced::widget::{button, column, container, row, text};
 use iced::{Alignment, Background, Border, Element, Length, alignment};
 use uuid::Uuid;
 
-use crate::backend::domain::memory::Act;
+use crate::core::domain::memory::Act;
 use crate::ui::pages::builder::Effect;
 use crate::ui::pages::builder::widgets::{card, empty_state, field, pill, section_header};
 use crate::ui::{common, theme};

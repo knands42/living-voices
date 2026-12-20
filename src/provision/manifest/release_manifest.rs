@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::build_info::BuildInfo;
 use super::engine_store::Component;
-use crate::backend::application::document::schema_sign::hash_only;
+use crate::core::application::document::schema_sign::hash_only;
 use crate::provision::comfy::layout::comfy_bundle_name;
 use crate::provision::llama::layout::text_engine_id;
 

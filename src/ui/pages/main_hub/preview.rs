@@ -3,7 +3,7 @@ use iced::widget::text::Wrapping;
 use iced::widget::{Space, button, column, container, mouse_area, row, stack, text};
 use iced::{Alignment, ContentFit, Element, Length};
 
-use crate::backend::domain::adventure::{Adventure, AdventureStatus};
+use crate::core::domain::adventure::{Adventure, AdventureStatus};
 use crate::ui::pages::main_hub::body::status_badge;
 use crate::ui::pages::main_hub::{Message, State};
 use crate::ui::{common, theme};

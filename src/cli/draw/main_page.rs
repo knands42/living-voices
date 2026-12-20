@@ -5,7 +5,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use crate::app::DefaultContext;
-use crate::backend::domain::adventure::Adventure;
+use crate::core::domain::adventure::Adventure;
 use crate::cli::draw::theme::{EMBER, GOLD, INK, INK_DIM, MOSS, dim, ink, muted};
 use crate::cli::draw::widgets::{banner, card, hints, pill};
 use crate::cli::state::CliState;

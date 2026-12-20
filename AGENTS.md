@@ -51,15 +51,15 @@ src/startup.rs              boot shared by both front-ends: config, store, app, 
 apps/gui/src/main.rs        the GUI binary (`living_voices`; windows_subsystem on Windows release)
 apps/cli/src/main.rs        the terminal binary (`living_voices_cli`, needs its console)
 lib.rs, app.rs              lib root, AppContext / DefaultContext wiring
-src/backend/domain/             pure types, no I/O (no sqlx, no reqwest)
-src/backend/application/        managers + prompt builders + engines + document + galleries
+src/core/domain/             pure types, no I/O (no sqlx, no reqwest)
+src/core/application/        managers + prompt builders + engines + document + galleries
   port/                         ChatPort / NarratorPort / PromptPort / ImagePort / MemoryDistillerPort / ActCloserPort
   context/prompts.rs            every LLM system prompt, as &str consts
   state.rs                      SharedState = Arc<RwLock<AppState>>
   engines.rs                    EnginesHandle: installs/keeps the local text + image servers
   document/                     adventure package export/import (json document + zipped assets)
   gallery/                      adventure/character image paths + shot numbering
-src/backend/persistence/        one file per aggregate, raw sqlx queries
+src/core/persistence/        one file per aggregate, raw sqlx queries
 src/ai/integrations/            adapters: text/{chat,memory,narrator,open_api_client}, image/comfy_image
 src/ui/                         iced GUI: main.rs (entry), app.rs (shell + router), pages/ (main_hub, builder, chat, setup)
 src/cli/                        ratatui TUI: draw/ + events/
@@ -232,12 +232,12 @@ current, so reading it costs no I/O.
 ## Testing
 
 - Integration-style under `tests/`, mirroring `src/`, all pulled in from `tests/mod.rs`
-  (`mod backend; mod ai;`). Unit tests inside `src/` are rare.
-- `tests/backend/application/helper.rs` holds the shared fixtures: `setup_db()` creates a real temp
+  (`mod core; mod ai;`). Unit tests inside `src/` are rare.
+- `tests/core/application/helper.rs` holds the shared fixtures: `setup_db()` creates a real temp
   SQLite file (`living_voices_memory_test_<uuid>.db` in the crate root), runs migrations on a first
   pool, then returns `(pool, TempDb)` with a fresh pool for the test; `TempDb` deletes the file
   plus `-wal`/`-shm` on drop. It also holds `StubChat`, `StubImage` and the seed/start helpers.
-  `tests/backend/persistence/helper.rs` holds the DB-level seed helpers (`seed_adventure`,
+  `tests/core/persistence/helper.rs` holds the DB-level seed helpers (`seed_adventure`,
   `seed_act`, `seed_message`). Copy that pattern, don't invent one.
 - Anything needing a live model is `#[ignore = "requires a running Ollama server"]` (or ComfyUI), so
   plain `cargo test` needs no servers. Those hit real `:11434/v1` / `:8188` and share DB files, hence

@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use crate::backend::application::port::image_port::ImageError;
+use crate::core::application::port::image_port::ImageError;
 use crate::config::SupportedModel;
 
 /// Each graph below samples a square, the size every character shot uses.

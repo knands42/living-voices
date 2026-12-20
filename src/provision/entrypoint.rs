@@ -3,7 +3,7 @@ use super::llama::layout::{
     CHAT_MODEL_ALIAS, CHAT_MODEL_FILE, MEMORY_MODEL_ALIAS, MEMORY_MODEL_FILE, NARRATOR_MODEL_ALIAS,
     NARRATOR_MODEL_FILE, PERSONA_MODEL_ALIAS, PERSONA_MODEL_FILE, llama_models_dir,
 };
-use crate::backend::domain::lora::Lora;
+use crate::core::domain::lora::Lora;
 use crate::config::runtime_paths::RuntimePaths;
 use crate::config::{ConfigHandle, Settings, TextRole};
 use crate::provision::comfy::comfy_server::ComfyServer;

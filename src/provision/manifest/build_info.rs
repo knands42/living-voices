@@ -1,4 +1,4 @@
-use crate::backend::persistence::migrator::schema_version;
+use crate::core::persistence::migrator::schema_version;
 
 #[derive(Debug, Clone, Copy)]
 pub struct BuildInfo {

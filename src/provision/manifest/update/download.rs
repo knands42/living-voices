@@ -2,7 +2,7 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 
 use super::update_manager::{UpdateCoordinator, UpdateError};
-use crate::backend::application::document::schema_sign::hash_only;
+use crate::core::application::document::schema_sign::hash_only;
 use crate::config::ReleaseFiles;
 use crate::provision::manifest::release_manifest::{Asset, ReleaseManifest};
 

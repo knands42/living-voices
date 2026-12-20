@@ -1,7 +1,7 @@
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
-use crate::backend::domain::character::Character;
+use crate::core::domain::character::Character;
 use crate::ui::{assets, theme};
 use iced::widget::text::Wrapping;
 use iced::widget::{

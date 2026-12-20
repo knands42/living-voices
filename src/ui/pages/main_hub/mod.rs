@@ -12,17 +12,17 @@ use iced::widget::{Stack, column, container, text};
 use iced::{Element, Length, Task};
 use uuid::Uuid;
 
-use crate::backend::application::adventure_manager::{AdventureManager, AdventureManagerError};
-use crate::backend::application::document::schema_exporter::SchemaExporter;
-use crate::backend::application::document::schema_importer::SchemaImporter;
-use crate::backend::application::engines::EnginesHandle;
-use crate::backend::application::gallery::adventure_gallery::AdventureGallery;
-use crate::backend::application::gallery::character_gallery::CharacterGallery;
-use crate::backend::application::managers::user_manager::UserManager;
-use crate::backend::domain::adventure::{
+use crate::core::application::adventure_manager::{AdventureManager, AdventureManagerError};
+use crate::core::application::document::schema_exporter::SchemaExporter;
+use crate::core::application::document::schema_importer::SchemaImporter;
+use crate::core::application::engines::EnginesHandle;
+use crate::core::application::gallery::adventure_gallery::AdventureGallery;
+use crate::core::application::gallery::character_gallery::CharacterGallery;
+use crate::core::application::managers::user_manager::UserManager;
+use crate::core::domain::adventure::{
     Adventure, AdventureStatus, AdventureSummary, OngoingAdventure,
 };
-use crate::backend::domain::character::ImageFraming;
+use crate::core::domain::character::ImageFraming;
 use crate::provision::manifest::update::{CHECK_INTERVAL, UpdateAvailable, UpdateCoordinator};
 use crate::ui::layout;
 use crate::ui::pages::main_hub::body::{

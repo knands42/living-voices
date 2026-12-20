@@ -3,7 +3,7 @@ mod question;
 mod view;
 mod working;
 
-use crate::backend::application::engines::{EnginesHandle, InstallEvent};
+use crate::core::application::engines::{EnginesHandle, InstallEvent};
 use crate::config::ConfigHandle;
 use crate::provision::{Gpu, MediaRecommendation, human_bytes};
 use crate::ui::pages::setup::header::header;

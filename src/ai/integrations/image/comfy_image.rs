@@ -3,8 +3,8 @@ use std::time::Duration;
 use serde_json::Value;
 
 use crate::ai::integrations::image::workflow::Workflow;
-use crate::backend::application::port::image_port::{ImageError, ImagePort};
-use crate::backend::domain::lora::{Lora, LoraKind};
+use crate::core::application::port::image_port::{ImageError, ImagePort};
+use crate::core::domain::lora::{Lora, LoraKind};
 use crate::config::{ConfigHandle, ImageModel};
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);

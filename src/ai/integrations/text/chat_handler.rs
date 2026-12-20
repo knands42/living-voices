@@ -5,7 +5,7 @@ use crate::ai::integrations::text::open_api_client::{
     JsonSchema, OpenAiCompatibleClient, ResponseFormat,
 };
 use crate::ai::types::ChatMessage;
-use crate::backend::application::port::chat_port::{
+use crate::core::application::port::chat_port::{
     ChatPort, ChatReply, ChatResponseError, PromptPort, PromptTurn,
 };
 use crate::config::{ConfigHandle, TextModel};

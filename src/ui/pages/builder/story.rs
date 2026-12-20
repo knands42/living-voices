@@ -2,7 +2,7 @@ use iced::widget::text_editor;
 use iced::widget::{Space, column, row, text};
 use iced::{Alignment, Element, Length};
 
-use crate::backend::domain::adventure::Adventure;
+use crate::core::domain::adventure::Adventure;
 use crate::ui::pages::builder::Effect;
 use crate::ui::pages::builder::widgets::{
     caption, editor, field, hinted, pill, section_header, surface,

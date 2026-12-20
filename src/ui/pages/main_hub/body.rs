@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use crate::backend::domain::adventure::{AdventureStatus, AdventureSummary, OngoingAdventure};
+use crate::core::domain::adventure::{AdventureStatus, AdventureSummary, OngoingAdventure};
 use crate::ui::pages::main_hub::{Message, State};
 use crate::ui::{common, theme};
 use iced::border::Radius;

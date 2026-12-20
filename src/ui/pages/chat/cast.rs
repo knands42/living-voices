@@ -7,7 +7,7 @@ use iced::widget::text::Wrapping;
 use iced::widget::{Space, button, column, container, mouse_area, row, scrollable, text};
 use iced::{Alignment, ContentFit, Element, Length, Task};
 
-use crate::backend::domain::character::{Character, CharacterStatus};
+use crate::core::domain::character::{Character, CharacterStatus};
 use crate::ui::pages::chat::look::CAST_AVATAR;
 use crate::ui::pages::chat::{Message, OngoingAdventure};
 use crate::ui::{common, theme};

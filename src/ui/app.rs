@@ -1,9 +1,9 @@
 use iced::{Element, Event as InputEvent, Size, Task, keyboard, mouse, window};
 
 use crate::app::AppContext;
-use crate::backend::application::port::chat_port::{ChatPort, NarratorPort, PromptPort};
-use crate::backend::application::port::image_port::ImagePort;
-use crate::backend::application::port::memory_port::{ActCloserPort, MemoryDistillerPort};
+use crate::core::application::port::chat_port::{ChatPort, NarratorPort, PromptPort};
+use crate::core::application::port::image_port::ImagePort;
+use crate::core::application::port::memory_port::{ActCloserPort, MemoryDistillerPort};
 use crate::config::ConfigHandle;
 use crate::provision::Gpu;
 use crate::provision::manifest::UpdateCoordinator;

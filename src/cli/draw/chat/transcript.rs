@@ -5,8 +5,8 @@
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 
-use crate::backend::domain::adventure::Adventure;
-use crate::backend::domain::message::Message;
+use crate::core::domain::adventure::Adventure;
+use crate::core::domain::message::Message;
 use crate::cli::draw::theme::{GOLD, dim, ink, muted, speaker_color};
 
 pub(super) fn message_line<'a>(adventure: &'a Adventure, message: &'a Message) -> Line<'a> {

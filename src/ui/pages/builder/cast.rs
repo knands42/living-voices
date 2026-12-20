@@ -5,8 +5,8 @@ use iced::widget::{Space, button, column, container, row, scrollable, text, text
 use iced::{Alignment, Background, Border, Element, Length};
 use uuid::Uuid;
 
-use crate::backend::domain::character::{Character, CharacterStatus};
-use crate::backend::domain::lora::Lora;
+use crate::core::domain::character::{Character, CharacterStatus};
+use crate::core::domain::lora::Lora;
 use crate::ui::pages::builder::Effect;
 use crate::ui::pages::builder::widgets::{
     caption, editor, empty_state, field, hinted, labelled, pill, section_header, surface, tag,

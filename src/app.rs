@@ -1,18 +1,18 @@
 use sqlx::SqlitePool;
 
 use crate::ai::{ActClose, ChatHandler, ComfyImage, MemoryHandler, NarratorHandler};
-use crate::backend::application::director::Director;
-use crate::backend::application::document::schema_exporter::SchemaExporter;
-use crate::backend::application::document::schema_importer::SchemaImporter;
-use crate::backend::application::gallery::adventure_gallery::AdventureGallery;
-use crate::backend::application::gallery::character_gallery::CharacterGallery;
-use crate::backend::application::managers::message::message_manager::MessageManager;
-use crate::backend::application::managers::user_manager::UserManager;
-use crate::backend::application::port::chat_port::{ChatPort, NarratorPort, PromptPort};
-use crate::backend::application::port::image_port::{ImageError, ImagePort};
-use crate::backend::application::port::memory_port::{ActCloserPort, MemoryDistillerPort};
+use crate::core::application::director::Director;
+use crate::core::application::document::schema_exporter::SchemaExporter;
+use crate::core::application::document::schema_importer::SchemaImporter;
+use crate::core::application::gallery::adventure_gallery::AdventureGallery;
+use crate::core::application::gallery::character_gallery::CharacterGallery;
+use crate::core::application::managers::message::message_manager::MessageManager;
+use crate::core::application::managers::user_manager::UserManager;
+use crate::core::application::port::chat_port::{ChatPort, NarratorPort, PromptPort};
+use crate::core::application::port::image_port::{ImageError, ImagePort};
+use crate::core::application::port::memory_port::{ActCloserPort, MemoryDistillerPort};
 use crate::{
-    backend::application::{
+    core::application::{
         adventure_manager::AdventureManager, character_manager::CharacterManager,
         engines::EnginesHandle, memory_manager::MemoryManager, state::SharedState,
     },
