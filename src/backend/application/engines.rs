@@ -103,6 +103,12 @@ impl EnginesHandle {
         .map_err(EnginesError::Install)
     }
 
+    pub async fn stop(&self) {
+        if let Some(shared) = &self.running {
+            *shared.lock().await = None;
+        }
+    }
+
     pub async fn ensure(&self, config: &ConfigHandle, loras: &[Lora]) -> Result<(), EnginesError> {
         let Some(shared) = self.running.as_ref() else {
             return Ok(());

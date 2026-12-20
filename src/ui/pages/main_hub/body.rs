@@ -1,7 +1,6 @@
 use std::path::Path;
 
 use crate::backend::domain::adventure::{AdventureStatus, AdventureSummary, OngoingAdventure};
-use crate::provision::manifest::UpdateAvailable;
 use crate::ui::pages::main_hub::{Message, State};
 use crate::ui::{common, theme};
 use iced::border::Radius;
@@ -689,39 +688,93 @@ fn empty_state() -> Element<'static, Message> {
 
 // --- update notice ---------------------------------------------------------
 
-pub fn update_banner(update: &UpdateAvailable) -> Element<'_, Message> {
-    let changes = update
-        .changes()
-        .iter()
-        .map(|change| change.label())
-        .collect::<Vec<_>>()
-        .join(", ");
-    let detail = if update.app_changed {
-        format!("Living Voices {} — {changes}", update.manifest.app.version)
-    } else {
-        format!("New engines — {changes}")
-    };
+pub fn update_banner(home_state: &State) -> Element<'_, Message> {
+    let mut line = row![].spacing(10.0).align_y(Alignment::Center);
 
-    container(
-        row![
+    if home_state.update_installed {
+        line = line.push(
+            text("Update installed")
+                .size(11.5)
+                .color(theme::GOLD)
+                .font(common::semibold()),
+        );
+        line = line.push(
+            text("Restart to apply.")
+                .size(11.5)
+                .color(theme::TEXT_MUTED),
+        );
+        line = line.push(Space::new().width(Length::Fill));
+        line = line.push(
+            button(text("Restart").size(11.5))
+                .padding([4.0, 12.0])
+                .style(theme::send_button)
+                .on_press(Message::RestartRequested),
+        );
+    } else if home_state.updating_update {
+        line = line.push(
+            text("Updating Living Voices…")
+                .size(11.5)
+                .color(theme::GOLD)
+                .font(common::semibold()),
+        );
+    } else if let Some(error) = home_state.update_error.as_deref() {
+        line = line.push(
+            text("Update failed")
+                .size(11.5)
+                .color(theme::ROSE)
+                .font(common::semibold()),
+        );
+        line = line.push(text(error).size(11.5).color(theme::TEXT_MUTED));
+        line = line.push(Space::new().width(Length::Fill));
+        line = line.push(
+            button(text("Retry").size(11.5))
+                .padding([4.0, 12.0])
+                .style(theme::back_button)
+                .on_press(Message::UpdateRequested),
+        );
+        line = line.push(dismiss_update_button());
+    } else if let Some(update) = home_state.available_update.as_ref() {
+        let changes = update
+            .changes()
+            .iter()
+            .map(|change| change.label())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let detail = if update.app_changed {
+            format!("Living Voices {} — {changes}", update.manifest.app.version)
+        } else {
+            format!("New engines — {changes}")
+        };
+        line = line.push(
             text("Update available")
                 .size(11.5)
                 .color(theme::GOLD)
                 .font(common::semibold()),
-            text(detail).size(11.5).color(theme::TEXT_MUTED),
-            Space::new().width(Length::Fill),
-            button(text("×").size(14.0))
-                .padding([2.0, 8.0])
-                .style(theme::back_button)
-                .on_press(Message::UpdateDismissed),
-        ]
-        .spacing(10.0)
-        .align_y(Alignment::Center),
-    )
-    .padding([7.0, 12.0])
-    .width(Length::Fill)
-    .style(move |_theme| theme::callout(theme::GOLD, 0.75))
-    .into()
+        );
+        line = line.push(text(detail).size(11.5).color(theme::TEXT_MUTED));
+        line = line.push(Space::new().width(Length::Fill));
+        line = line.push(
+            button(text("Update").size(11.5))
+                .padding([4.0, 12.0])
+                .style(theme::send_button)
+                .on_press(Message::UpdateRequested),
+        );
+        line = line.push(dismiss_update_button());
+    }
+
+    container(line)
+        .padding([7.0, 12.0])
+        .width(Length::Fill)
+        .style(move |_theme| theme::callout(theme::GOLD, 0.75))
+        .into()
+}
+
+fn dismiss_update_button() -> Element<'static, Message> {
+    button(text("×").size(14.0))
+        .padding([2.0, 8.0])
+        .style(theme::back_button)
+        .on_press(Message::UpdateDismissed)
+        .into()
 }
 
 // --- the username pop-up --------------------------------------------------

@@ -15,6 +15,7 @@ use uuid::Uuid;
 use crate::backend::application::adventure_manager::{AdventureManager, AdventureManagerError};
 use crate::backend::application::document::schema_exporter::SchemaExporter;
 use crate::backend::application::document::schema_importer::SchemaImporter;
+use crate::backend::application::engines::EnginesHandle;
 use crate::backend::application::gallery::adventure_gallery::AdventureGallery;
 use crate::backend::application::gallery::character_gallery::CharacterGallery;
 use crate::backend::application::managers::user_manager::UserManager;
@@ -107,7 +108,10 @@ pub enum Message {
     UsernameSaved(Result<String, String>),
     CheckForUpdate,
     UpdateChecked(Result<Option<UpdateAvailable>, String>),
+    UpdateRequested,
+    UpdateFinished(Result<(), String>),
     UpdateDismissed,
+    RestartRequested,
     Escape,
     Noop,
 }
@@ -170,8 +174,12 @@ pub struct State {
     import_status: Option<String>,
     importing: bool,
     updater: UpdateCoordinator,
+    engines: EnginesHandle,
     checking_update: bool,
     available_update: Option<UpdateAvailable>,
+    updating_update: bool,
+    update_installed: bool,
+    update_error: Option<String>,
     update_dismissed: bool,
     window_width: f32,
     window_height: f32,
@@ -186,6 +194,7 @@ impl State {
         adventure_gallery: AdventureGallery,
         character_gallery: CharacterGallery,
         updater: UpdateCoordinator,
+        engines: EnginesHandle,
         handle: tokio::runtime::Handle,
     ) -> (Self, Task<Message>) {
         let state = Self {
@@ -218,8 +227,12 @@ impl State {
             import_status: None,
             importing: false,
             updater,
+            engines,
             checking_update: false,
             available_update: None,
+            updating_update: false,
+            update_installed: false,
+            update_error: None,
             update_dismissed: false,
             window_width: layout::DEFAULT_WINDOW.width,
             window_height: layout::DEFAULT_WINDOW.height,
@@ -543,7 +556,7 @@ impl State {
                 Err(error) => log::error!("could not save username: {error}"),
             },
             Message::CheckForUpdate => {
-                if self.checking_update {
+                if self.checking_update || self.updating_update || self.update_installed {
                     return (Task::none(), Event::None);
                 }
                 self.checking_update = true;
@@ -551,6 +564,9 @@ impl State {
             }
             Message::UpdateChecked(result) => {
                 self.checking_update = false;
+                if self.updating_update || self.update_installed {
+                    return (Task::none(), Event::None);
+                }
                 match result {
                     Ok(Some(update)) => {
                         if self.available_update.as_ref() != Some(&update) {
@@ -572,7 +588,36 @@ impl State {
                     Err(error) => log::debug!("could not check for updates: {error}"),
                 }
             }
-            Message::UpdateDismissed => self.update_dismissed = true,
+            Message::UpdateRequested => {
+                if self.updating_update || self.update_installed {
+                    return (Task::none(), Event::None);
+                }
+                let Some(update) = self.available_update.clone() else {
+                    return (Task::none(), Event::None);
+                };
+                self.updating_update = true;
+                self.update_error = None;
+                return (self.run_update(update), Event::None);
+            }
+            Message::UpdateFinished(result) => {
+                self.updating_update = false;
+                match result {
+                    Ok(()) => {
+                        self.update_installed = true;
+                        self.update_error = None;
+                        log::info!("update installed; restart required");
+                    }
+                    Err(error) => {
+                        log::warn!("update failed: {error}");
+                        self.update_error = Some(error);
+                    }
+                }
+            }
+            Message::UpdateDismissed => {
+                self.update_dismissed = true;
+                self.update_error = None;
+            }
+            Message::RestartRequested => restart_app(),
             Message::Escape => {
                 if self.username_open {
                     self.username_open = false;
@@ -630,12 +675,36 @@ impl State {
         )
     }
 
+    fn run_update(&self, update: UpdateAvailable) -> Task<Message> {
+        let handle = self.handle.clone();
+        let updater = self.updater.clone();
+        let engines = self.engines.clone();
+
+        Task::perform(
+            on_tokio(handle, async move {
+                updater
+                    .fetch_update(&engines, &update)
+                    .await
+                    .map(|_| ())
+                    .map_err(|err| err.to_string())
+            }),
+            |result| {
+                Message::UpdateFinished(match result {
+                    Some(result) => result,
+                    None => Err("update task failed".to_string()),
+                })
+            },
+        )
+    }
+
     pub fn view(&self) -> Element<'_, Message> {
         let mut content = column![header(self)];
-        if !self.update_dismissed
-            && let Some(update) = self.available_update.as_ref()
+        if self.update_installed
+            || self.updating_update
+            || self.update_error.is_some()
+            || (!self.update_dismissed && self.available_update.is_some())
         {
-            content = content.push(update_banner(update));
+            content = content.push(update_banner(self));
         }
         if let Some(status) = self.export_status.as_deref() {
             content = content.push(
@@ -1032,6 +1101,19 @@ fn loaded<T: Default>(result: Option<Result<T, AdventureManagerError>>, what: &'
         }
         None => T::default(),
     }
+}
+
+// TODO: Move this to the backend and make it dynamic (win|linux)
+fn restart_app() -> ! {
+    let program = std::env::var_os("APPIMAGE")
+        .map(PathBuf::from)
+        .or_else(|| std::env::current_exe().ok());
+    if let Some(program) = program {
+        let _ = std::process::Command::new(program)
+            .args(std::env::args_os().skip(1))
+            .spawn();
+    }
+    std::process::exit(0);
 }
 
 fn update_stream() -> impl iced::futures::Stream<Item = Message> {

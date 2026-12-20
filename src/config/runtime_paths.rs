@@ -79,6 +79,10 @@ impl RuntimePaths {
         self.root.join("backups")
     }
 
+    pub fn updates_dir(&self) -> PathBuf {
+        self.root.join("updates")
+    }
+
     pub fn backup_path(&self, from_version: i64, to_version: i64) -> PathBuf {
         self.backups_dir()
             .join(format!("living_voices-v{from_version}-to-v{to_version}.db"))

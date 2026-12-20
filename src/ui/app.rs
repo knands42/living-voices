@@ -75,6 +75,7 @@ impl<
             ctx.adventure_gallery.clone(),
             ctx.character_manager.gallery().clone(),
             updater,
+            ctx.engines.clone(),
             handle.clone(),
         );
         let (builder, builder_task) = builder::State::boot(

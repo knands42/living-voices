@@ -1,12 +1,18 @@
+use std::fs;
 use std::time::Duration;
+
+use thiserror::Error;
 
 use super::build_info::BuildInfo;
 use super::engine_store::Component;
-use super::release_manifest::ReleaseManifest;
-use crate::config::ConfigHandle;
+use super::release_manifest::{Asset, ReleaseManifest};
+use super::update_files::{
+    DEFAULT_APP_BASE_URL, DEFAULT_ENGINES_BASE_URL, app_target, backup_database, download_asset,
+    make_executable, platform_key, replace_file,
+};
+use crate::backend::application::engines::EnginesHandle;
 use crate::config::runtime_paths::RuntimePaths;
-use crate::provision::manifest::app_change;
-use thiserror::Error;
+use crate::provision::llama::layout::LLAMA_SERVER_BIN;
 
 pub const DEFAULT_MANIFEST_URL: &str =
     "https://github.com/knands42/living-voices/releases/latest/download/release-manifest.json";
@@ -23,6 +29,8 @@ pub enum UpdateError {
     Manifest(String),
     #[error("the release manifest returned {0}")]
     Status(String),
+    #[error("could not verify the release file: {0}")]
+    Verify(String),
     #[error("could not override the release file: {0}")]
     Override(String),
     #[error("could not back up the database: {0}")]
@@ -88,7 +96,6 @@ impl UpdateAvailable {
 }
 
 pub enum UpdateOutcome {
-    EnginesUpdated,
     RestartRequired,
 }
 
@@ -120,6 +127,110 @@ impl UpdateCoordinator {
         Ok(self.compare(&manifest))
     }
 
+    pub async fn fetch_update(
+        &self,
+        engines: &EnginesHandle,
+        update: &UpdateAvailable,
+    ) -> Result<UpdateOutcome, UpdateError> {
+        let paths = &self.paths;
+        let manifest = &update.manifest;
+
+        if update.schema_changed {
+            backup_database(paths, manifest.app.schema_version).await?;
+        }
+
+        let key = platform_key();
+        let app_asset = asset_for(&manifest.app.assets, &key, "app")?;
+        let text_asset = asset_for(&manifest.engines.text.assets, &key, "text engine")?;
+        let media_asset = asset_for(
+            &manifest.engines.media.assets,
+            std::env::consts::OS,
+            "media engine",
+        )?;
+
+        let release = manifest.app.version.replace(['/', '\\'], "-");
+        let staging = paths.updates_dir().join(&release);
+        if staging.exists() {
+            fs::remove_dir_all(&staging).map_err(|err| UpdateError::Override(err.to_string()))?;
+        }
+        fs::create_dir_all(&staging).map_err(|err| UpdateError::Override(err.to_string()))?;
+
+        let app_file = staging.join(&app_asset.file);
+        download_asset(
+            format!("{DEFAULT_APP_BASE_URL}/{}", app_asset.file),
+            &app_file,
+            app_asset,
+        )
+        .await?;
+
+        let text_file = staging.join(&text_asset.file);
+        download_asset(
+            format!("{DEFAULT_ENGINES_BASE_URL}/{}", text_asset.file),
+            &text_file,
+            text_asset,
+        )
+        .await?;
+
+        let media_file = staging.join(&media_asset.file);
+        download_asset(
+            format!("{DEFAULT_ENGINES_BASE_URL}/{}", media_asset.file),
+            &media_file,
+            media_asset,
+        )
+        .await?;
+
+        let media_dir = staging.join("media");
+        crate::provision::extract::tar_zst(&media_file, &media_dir)
+            .map_err(UpdateError::Override)?;
+
+        let target = app_target()?;
+        engines.stop().await;
+
+        let store = paths.engine_store();
+        let old_text = store.active_id(Component::Text);
+        let old_media = store.active_id(Component::Media);
+
+        let text_dir = store.component_dir_for(Component::Text, &manifest.engines.text.id);
+        let media_target = store.component_dir_for(Component::Media, &manifest.engines.media.id);
+
+        if media_target.exists() {
+            fs::remove_dir_all(&media_target)
+                .map_err(|err| UpdateError::Override(err.to_string()))?;
+        }
+        if let Some(parent) = media_target.parent() {
+            fs::create_dir_all(parent).map_err(|err| UpdateError::Override(err.to_string()))?;
+        }
+        fs::rename(&media_dir, &media_target)
+            .map_err(|err| UpdateError::Override(err.to_string()))?;
+
+        let text_target = text_dir.join(format!(
+            "{LLAMA_SERVER_BIN}{}",
+            std::env::consts::EXE_SUFFIX
+        ));
+        replace_file(&text_file, &text_target)?;
+        make_executable(&text_target)?;
+
+        replace_file(&app_file, &target)?;
+        make_executable(&target)?;
+
+        store
+            .activate(Component::Text, &manifest.engines.text.id)
+            .map_err(UpdateError::Override)?;
+        store
+            .activate(Component::Media, &manifest.engines.media.id)
+            .map_err(UpdateError::Override)?;
+
+        if old_text != manifest.engines.text.id {
+            let _ = fs::remove_dir_all(store.component_dir_for(Component::Text, &old_text));
+        }
+        if old_media != manifest.engines.media.id {
+            let _ = fs::remove_dir_all(store.component_dir_for(Component::Media, &old_media));
+        }
+
+        let _ = fs::remove_dir_all(&staging);
+        Ok(UpdateOutcome::RestartRequired)
+    }
+
     async fn fetch_remote_manifest(&self) -> Result<ReleaseManifest, UpdateError> {
         let client = reqwest::Client::builder()
             .timeout(REQUEST_TIMEOUT)
@@ -141,45 +252,7 @@ impl UpdateCoordinator {
             .await
             .map_err(|err| UpdateError::Manifest(err.to_string()))
     }
-
-    async fn fetch_update(
-        &self,
-        config: &ConfigHandle,
-        update: &UpdateAvailable,
-    ) -> Result<UpdateOutcome, UpdateError> {
-        let runtime_paths = config.runtime_paths();
-        let release_files = config.release_files();
-        let engine_store = runtime_paths.engine_store();
-
-        let mut outcome = UpdateOutcome::EnginesUpdated;
-
-        for change in update.changes() {
-            match change {
-                Change::MediaEngine => {
-                    app_change::media_engine_change::exec_change(&engine_store, &release_files)
-                        .await?
-                }
-                Change::TextEngine => {
-                    app_change::text_engine_change::exec_change(&engine_store, &release_files)
-                        .await?
-                }
-                Change::App => {
-                    app_change::app_change::exec_change(&update.manifest).await?;
-                    outcome = UpdateOutcome::RestartRequired;
-                }
-                Change::Schema => {
-                    app_change::schema_change::exec_change(
-                        &runtime_paths,
-                        update.manifest.app.schema_version,
-                    )?;
-                    outcome = UpdateOutcome::RestartRequired;
-                }
-            }
-        }
-
-        Ok(outcome)
-    }
-
+    
     fn compare(&self, remote: &ReleaseManifest) -> Option<UpdateAvailable> {
         let build = BuildInfo::current();
         let store = self.paths.engine_store();
@@ -199,8 +272,14 @@ impl UpdateCoordinator {
 
         update.has_changes().then_some(update)
     }
+}
 
-    fn manifest_url(&self) -> &str {
-        &self.manifest_url
-    }
+fn asset_for<'a>(
+    assets: &'a std::collections::BTreeMap<String, Asset>,
+    key: &str,
+    kind: &str,
+) -> Result<&'a Asset, UpdateError> {
+    assets
+        .get(key)
+        .ok_or_else(|| UpdateError::Override(format!("release has no {kind} asset for {key}")))
 }
