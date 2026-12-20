@@ -37,6 +37,7 @@ run-debug: build seed-gallery
 
 # -------------------- gallery fixtures -------------------- #
 comfy_output := `cargo xtask path comfy-output`
+comfy_models := `cargo xtask path comfy-models`
 gallery_assets := "tests/assets/adventures"
 
 # Mirror the fixtures into the app's output dir without wiping it: shots the app
@@ -130,11 +131,11 @@ provision-status:
     @test -x "{{ comfy_venv_python }}" && echo "  comfy venv:   ok" || echo "  comfy venv:   missing -> just provision-comfy"
     @if [ -x "{{ comfy_venv_python }}" ] && ! grep -qE 'engines[\\/]media' {{ comfy_venv }}/pyvenv.cfg 2>/dev/null; then echo "  comfy venv:   built from the host python -> just provision-clean && just provision-comfy"; fi
     @test -f {{ comfy_runtime_lock }} && echo "  comfy lock:   ok ($(grep -c 'hash=' {{ comfy_runtime_lock }}) hashes)" || echo "  comfy lock:   missing -> just provision-comfy"
-    @test -n "$(ls -A {{ comfy_ws }}/models/unet 2>/dev/null | grep -v '^put_')" && echo "  comfy models: ok" || echo "  comfy models: missing -> just image-models-all (or video-/audio-)"
+    @test -n "$(ls -A {{ comfy_models }}/unet 2>/dev/null | grep -v '^put_')" && echo "  comfy models: ok" || echo "  comfy models: missing -> just image-models-all (or video-/audio-)"
 
 provision-clean:
-    rm -rf {{ provision_dir }} engines installed.json llama
-    @echo "removed engines, installed.json and legacy engine dirs"
+    rm -rf {{ provision_dir }} engines installed.json
+    @echo "removed provision and engine components (models, loras and output kept)"
 
 # -------------------- llama.cpp (text engine) -------------------- #
 
@@ -180,7 +181,7 @@ comfy-down:
 
 comfy-start:
     test -f {{ comfy_main }} && test -x "{{ comfy_venv_python }}" || (echo "engine not provisioned -> just provision-comfy" && exit 1)
-    cd {{ comfy_runtime }} && setsid "{{ comfy_venv_python }}" main.py --listen {{ comfy_host }} --port {{ comfy_port }} --disable-auto-launch --output-directory {{ comfy_output }} {{ env_var_or_default("COMFY_EXTRA", "") }} > {{ comfy_log_file }} 2>&1 < /dev/null &
+    cd {{ comfy_runtime }} && setsid "{{ comfy_venv_python }}" main.py --listen {{ comfy_host }} --port {{ comfy_port }} --disable-auto-launch --models-directory {{ comfy_models }} --output-directory {{ comfy_output }} {{ env_var_or_default("COMFY_EXTRA", "") }} > {{ comfy_log_file }} 2>&1 < /dev/null &
     @echo "ComfyUI starting on {{ comfy_url }} (log: {{ comfy_log }})"
 
 provision: provision-llama provision-comfy
@@ -220,4 +221,4 @@ comfy-test workflow="tests/ai/samples/images/image-example-flux-q4.json":
     curl -s -X POST {{ comfy_url }}/prompt \
         -H 'Content-Type: application/json' \
         -d "$(jq -c '{prompt: .}' {{ workflow }})"
-    @echo "Output will be generated at {{ comfy_ws }}/output"
+    @echo "Output will be generated at {{ comfy_output }}"

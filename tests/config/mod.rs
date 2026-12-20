@@ -2,6 +2,7 @@ use living_voices::config::runtime_paths::RuntimePaths;
 use living_voices::config::{
     Config, ConfigHandle, ImageModel, ReleaseFiles, Settings, TextModel, TextRole,
 };
+use living_voices::provision::manifest::Component;
 
 fn blank_config() -> Config {
     Config::default()
@@ -242,6 +243,24 @@ fn a_spawned_endpoint_is_published_without_touching_the_file() {
 }
 
 #[test]
+fn engine_data_lives_in_stable_home_directories() {
+    // given a writable root
+    let root = std::env::temp_dir().join(format!("lv_paths_{}", uuid::Uuid::new_v4()));
+    let paths = RuntimePaths::at(&root);
+
+    // then model and adapter data sit outside versioned engine components
+    assert_eq!(paths.llama_models_dir(), root.join("llama/models"));
+    assert_eq!(paths.llama_loras_dir(), root.join("llama/loras"));
+    assert_eq!(paths.comfy_models_dir(), root.join("comfyui/models"));
+    assert_eq!(paths.comfy_loras_dir(), root.join("comfyui/models/loras"));
+    assert_eq!(paths.comfy_output_dir(), root.join("comfyui/output"));
+
+    // while the engine binaries stay under the replaceable engine store
+    assert!(paths.text_engine_dir().starts_with(root.join("engines")));
+    assert!(paths.media_engine_dir().starts_with(root.join("engines")));
+}
+
+#[test]
 fn release_files_expose_the_standard_provision_and_update_names() {
     // given the default release file names
     let files = ReleaseFiles::default();
@@ -266,15 +285,58 @@ fn release_files_expose_the_standard_provision_and_update_names() {
 }
 
 #[test]
-fn adapters_live_in_their_engine_loras_dir_and_the_dir_is_created() {
+fn adapters_live_in_their_stable_loras_dir_and_the_dir_is_created() {
+    // given an isolated writable root
+    let root = std::env::temp_dir().join(format!("lv_loras_{}", uuid::Uuid::new_v4()));
+    let paths = RuntimePaths::at(&root);
+
     // when each model resolves its adapter directory
-    let paths = RuntimePaths::resolve();
     let image = ImageModel::loras_dir(&paths);
     let text = TextModel::loras_dir(&paths);
 
-    // then each lands in its engine component store, and exists for the next copy
+    // then each lands under the stable model root and exists for the next copy
     assert_eq!(image, paths.comfy_loras_dir());
+    assert_eq!(image, root.join("comfyui/models/loras"));
     assert!(image.is_dir(), "{image:?}");
     assert_eq!(text, paths.llama_loras_dir());
+    assert_eq!(text, root.join("llama/loras"));
     assert!(text.is_dir(), "{text:?}");
+
+    std::fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn legacy_engine_models_move_into_the_stable_directories() {
+    // given models and adapters left inside installed engine component dirs
+    let root = std::env::temp_dir().join(format!("lv_adopt_{}", uuid::Uuid::new_v4()));
+    let paths = RuntimePaths::at(&root);
+    let store = paths.engine_store();
+    let old_llama_models = store.component_dir(Component::Text).join("models");
+    let old_llama_loras = store.component_dir(Component::Text).join("loras");
+    let old_comfy_models = store.component_dir(Component::Media).join("models");
+    std::fs::create_dir_all(&old_llama_models).expect("llama models dir");
+    std::fs::create_dir_all(&old_llama_loras).expect("llama loras dir");
+    std::fs::create_dir_all(&old_comfy_models).expect("comfy models dir");
+    std::fs::write(old_llama_models.join("cast.gguf"), b"cast").expect("write cast");
+    std::fs::write(old_llama_loras.join("voice.gguf"), b"voice").expect("write voice");
+    std::fs::write(old_comfy_models.join("flux.safetensors"), b"flux").expect("write flux");
+
+    // when adopted on startup
+    paths.adopt_legacy_models().expect("adopt legacy models");
+
+    // then existing files are available under the stable roots
+    assert_eq!(
+        std::fs::read(paths.llama_models_dir().join("cast.gguf")).expect("read cast"),
+        b"cast"
+    );
+    assert_eq!(
+        std::fs::read(paths.llama_loras_dir().join("voice.gguf")).expect("read voice"),
+        b"voice"
+    );
+    assert_eq!(
+        std::fs::read(paths.comfy_models_dir().join("flux.safetensors")).expect("read flux"),
+        b"flux"
+    );
+
+    std::fs::remove_dir_all(&root).ok();
 }

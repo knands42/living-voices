@@ -72,7 +72,7 @@ impl RuntimePaths {
     }
 
     pub fn export_dir(&self) -> PathBuf {
-        self.root.join("../../export")
+        self.root.join("export")
     }
 
     pub fn backups_dir(&self) -> PathBuf {
@@ -96,20 +96,28 @@ impl RuntimePaths {
         self.engine_store().component_dir(Component::Media)
     }
 
+    pub fn llama_dir(&self) -> PathBuf {
+        self.root.join("llama")
+    }
+
     pub fn llama_models_dir(&self) -> PathBuf {
-        self.text_engine_dir().join("models")
+        self.llama_dir().join("models")
     }
 
     pub fn llama_loras_dir(&self) -> PathBuf {
-        self.text_engine_dir().join("loras")
+        self.llama_dir().join("loras")
+    }
+
+    pub fn comfy_dir(&self) -> PathBuf {
+        self.root.join("comfyui")
     }
 
     pub fn comfy_output_dir(&self) -> PathBuf {
-        self.root.join("../../comfyui").join("output")
+        self.comfy_dir().join("output")
     }
 
     pub fn comfy_models_dir(&self) -> PathBuf {
-        self.media_engine_dir().join("models")
+        self.comfy_dir().join("models")
     }
 
     pub fn comfy_loras_dir(&self) -> PathBuf {
@@ -148,4 +156,22 @@ fn release_root() -> PathBuf {
 
     let home = std::env::home_dir().expect("could not find the user home directory");
     home.join(".living-voices")
+}
+
+fn move_missing(source: &Path, destination: &Path) -> std::io::Result<()> {
+    if !source.is_dir() {
+        return Ok(());
+    }
+    std::fs::create_dir_all(destination)?;
+    for entry in std::fs::read_dir(source)? {
+        let entry = entry?;
+        let from = entry.path();
+        let to = destination.join(entry.file_name());
+        if from.is_dir() {
+            move_missing(&from, &to)?;
+        } else if !to.exists() {
+            std::fs::rename(&from, &to)?;
+        }
+    }
+    Ok(())
 }

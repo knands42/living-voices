@@ -25,7 +25,7 @@ pub const MEMORY_MODEL_FILE: &str = "qwen2.5-7b-memory-distiller.Q4_K_M.gguf";
 pub const MEMORY_MODEL_URL: &str = "https://huggingface.co/sennaLLMLearner/qwen2.5-7b-memory-distiller/resolve/main/qwen2.5-7b-memory-distiller.Q4_K_M.gguf";
 pub const MEMORY_MODEL_ALIAS: &str = "qwen2.5-7b-memory-distiller.Q4_K_M.gguf";
 
-/// The engine binary, shipped next to `models/`.
+/// The engine binary, shipped inside its engine component directory.
 pub const LLAMA_SERVER_BIN: &str = "llama-server";
 
 pub fn text_engine_id() -> String {

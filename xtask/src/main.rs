@@ -36,7 +36,7 @@ tasks:
   manifest [dir]   write dist/release-manifest.json from dist plus extra asset dirs
   release-file <kind> [variant] [backend]
                    print a standard engine release asset filename (text or media)
-  path <name>      print a runtime path (text-engine, media-engine, comfy-output, comfy-bundle, llama-server)
+  path <name>      print a runtime path (text-engine, media-engine, comfy-output, comfy-models, comfy-bundle, llama-server)
 ";
 
 #[tokio::main]
@@ -99,10 +99,11 @@ fn path_step(name: &str) -> Result<(), String> {
         "llama-server" => llama_server_install_path(&paths),
         "media-engine" => paths.media_engine_dir(),
         "comfy-output" => paths.comfy_output_dir(),
+        "comfy-models" => paths.comfy_models_dir(),
         "comfy-bundle" => comfy_bundle(&paths),
         other => {
             return Err(format!(
-                "unknown path `{other}`; expected text-engine, text-models, llama-server, media-engine, comfy-output or comfy-bundle"
+                "unknown path `{other}`; expected text-engine, text-models, llama-server, media-engine, comfy-output, comfy-models or comfy-bundle"
             ));
         }
     };

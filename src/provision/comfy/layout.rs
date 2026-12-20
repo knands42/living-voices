@@ -17,8 +17,8 @@ pub const COMFY_LOCK_FILE: &str = "comfy-requirements-windows.lock";
 #[cfg(not(windows))]
 pub const COMFY_LOCK_FILE: &str = "comfy-requirements-linux.lock";
 
-/// `{root}/comfyui`: the extracted engine tree, holding `main.py`, the
-/// bundled `python/` interpreter, the `venv/` built on first run, and the lock.
+/// The extracted engine tree: `main.py`, the bundled `python/` interpreter,
+/// the `venv/` built on first run, and the lock.
 pub fn comfy_dir(paths: &RuntimePaths) -> PathBuf {
     paths.media_engine_dir()
 }
@@ -62,8 +62,8 @@ pub fn comfy_lock(paths: &RuntimePaths) -> PathBuf {
     comfy_dir(paths).join(COMFY_LOCK_FILE)
 }
 
-/// `comfyui/models`: where every image model asset lands, under the subdir the
-/// loader nodes read (`unet`, `clip`, `vae`, `text_encoders`).
+/// Stable model directory: where every image model asset lands, under the
+/// subdir the loader nodes read (`unet`, `clip`, `vae`, `text_encoders`).
 pub fn comfy_models_dir(paths: &RuntimePaths) -> PathBuf {
     paths.comfy_models_dir()
 }

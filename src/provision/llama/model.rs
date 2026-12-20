@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use super::layout::{
     CHAT_MODEL_FILE, CHAT_MODEL_URL, MEMORY_MODEL_FILE, MEMORY_MODEL_URL, NARRATOR_MODEL_FILE,
     NARRATOR_MODEL_URL, PERSONA_MODEL_FILE, PERSONA_MODEL_URL, PROVIDED_ADAPTERS, adapter_url,
-    llama_dir, llama_models_dir,
+    llama_models_dir,
 };
 use crate::config::runtime_paths::RuntimePaths;
 use crate::provision::fetch;
@@ -93,7 +93,7 @@ pub async fn ensure_adapters<F>(
 where
     F: FnMut(String, u64, Option<u64>),
 {
-    let dir = llama_dir(paths).join("loras");
+    let dir = paths.llama_loras_dir();
     let mut paths = Vec::with_capacity(PROVIDED_ADAPTERS.len());
 
     for file in PROVIDED_ADAPTERS {

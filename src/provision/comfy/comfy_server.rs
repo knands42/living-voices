@@ -22,11 +22,15 @@ impl ComfyServer {
     pub fn spawn(paths: &RuntimePaths) -> Result<Self, String> {
         let port = util::get_available_port(PREFERRED_PORT, PORT_SEARCH_LIMIT)?;
         let output_dir = paths.comfy_output_dir();
-        std::fs::create_dir_all(&output_dir)
-            .map_err(|err| format!("could not create {}: {err}", output_dir.display()))?;
+        let models_dir = paths.comfy_models_dir();
+        for dir in [&output_dir, &models_dir] {
+            std::fs::create_dir_all(dir)
+                .map_err(|err| format!("could not create {}: {err}", dir.display()))?;
+        }
         Self::spawn_at(
             &comfy_venv_python(paths),
             &comfy_dir(paths),
+            &models_dir,
             &output_dir,
             COMFY_HOST,
             port,
@@ -36,6 +40,7 @@ impl ComfyServer {
     fn spawn_at(
         python: &Path,
         dir: &Path,
+        models_dir: &Path,
         output_dir: &Path,
         host: &str,
         port: u16,
@@ -59,6 +64,8 @@ impl ComfyServer {
             .arg("--port")
             .arg(port.to_string())
             .arg("--disable-auto-launch")
+            .arg("--models-directory")
+            .arg(models_dir)
             .arg("--output-directory")
             .arg(output_dir)
             .current_dir(dir)
@@ -138,6 +145,7 @@ mod test {
         let result = ComfyServer::spawn_at(
             &base.join("venv/bin/python"),
             &base,
+            &base.join("models"),
             &base.join("output"),
             "127.0.0.1",
             8188,
@@ -159,7 +167,14 @@ mod test {
         fake_python(&python);
 
         // when
-        let result = ComfyServer::spawn_at(&python, &base, &base.join("output"), "127.0.0.1", 8188);
+        let result = ComfyServer::spawn_at(
+            &python,
+            &base,
+            &base.join("models"),
+            &base.join("output"),
+            "127.0.0.1",
+            8188,
+        );
 
         // then
         let err = result.err().expect("should refuse");
@@ -178,9 +193,15 @@ mod test {
         std::fs::write(base.join("main.py"), b"").expect("main");
 
         // when
-        let mut server =
-            ComfyServer::spawn_at(&python, &base, &base.join("output"), "127.0.0.1", 8188)
-                .expect("spawn");
+        let mut server = ComfyServer::spawn_at(
+            &python,
+            &base,
+            &base.join("models"),
+            &base.join("output"),
+            "127.0.0.1",
+            8188,
+        )
+        .expect("spawn");
 
         // then it is up on the comfy url
         assert!(server.is_running(), "child should be alive");
