@@ -55,16 +55,16 @@ impl Stage {
 
     pub fn label_when_progressing(self) -> &'static str {
         match self {
-            Self::Text => "Installing models",
-            Self::Media => "Setting up images",
+            Self::Text => "Installing text engine models",
+            Self::Media => "Setting up media engine",
             Self::Ready => "Ready",
         }
     }
 
     pub fn label_when_done(self) -> &'static str {
         match self {
-            Self::Text => "Models installed",
-            Self::Media => "Images ready",
+            Self::Text => "Text engine models installed",
+            Self::Media => "Media engine ready",
             Self::Ready => "Ready",
         }
     }

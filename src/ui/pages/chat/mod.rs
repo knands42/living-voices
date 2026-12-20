@@ -45,6 +45,7 @@ const HISTORY_LIMIT: usize = 100;
 pub enum Message {
     // page chrome
     BackRequested,
+    SetupRequested,
     RevealToggled(layout::Rail),
     RevealClosed,
     Tick,
@@ -292,6 +293,7 @@ impl<
                 self.open_token += 1;
                 return (Task::none(), Event::Show(Page::MainHub));
             }
+            Message::SetupRequested => return (Task::none(), Event::Show(Page::Setup)),
             Message::InputMessageChanged(value) => {
                 if let Some(scene) = self.scene.as_mut() {
                     scene.input_message = value;
@@ -605,7 +607,7 @@ impl<
 
         let adventure_title = adventure.title.clone();
         let cast = adventure.characters.clone();
-        let companion = adventure.solo_companion().map(|only| only.id);
+        let companion = adventure.solo_companion().cloned();
 
         self.lore_image = None;
         self.scene = Some(OngoingAdventure::new(
@@ -618,15 +620,14 @@ impl<
             !self.engines_ready,
         ));
 
-        if let Some(character_id) = companion
-            && let Some(scene) = self.scene.as_mut()
-        {
-            scene.cast_selected = Some(character_id);
-        }
+        let preview = companion.map(|character| {
+            self.open_character_info(character.id, adventure_title.clone(), character)
+        });
 
         Task::batch([
             self.load_messages(token, session_id),
             self.load_portraits(token, adventure_title, cast),
+            preview.unwrap_or_else(Task::none),
         ])
     }
 
@@ -697,20 +698,35 @@ impl<
                 .map(|character| (scene.adventure.title.clone(), character.clone()))
         });
 
+        match request {
+            Some((title, character)) => self.open_character_info(character_id, title, character),
+            None => {
+                if let Some(scene) = self.scene.as_mut() {
+                    scene.cast_selected = Some(character_id);
+                }
+                let now = Instant::now();
+                self.slide.open(now);
+                self.slide_to(now)
+            }
+        }
+    }
+
+    fn open_character_info(
+        &mut self,
+        character_id: Uuid,
+        adventure_title: String,
+        character: Character,
+    ) -> Task<Message> {
         if let Some(scene) = self.scene.as_mut() {
             scene.cast_selected = Some(character_id);
         }
 
         let now = Instant::now();
         self.slide.open(now);
-        let slide = self.slide_to(now);
-
-        match request {
-            Some((title, character)) => {
-                Task::batch([slide, self.load_gallery(character_id, title, character)])
-            }
-            None => slide,
-        }
+        Task::batch([
+            self.slide_to(now),
+            self.load_gallery(character_id, adventure_title, character),
+        ])
     }
 
     fn close_cast_preview(&mut self) -> Task<Message> {
@@ -1006,6 +1022,15 @@ fn opening<'a>(spinner: f32, error: Option<&'a str>) -> Element<'a, Message> {
                 .size(13.5)
                 .color(theme::TEXT_MUTED)
                 .font(common::italic()),
+            text("A model may still be downloading, or setup may not be finished.")
+                .size(13.0)
+                .color(theme::TEXT_MUTED)
+                .width(Length::Fill)
+                .align_x(Alignment::Center),
+            button(text("Open Setup").size(12.5).font(common::semibold()))
+                .padding([8.0, 16.0])
+                .style(theme::back_button)
+                .on_press(Message::SetupRequested),
         ]
         .spacing(10.0)
         .align_x(Alignment::Center),
