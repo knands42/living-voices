@@ -2,7 +2,6 @@ pub mod build_info;
 pub mod engine_store;
 pub mod release_manifest;
 pub mod update;
-mod update_files;
 
 pub use build_info::BuildInfo;
 pub use engine_store::{Component, EngineStore};
