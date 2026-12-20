@@ -254,7 +254,17 @@ fn character_page<'a>(
         name = name.push(mark("You", theme::GOLD));
     }
 
-    let name = name.spacing(7.0).align_y(Alignment::Center);
+    let gender = character.gender.trim();
+    if !gender.is_empty() {
+        name = name
+            .push(Space::new().width(Length::Fill))
+            .push(mark(gender, theme::TEXT_MUTED));
+    }
+
+    let name = name
+        .spacing(7.0)
+        .align_y(Alignment::Center)
+        .width(Length::Fill);
 
     let mut story = column![
         art,
@@ -603,7 +613,7 @@ fn cast_row<'a>(
         .into()
 }
 
-fn mark(label: &'static str, tint: iced::Color) -> Element<'static, Message> {
+fn mark<'a>(label: &'a str, tint: iced::Color) -> Element<'a, Message> {
     container(text(label).size(10.5).color(tint).font(common::semibold()))
         .padding([2.0, 7.0])
         .style(theme::badge(tint))
