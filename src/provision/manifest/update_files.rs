@@ -114,6 +114,90 @@ pub fn make_executable(_path: &Path) -> Result<(), UpdateError> {
     Ok(())
 }
 
+pub fn pending_app_path(target: &Path) -> PathBuf {
+    let mut name = target.as_os_str().to_os_string();
+    name.push(".new");
+    PathBuf::from(name)
+}
+
+pub fn stage_app(source: &Path, target: &Path) -> Result<(), UpdateError> {
+    let pending = pending_app_path(target);
+    if pending.exists() {
+        fs::remove_file(&pending).map_err(|err| UpdateError::Override(err.to_string()))?;
+    }
+    if fs::rename(source, &pending).is_err() {
+        fs::copy(source, &pending).map_err(|err| UpdateError::Override(err.to_string()))?;
+    }
+    make_executable(&pending)
+}
+
+pub fn pending_app_exists() -> bool {
+    app_target()
+        .ok()
+        .is_some_and(|target| pending_app_path(&target).is_file())
+}
+
+#[cfg_attr(not(windows), allow(unused_variables))]
+pub fn restart_app(paths: &RuntimePaths) -> ! {
+    let target = app_target().unwrap_or_else(|err| {
+        log::error!("could not locate the app executable: {err}");
+        std::process::exit(1);
+    });
+    let pending = pending_app_path(&target);
+
+    if !pending.is_file() {
+        spawn(&target, &[]);
+        std::process::exit(0);
+    }
+
+    #[cfg(windows)]
+    {
+        run_update_script(paths, &target, &pending);
+    }
+
+    #[cfg(not(windows))]
+    {
+        if let Err(err) = replace_file(&pending, &target) {
+            log::error!("could not apply the pending app update: {err}");
+        }
+        spawn(&target, &[]);
+    }
+
+    std::process::exit(0);
+}
+
+fn spawn(program: &Path, args: &[std::ffi::OsString]) {
+    let mut command = std::process::Command::new(program);
+    command.args(args);
+    if let Err(err) = command.spawn() {
+        log::error!("could not restart {}: {err}", program.display());
+    }
+}
+
+#[cfg(windows)]
+fn run_update_script(paths: &RuntimePaths, target: &Path, pending: &Path) {
+    let script = paths.update_script();
+    if !script.is_file() {
+        log::error!("update script is missing at {}", script.display());
+        return;
+    }
+
+    let spawned = std::process::Command::new("cmd")
+        .arg("/C")
+        .arg("call")
+        .arg(&script)
+        .arg(std::process::id().to_string())
+        .arg(pending)
+        .arg(target)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+    if let Err(err) = spawned {
+        log::error!("could not start the update script: {err}");
+    }
+}
+
 pub async fn backup_database(paths: &RuntimePaths, to_schema: i64) -> Result<(), UpdateError> {
     let source = paths.db_path();
     if !source.is_file() {

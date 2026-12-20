@@ -91,6 +91,7 @@ VersionInfoCompany=Living Voices
 
 [Files]
 Source: "@SOURCE@\living_voices.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "@SOURCE@\update.cmd"; DestDir: "{app}"; Flags: ignoreversion
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked
@@ -150,6 +151,7 @@ Section "Living Voices" SecApp
 
   SetOutPath "$INSTDIR"
   File "@SOURCE@\living_voices.exe"
+  File "@SOURCE@\update.cmd"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateDirectory "$SMPROGRAMS\Living Voices"
   CreateShortcut "$SMPROGRAMS\Living Voices\Living Voices.lnk" "$INSTDIR\living_voices.exe"
@@ -178,6 +180,7 @@ Section "Uninstall"
   app_closed:
 
   Delete /REBOOTOK "$INSTDIR\living_voices.exe"
+  Delete "$INSTDIR\update.cmd"
   Delete "$INSTDIR\uninstall.exe"
   RMDir /REBOOTOK "$INSTDIR"
   Delete "$SMPROGRAMS\Living Voices\Living Voices.lnk"

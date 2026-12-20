@@ -51,6 +51,9 @@ pub fn setup_requested() -> bool {
 }
 
 pub async fn boot(paths: RuntimePaths) -> Result<Booted, StartupError> {
+    if crate::provision::manifest::update::pending_restart_exists() {
+        crate::provision::manifest::update::restart_app(&paths);
+    }
     BuildInfo::current().log();
     let config = Config::from_paths(paths).map_err(StartupError::Config)?;
     log::info!("Config loaded from {}", config.config_file.display());

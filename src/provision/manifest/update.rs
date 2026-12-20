@@ -8,7 +8,7 @@ use super::engine_store::Component;
 use super::release_manifest::{Asset, ReleaseManifest};
 use super::update_files::{
     DEFAULT_APP_BASE_URL, DEFAULT_ENGINES_BASE_URL, app_target, backup_database, download_asset,
-    make_executable, platform_key, replace_file,
+    make_executable, platform_key, replace_file, stage_app,
 };
 use crate::backend::application::engines::EnginesHandle;
 use crate::config::runtime_paths::RuntimePaths;
@@ -210,8 +210,7 @@ impl UpdateCoordinator {
         replace_file(&text_file, &text_target)?;
         make_executable(&text_target)?;
 
-        replace_file(&app_file, &target)?;
-        make_executable(&target)?;
+        stage_app(&app_file, &target)?;
 
         store
             .activate(Component::Text, &manifest.engines.text.id)
@@ -252,7 +251,11 @@ impl UpdateCoordinator {
             .await
             .map_err(|err| UpdateError::Manifest(err.to_string()))
     }
-    
+
+    pub fn restart_app(&self) -> ! {
+        super::update_files::restart_app(&self.paths)
+    }
+
     fn compare(&self, remote: &ReleaseManifest) -> Option<UpdateAvailable> {
         let build = BuildInfo::current();
         let store = self.paths.engine_store();
@@ -282,4 +285,12 @@ fn asset_for<'a>(
     assets
         .get(key)
         .ok_or_else(|| UpdateError::Override(format!("release has no {kind} asset for {key}")))
+}
+
+pub fn restart_app(paths: &RuntimePaths) -> ! {
+    super::update_files::restart_app(paths)
+}
+
+pub fn pending_restart_exists() -> bool {
+    super::update_files::pending_app_exists()
 }

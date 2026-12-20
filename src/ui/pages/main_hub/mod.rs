@@ -617,7 +617,7 @@ impl State {
                 self.update_dismissed = true;
                 self.update_error = None;
             }
-            Message::RestartRequested => restart_app(),
+            Message::RestartRequested => self.updater.restart_app(),
             Message::Escape => {
                 if self.username_open {
                     self.username_open = false;
@@ -1101,19 +1101,6 @@ fn loaded<T: Default>(result: Option<Result<T, AdventureManagerError>>, what: &'
         }
         None => T::default(),
     }
-}
-
-// TODO: Move this to the backend and make it dynamic (win|linux)
-fn restart_app() -> ! {
-    let program = std::env::var_os("APPIMAGE")
-        .map(PathBuf::from)
-        .or_else(|| std::env::current_exe().ok());
-    if let Some(program) = program {
-        let _ = std::process::Command::new(program)
-            .args(std::env::args_os().skip(1))
-            .spawn();
-    }
-    std::process::exit(0);
 }
 
 fn update_stream() -> impl iced::futures::Stream<Item = Message> {
