@@ -163,6 +163,7 @@ fn lora_args(loras: &[Lora], lora_dir: &Path) -> Vec<String> {
         return Vec::new();
     }
 
+    log::info!("Using LoRA models: {}", scaled.join(","));
     vec!["--lora-scaled".to_string(), scaled.join(",")]
 }
 

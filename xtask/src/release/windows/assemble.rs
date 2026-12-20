@@ -44,6 +44,7 @@ impl AssembleTreeStep {
         if dir.exists() {
             remove_dir_all(&dir)?;
         }
+        create_dir_all(&dir)?;
 
         copy_file(&staged.binary, &dir.join(file_name(&staged.binary)?))?;
         copy_file(
