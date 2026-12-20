@@ -5,12 +5,11 @@ use super::engine_store::Component;
 use super::release_manifest::ReleaseManifest;
 use crate::config::ConfigHandle;
 use crate::config::runtime_paths::RuntimePaths;
+use crate::provision::manifest::app_change;
 use thiserror::Error;
 
 pub const DEFAULT_MANIFEST_URL: &str =
     "https://github.com/knands42/living-voices/releases/latest/download/release-manifest.json";
-pub const DEFAULT_ENGINES_BASE_URL: &str =
-    "https://github.com/knands42/living-voices/releases/download/engines-latest";
 pub const UPDATE_URL_ENV: &str = "LIVING_VOICES_UPDATE_URL";
 pub const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 
@@ -26,6 +25,8 @@ pub enum UpdateError {
     Status(String),
     #[error("could not override the release file: {0}")]
     Override(String),
+    #[error("could not back up the database: {0}")]
+    Backup(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,6 +87,11 @@ impl UpdateAvailable {
     }
 }
 
+pub enum UpdateOutcome {
+    EnginesUpdated,
+    RestartRequired,
+}
+
 #[derive(Clone, Debug)]
 pub struct UpdateCoordinator {
     paths: RuntimePaths,
@@ -140,30 +146,38 @@ impl UpdateCoordinator {
         &self,
         config: &ConfigHandle,
         update: &UpdateAvailable,
-    ) -> Result<(), UpdateError> {
+    ) -> Result<UpdateOutcome, UpdateError> {
         let runtime_paths = config.runtime_paths();
         let release_files = config.release_files();
         let engine_store = runtime_paths.engine_store();
 
-        if update.media_engine_changed {}
+        let mut outcome = UpdateOutcome::EnginesUpdated;
 
-        if update.text_engine_changed {
-            let latest_text_engine_release = release_files.text_engine_release_file;
-            let _ = self.fetch(format!(
-                "{DEFAULT_ENGINES_BASE_URL}/{latest_text_engine_release}"
-            ));
-
-            let local_target_to_override = engine_store
-                .target_dir(Component::Text)
-                .join("llama-server");
-            // override
+        for change in update.changes() {
+            match change {
+                Change::MediaEngine => {
+                    app_change::media_engine_change::exec_change(&engine_store, &release_files)
+                        .await?
+                }
+                Change::TextEngine => {
+                    app_change::text_engine_change::exec_change(&engine_store, &release_files)
+                        .await?
+                }
+                Change::App => {
+                    app_change::app_change::exec_change(&update.manifest).await?;
+                    outcome = UpdateOutcome::RestartRequired;
+                }
+                Change::Schema => {
+                    app_change::schema_change::exec_change(
+                        &runtime_paths,
+                        update.manifest.app.schema_version,
+                    )?;
+                    outcome = UpdateOutcome::RestartRequired;
+                }
+            }
         }
 
-        if update.app_changed {}
-
-        if update.schema_changed {}
-
-        Ok(())
+        Ok(outcome)
     }
 
     fn compare(&self, remote: &ReleaseManifest) -> Option<UpdateAvailable> {
@@ -188,24 +202,5 @@ impl UpdateCoordinator {
 
     fn manifest_url(&self) -> &str {
         &self.manifest_url
-    }
-
-    async fn fetch(&self, url: impl AsRef<str>) -> Result<ReleaseManifest, UpdateError> {
-        let client = reqwest::Client::builder()
-            .timeout(REQUEST_TIMEOUT)
-            .build()
-            .map_err(|err| UpdateError::Fetch(err.to_string()))?;
-
-        let response = client
-            .get(url.as_ref())
-            .send()
-            .await
-            .map_err(|err| UpdateError::Fetch(err.to_string()))?;
-
-        if !response.status().is_success() {
-            return Err(UpdateError::Status(response.status().to_string()));
-        }
-
-        todo!()
     }
 }

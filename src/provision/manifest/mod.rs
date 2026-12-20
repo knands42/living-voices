@@ -1,3 +1,4 @@
+mod app_change;
 pub mod build_info;
 pub mod engine_store;
 pub mod release_manifest;
