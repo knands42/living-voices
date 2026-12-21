@@ -78,18 +78,19 @@ impl EngineStore {
         self.component_dir_for(component, &component.target_id())
     }
 
-    /// Writes the manifest once so every runtime has an explicit active
-    /// component table, filling missing entries with this build's targets.
     pub fn ensure_initialized(&self) -> Result<(), String> {
         let mut installed = self.load();
         let mut changed = false;
         for component in [Component::Text, Component::Media] {
-            if !installed.components.contains_key(component.key()) {
+            let target = component.target_id();
+            let stale = installed
+                .components
+                .get(component.key())
+                .is_none_or(|record| record.id != target);
+            if stale {
                 installed.components.insert(
                     component.key().to_string(),
-                    ComponentRecord {
-                        id: component.target_id(),
-                    },
+                    ComponentRecord { id: target },
                 );
                 changed = true;
             }

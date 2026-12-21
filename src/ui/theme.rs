@@ -2,7 +2,7 @@ use std::f32::consts::FRAC_PI_2;
 
 use iced::border::Radius;
 use iced::gradient::Linear;
-use iced::widget::{button, container, progress_bar, scrollable, text_input};
+use iced::widget::{button, container, progress_bar, scrollable, text_editor, text_input};
 use iced::{Background, Border, Color, Radians, Shadow, Theme, Vector};
 
 // The palette
@@ -409,6 +409,34 @@ pub fn invalid_composer(theme: &Theme, status: text_input::Status) -> text_input
     let mut style = composer(theme, status);
     style.border.color = ROSE;
     style
+}
+
+pub fn composer_editor(_theme: &Theme, status: text_editor::Status) -> text_editor::Style {
+    let focused = matches!(status, text_editor::Status::Focused { .. });
+    let disabled = matches!(status, text_editor::Status::Disabled);
+
+    text_editor::Style {
+        background: Background::Color(alpha(BG_SUNK, if disabled { 0.5 } else { 0.92 })),
+        border: Border::default()
+            .rounded(14.0)
+            .width(1.0)
+            .color(match (focused, disabled) {
+                (_, true) => alpha(BRONZE_DIM, 0.45),
+                (true, false) => alpha(GOLD, 0.55),
+                (false, false) => BRONZE_DIM,
+            }),
+        placeholder: if disabled {
+            alpha(TEXT_DIM, 0.7)
+        } else {
+            TEXT_DIM
+        },
+        value: if disabled {
+            alpha(TEXT_MUTED, 0.8)
+        } else {
+            TEXT_LIGHT
+        },
+        selection: alpha(BRONZE, 0.85),
+    }
 }
 
 pub fn composer(_theme: &Theme, status: text_input::Status) -> text_input::Style {

@@ -15,7 +15,9 @@ use std::time::Instant;
 use iced::futures::SinkExt;
 use iced::futures::channel::mpsc::Sender;
 use iced::widget::image;
-use iced::widget::{Space, Stack, button, column, container, mouse_area, opaque, row, stack, text};
+use iced::widget::{
+    Space, Stack, button, column, container, mouse_area, opaque, row, stack, text, text_editor,
+};
 use iced::{Alignment, Background, Element, Length, Task};
 use uuid::Uuid;
 
@@ -53,7 +55,7 @@ pub enum Message {
     Noop,
 
     // transcript and composer
-    InputMessageChanged(String),
+    InputEdited(text_editor::Action),
     Send,
     RequestNewMessage,
 
@@ -153,6 +155,7 @@ pub struct OngoingAdventure {
     pub portraits: HashMap<Uuid, image::Handle>,
     pub galleries: HashMap<Uuid, Vec<image::Handle>>,
     pub input_message: String,
+    pub draft: text_editor::Content,
     pub awaiting_reply: bool,
     pub reply_error: Option<String>,
     pub lore_open: bool,
@@ -181,6 +184,7 @@ impl OngoingAdventure {
             portraits: HashMap::new(),
             galleries: HashMap::new(),
             input_message: String::new(),
+            draft: text_editor::Content::new(),
             awaiting_reply: false,
             reply_error: None,
             lore_open: false,
@@ -209,6 +213,7 @@ impl OngoingAdventure {
         self.reply_error = None;
         self.messages.push(line.clone());
         self.input_message.clear();
+        self.draft = text_editor::Content::new();
         self.awaiting_reply = true;
 
         Some(line)
@@ -294,9 +299,10 @@ impl<
                 return (Task::none(), Event::Show(Page::MainHub));
             }
             Message::SetupRequested => return (Task::none(), Event::Show(Page::Setup)),
-            Message::InputMessageChanged(value) => {
+            Message::InputEdited(action) => {
                 if let Some(scene) = self.scene.as_mut() {
-                    scene.input_message = value;
+                    scene.draft.perform(action);
+                    scene.input_message = scene.draft.text();
                 }
             }
             Message::Send => return (self.send(), Event::None),

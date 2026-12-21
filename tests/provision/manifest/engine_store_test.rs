@@ -54,6 +54,30 @@ fn missing_manifest_falls_back_to_build_targets_and_is_written_once() {
         json!(Component::Media.target_id())
     );
 
+    // when a manifest left by an older build pins stale engine ids
+    let stale = json!({
+        "components": {
+            "text": { "id": "llama-old" },
+            "media": { "id": "comfyui-old" }
+        }
+    });
+    fs::write(
+        &store.manifest_path(),
+        serde_json::to_string_pretty(&stale).expect("encode stale"),
+    )
+    .expect("write stale manifest");
+    store.ensure_initialized().expect("reconcile manifest");
+
+    // then both components move to this build's targets
+    assert_eq!(
+        store.active_id(Component::Text),
+        Component::Text.target_id()
+    );
+    assert_eq!(
+        store.active_id(Component::Media),
+        Component::Media.target_id()
+    );
+
     std::fs::remove_dir_all(&root).ok();
 }
 
