@@ -1,7 +1,6 @@
+use crate::provision::util;
 use std::ffi::OsStr;
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::Command;
 
 #[cfg(target_os = "linux")]
 const DRM_ROOT: &str = "/sys/class/drm";
@@ -158,7 +157,7 @@ fn vendor_from_id(id: &str) -> GraphicsCard {
 }
 
 fn nvidia_smi_mb() -> Option<u64> {
-    let output = Command::new("nvidia-smi")
+    let output = util::hidden_command("nvidia-smi")
         .args(["--query-gpu=memory.total", "--format=csv,noheader,nounits"])
         .output()
         .ok()?;
@@ -179,7 +178,7 @@ fn parse_mib_lines(stdout: &str) -> Option<u64> {
 
 #[cfg(target_os = "windows")]
 fn powershell(script: &str) -> Option<String> {
-    let output = Command::new("powershell")
+    let output = util::hidden_command("powershell")
         .args(["-NoProfile", "-Command", script])
         .output()
         .ok()?;
@@ -197,7 +196,7 @@ fn adapter_memory_mb() -> Option<u64> {
     const ADAPTER_CLASS: &str =
         r"HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0000";
 
-    let output = Command::new("reg")
+    let output = util::hidden_command("reg")
         .args([
             "query",
             ADAPTER_CLASS,

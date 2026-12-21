@@ -4,8 +4,8 @@ use crate::config::runtime_paths::RuntimePaths;
 use crate::provision::comfy::assets;
 use crate::provision::comfy::assets::Asset;
 use crate::provision::fetch;
+use crate::provision::util;
 use std::path::Path;
-use std::process::Command;
 
 pub enum ComfyEvent {
     InstallingDeps,
@@ -123,7 +123,7 @@ fn ensure_gguf_node(paths: &RuntimePaths) -> Result<(), String> {
 }
 
 fn run_python_command(paths: &RuntimePaths, program: &Path, args: &[&str]) -> Result<(), String> {
-    let status = Command::new(program)
+    let status = util::hidden_command(program)
         .args(args)
         .current_dir(comfy_dir(paths))
         .status()

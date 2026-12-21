@@ -109,6 +109,73 @@ Filename: "{app}\living_voices.exe"; Description: "Launch Living Voices"; Flags:
 [UninstallDelete]
 Type: filesandordirs; Name: "{%USERPROFILE}\.living-voices\engines"
 Type: filesandordirs; Name: "{%USERPROFILE}\.living-voices\provision"
+
+[Code]
+var
+  RemoveUserData: Boolean;
+
+procedure InitializeUninstallProgressForm;
+var
+  Form: TSetupForm;
+  Description: TNewStaticText;
+  DataCheckBox: TNewCheckBox;
+  ContinueButton: TNewButton;
+begin
+  RemoveUserData := False;
+
+  if UninstallSilent then
+    Exit;
+
+#if VER >= EncodeVer(6, 6, 0)
+  Form := CreateCustomForm(440, 190, False, True);
+#else
+  Form := CreateCustomForm;
+  Form.ClientWidth := ScaleX(440);
+  Form.ClientHeight := ScaleY(190);
+#endif
+  try
+    Form.Caption := 'Uninstall Living Voices';
+
+    Description := TNewStaticText.Create(Form);
+    Description.Parent := Form;
+    Description.Left := ScaleX(16);
+    Description.Top := ScaleY(16);
+    Description.Width := ScaleX(408);
+    Description.Height := ScaleY(60);
+    Description.WordWrap := True;
+    Description.Caption := 'Living Voices keeps your stories, settings, downloaded models and generated images in ' + ExpandConstant('{userprofile}\.living-voices') + '. Delete that folder too, or keep it for a future install.';
+
+    DataCheckBox := TNewCheckBox.Create(Form);
+    DataCheckBox.Parent := Form;
+    DataCheckBox.Left := ScaleX(16);
+    DataCheckBox.Top := ScaleY(88);
+    DataCheckBox.Width := ScaleX(408);
+    DataCheckBox.Height := ScaleY(32);
+    DataCheckBox.Caption := 'Also delete all Living Voices data and engines';
+    DataCheckBox.Checked := False;
+
+    ContinueButton := TNewButton.Create(Form);
+    ContinueButton.Parent := Form;
+    ContinueButton.Caption := 'Continue';
+    ContinueButton.ModalResult := mrOk;
+    ContinueButton.Default := True;
+    ContinueButton.Width := Form.CalculateButtonWidth([ContinueButton.Caption]);
+    ContinueButton.Height := ScaleY(23);
+    ContinueButton.Left := Form.ClientWidth - ContinueButton.Width - ScaleX(16);
+    ContinueButton.Top := Form.ClientHeight - ScaleY(23 + 16);
+
+    Form.ShowModal();
+    RemoveUserData := DataCheckBox.Checked;
+  finally
+    Form.Free();
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if (CurUninstallStep = usUninstall) and RemoveUserData then
+    DelTree(ExpandConstant('{userprofile}\.living-voices'), True, True, True);
+end;
 "#;
 
 const NSIS_TEMPLATE: &str = r#"Unicode true
@@ -145,6 +212,7 @@ ShowUninstDetails show
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_COMPONENTS
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
@@ -184,7 +252,7 @@ Section "Engines" SecEngines
   File /r "@SOURCE@\provision\*"
 SectionEnd
 
-Section "Uninstall"
+Section "-Uninstall"
   ; the app keeps its own exe and the engine files open, so close it first
   FindWindow $0 "" "Living Voices"
   IfErrors app_closed
@@ -204,6 +272,10 @@ Section "Uninstall"
   ; the database, config and stored models are the user's; the engines come back with the installer
   RMDir /r /REBOOTOK "$PROFILE\.living-voices\engines"
   RMDir /r /REBOOTOK "$PROFILE\.living-voices\provision"
+SectionEnd
+
+Section /o "un.Also delete all Living Voices data and engines"
+  RMDir /r /REBOOTOK "$PROFILE\.living-voices"
 SectionEnd
 "#;
 

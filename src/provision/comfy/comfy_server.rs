@@ -3,7 +3,7 @@ use crate::config::runtime_paths::RuntimePaths;
 use crate::provision::util;
 use crate::provision::util::log_file;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::time::Duration;
 
 pub const PREFERRED_PORT: u16 = 8_189;
@@ -57,7 +57,7 @@ impl ComfyServer {
         let stdout = log_file(&log)?;
         let stderr = log_file(&log)?;
 
-        let child = Command::new(python)
+        let child = util::hidden_command(python)
             .arg("main.py")
             .arg("--listen")
             .arg(host)

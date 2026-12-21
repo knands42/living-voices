@@ -7,7 +7,7 @@ pub(crate) use crate::provision::llama::engine_profile::EngineProfile;
 use crate::provision::util;
 use crate::provision::util::log_file;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::time::Duration;
 
 /// Each role binds its own port so a respawn keeps the same URL.
@@ -72,7 +72,7 @@ impl LlamaServer {
         let stdout = log_file(log)?;
         let stderr = log_file(&log)?;
 
-        let child = Command::new(binary)
+        let child = util::hidden_command(binary)
             .arg("--model")
             .arg(model)
             .arg("--host")
