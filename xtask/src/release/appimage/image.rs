@@ -69,6 +69,7 @@ impl BuildAppImageStep {
             .arg(&image)
             .arg("-u")
             .arg(&update_info)
+            .current_dir(dist_dir())
             .env("ARCH", "x86_64")
             // A downloaded appimagetool is itself an AppImage; extraction avoids needing FUSE.
             .env("APPIMAGE_EXTRACT_AND_RUN", "1");
