@@ -2,7 +2,7 @@ use living_voices::config::runtime_paths::{UPDATE_SCRIPT_FILE, repo_root};
 
 use crate::chain::{Base, Link, Step, StepFuture};
 use crate::release::windows::tree_dir;
-use crate::release::{copy_file, create_dir_all, file_name, remove_dir_all, stage};
+use crate::release::{copy_dir_all, copy_file, create_dir_all, file_name, remove_dir_all, stage};
 
 /// The installer compilers embed files, not archives, so the payload has to exist
 /// as a directory until the .exe is written.
@@ -51,6 +51,8 @@ impl AssembleTreeStep {
             &repo_root().join("assets").join(UPDATE_SCRIPT_FILE),
             &dir.join(UPDATE_SCRIPT_FILE),
         )?;
+        copy_dir_all(&staged.engines, &dir.join("engines"))?;
+        copy_dir_all(&staged.provision, &dir.join("provision"))?;
 
         println!("payload: {}", dir.display());
         Ok(())

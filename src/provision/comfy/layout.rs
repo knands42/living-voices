@@ -9,7 +9,7 @@ pub const COMFY_HOST: &str = "127.0.0.1";
 pub const COMFY_PORT: u16 = 8188;
 
 pub fn media_engine_id() -> String {
-    format!("comfyui-{COMFY_VERSION}-{}", std::env::consts::OS)
+    format!("comfyui-{COMFY_VERSION}")
 }
 
 #[cfg(windows)]

@@ -57,13 +57,12 @@ pub fn llama_models_dir(paths: &RuntimePaths) -> PathBuf {
     paths.llama_models_dir()
 }
 
-pub fn llama_server_install_path(paths: &RuntimePaths) -> PathBuf {
-    #[cfg(windows)]
-    let name = format!("{LLAMA_SERVER_BIN}.exe");
-    #[cfg(not(windows))]
-    let name = LLAMA_SERVER_BIN.to_string();
+pub fn llama_server_file_name() -> String {
+    format!("{LLAMA_SERVER_BIN}{}", std::env::consts::EXE_SUFFIX)
+}
 
-    llama_dir(paths).join(name)
+pub fn llama_server_install_path(paths: &RuntimePaths) -> PathBuf {
+    llama_dir(paths).join(llama_server_file_name())
 }
 
 pub fn llama_server_binary(paths: &RuntimePaths) -> PathBuf {
@@ -72,9 +71,9 @@ pub fn llama_server_binary(paths: &RuntimePaths) -> PathBuf {
         return installed;
     }
 
-    #[cfg(windows)]
-    return paths.bundled(&format!("llama/{LLAMA_SERVER_BIN}.exe"));
-
-    #[cfg(not(windows))]
-    paths.bundled(&format!("llama/{LLAMA_SERVER_BIN}"))
+    paths.bundled(&format!(
+        "engines/text/{}/{}",
+        text_engine_id(),
+        llama_server_file_name()
+    ))
 }

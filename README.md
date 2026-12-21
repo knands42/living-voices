@@ -152,11 +152,14 @@ just release        # AppImage + engine payload under dist/
 just release-clean  # delete dist/
 ```
 
-`just release` builds the release binary, then stages `llama/llama-server` and the ComfyUI bundle
-inside the AppImage under `usr/lib/living-voices` (`AppRun` exports it as `LIVING_VOICES_ENGINES`),
-so the image boots on its own and downloads only the models on first run. At runtime
-everything writable lives under `~/.living-voices` (override with `LIVING_VOICES_HOME`): models,
-database, config and outputs. The AppImage itself stays read-only.
+`just release` builds the release binary, then stages the engines the way the engine store lays
+them out (`engines/text/llama-v0.9.0/llama-server[.exe]` and the ComfyUI bundle under `provision/`)
+and ships them. The AppImage carries the payload under `usr/lib/living-voices` (`AppRun` exports it
+as `LIVING_VOICES_ENGINES`); the Windows installer copies `engines/` and `provision/` into
+`%USERPROFILE%\.living-voices`. At runtime everything writable lives under `~/.living-voices`
+(override with `LIVING_VOICES_HOME`): models, database, config and outputs. The AppImage itself
+stays read-only, and the updater only replaces an engine when the release manifest names a newer
+engine id.
 
 ## Advanced
 

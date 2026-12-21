@@ -3,8 +3,8 @@ use std::fs;
 use living_voices::config::runtime_paths::repo_root;
 
 use crate::chain::{Base, Link, Step, StepFuture};
-use crate::release::appimage::scripts::{APP_DIR, app_run, desktop_entry, make_executable};
-use crate::release::{copy_file, dist_dir, stage};
+use crate::release::appimage::scripts::{APP_DIR, PAYLOAD_DIR, app_run, desktop_entry, make_executable};
+use crate::release::{copy_dir_all, copy_file, dist_dir, stage};
 
 const ICON: &str = "assets/living-voices.png";
 
@@ -68,6 +68,10 @@ impl AssembleAppDirStep {
 
         copy_file(&staged.binary, &appdir.join("usr/bin/living_voices"))?;
         copy_file(&icon, &appdir.join("living-voices.png"))?;
+
+        let payload = appdir.join(PAYLOAD_DIR);
+        copy_dir_all(&staged.engines, &payload.join("engines"))?;
+        copy_dir_all(&staged.provision, &payload.join("provision"))?;
         copy_file(
             &icon,
             &appdir.join("usr/share/icons/hicolor/256x256/apps/living-voices.png"),

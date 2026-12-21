@@ -36,19 +36,27 @@ impl RuntimePaths {
 
     pub fn at(root: impl Into<PathBuf>) -> Self {
         let root = root.into();
+        let engine_payload = std::env::var_os("LIVING_VOICES_ENGINES")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| root.clone());
+
+        Self::with_engine_payload(root, engine_payload)
+    }
+
+    pub fn with_engine_payload(
+        root: impl Into<PathBuf>,
+        engine_payload: impl Into<PathBuf>,
+    ) -> Self {
+        let root = root.into();
         #[cfg(debug_assertions)]
         let config_file = root.join(LOCAL_CONFIG_FILE);
         #[cfg(not(debug_assertions))]
         let config_file = root.join(CONFIG_FILE);
 
-        let engine_payload = std::env::var_os("LIVING_VOICES_ENGINES")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| root.clone());
-
         Self {
             root,
             config_file,
-            engine_payload,
+            engine_payload: engine_payload.into(),
         }
     }
 

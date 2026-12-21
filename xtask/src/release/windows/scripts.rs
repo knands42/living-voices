@@ -92,6 +92,8 @@ VersionInfoCompany=Living Voices
 [Files]
 Source: "@SOURCE@\living_voices.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "@SOURCE@\update.cmd"; DestDir: "{app}"; Flags: ignoreversion
+Source: "@SOURCE@\engines\*"; DestDir: "{userprofile}\.living-voices\engines"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "@SOURCE@\provision\*"; DestDir: "{userprofile}\.living-voices\provision"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked
@@ -103,6 +105,10 @@ Name: "{autodesktop}\Living Voices"; Filename: "{app}\living_voices.exe"; Tasks:
 
 [Run]
 Filename: "{app}\living_voices.exe"; Description: "Launch Living Voices"; Flags: nowait postinstall skipifsilent
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{userprofile}\.living-voices\engines"
+Type: filesandordirs; Name: "{userprofile}\.living-voices\provision"
 "#;
 
 const NSIS_TEMPLATE: &str = r#"Unicode true
@@ -171,6 +177,13 @@ Section "Living Voices" SecApp
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
 SectionEnd
 
+Section "Engines" SecEngines
+  SetOutPath "$PROFILE\.living-voices\engines"
+  File /r "@SOURCE@\engines\*"
+  SetOutPath "$PROFILE\.living-voices\provision"
+  File /r "@SOURCE@\provision\*"
+SectionEnd
+
 Section "Uninstall"
   ; the app keeps its own exe and the engine files open, so close it first
   FindWindow $0 "" "Living Voices"
@@ -188,7 +201,9 @@ Section "Uninstall"
   DeleteRegKey HKCU "Software\Living Voices"
   DeleteRegKey HKCU "${UNINSTALL_KEY}"
 
-  ; the database, config and engine store are the user's and stay under the profile
+  ; the database, config and stored models are the user's; the engines come back with the installer
+  RMDir /r /REBOOTOK "$PROFILE\.living-voices\engines"
+  RMDir /r /REBOOTOK "$PROFILE\.living-voices\provision"
 SectionEnd
 "#;
 
