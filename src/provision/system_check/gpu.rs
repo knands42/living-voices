@@ -1,6 +1,8 @@
 use crate::provision::util;
 use std::ffi::OsStr;
 use std::fs;
+#[cfg(target_os = "linux")]
+use std::path::{Path, PathBuf};
 
 #[cfg(target_os = "linux")]
 const DRM_ROOT: &str = "/sys/class/drm";
