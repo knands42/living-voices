@@ -1,5 +1,7 @@
 use crate::provision::util;
+#[cfg(any(target_os = "linux", test))]
 use std::ffi::OsStr;
+#[cfg(target_os = "linux")]
 use std::fs;
 #[cfg(target_os = "linux")]
 use std::path::{Path, PathBuf};

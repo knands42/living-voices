@@ -6,7 +6,6 @@ use crate::core::application::port::image_port::ImagePort;
 use crate::core::application::port::memory_port::{ActCloserPort, MemoryDistillerPort};
 use crate::config::ConfigHandle;
 use crate::provision::Gpu;
-use crate::provision::manifest::UpdateCoordinator;
 use crate::ui::layout;
 use crate::ui::pages::{Event, Page, builder, chat, main_hub, setup};
 
@@ -58,7 +57,6 @@ impl<
         open_setup: bool,
     ) -> (Self, Task<Message>) {
         let handle = tokio::runtime::Handle::current();
-        let updater = UpdateCoordinator::new(config.runtime_paths());
 
         let (chat, _chat_task) = chat::State::boot(
             ctx.adventure_manager.clone(),
@@ -74,8 +72,6 @@ impl<
             ctx.schema_importer.clone(),
             ctx.adventure_gallery.clone(),
             ctx.character_manager.gallery().clone(),
-            updater,
-            ctx.engines.clone(),
             handle.clone(),
         );
         let (builder, builder_task) = builder::State::boot(

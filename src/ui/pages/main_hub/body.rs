@@ -733,25 +733,18 @@ pub fn update_banner(home_state: &State) -> Element<'_, Message> {
                 .on_press(Message::UpdateRequested),
         );
         line = line.push(dismiss_update_button());
-    } else if let Some(update) = home_state.available_update.as_ref() {
-        let changes = update
-            .changes()
-            .iter()
-            .map(|change| change.label())
-            .collect::<Vec<_>>()
-            .join(", ");
-        let detail = if update.app_changed {
-            format!("Living Voices {} — {changes}", update.manifest.app.version)
-        } else {
-            format!("New engines — {changes}")
-        };
+    } else if home_state.update_available {
         line = line.push(
             text("Update available")
                 .size(11.5)
                 .color(theme::GOLD)
                 .font(common::semibold()),
         );
-        line = line.push(text(detail).size(11.5).color(theme::TEXT_MUTED));
+        line = line.push(
+            text("A new version of Living Voices is ready to download.")
+                .size(11.5)
+                .color(theme::TEXT_MUTED),
+        );
         line = line.push(Space::new().width(Length::Fill));
         line = line.push(
             button(text("Update").size(11.5))

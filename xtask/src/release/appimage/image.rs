@@ -45,7 +45,9 @@ impl Step for BuildAppImageStep {
 impl BuildAppImageStep {
     async fn build() -> Result<(), String> {
         let appdir = dist_dir().join(APP_DIR);
-        let image = dist_dir().join(appimage_name());
+        let name = appimage_name();
+        let image = dist_dir().join(&name);
+        let zsync = PathBuf::from(format!("{}.zsync", image.display()));
 
         if !appdir.is_dir() {
             return Err(format!(
@@ -60,18 +62,27 @@ impl BuildAppImageStep {
         }
 
         let tool = Self::appimagetool().await?;
+        let update_info = format!("gh-releases-zsync|knands42|living-voices|latest|{name}.zsync");
         let mut command = Command::new(&tool);
         command
             .arg(&appdir)
             .arg(&image)
+            .arg("-u")
+            .arg(&update_info)
             .env("ARCH", "x86_64")
             // A downloaded appimagetool is itself an AppImage; extraction avoids needing FUSE.
             .env("APPIMAGE_EXTRACT_AND_RUN", "1");
 
         cmd::run(&mut command, "appimagetool")?;
 
+        if !zsync.is_file() {
+            return Err(format!(
+                "appimagetool did not write {}; install zsyncmake (the zsync package)",
+                zsync.display()
+            ));
+        }
+
         let digest = sha256(&image)?;
-        let name = appimage_name();
         write_file(&checksum_path(&image), &format!("{digest}  {name}\n"))?;
 
         // appimagetool has read it; dist/ only ever holds shippable files.

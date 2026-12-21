@@ -34,7 +34,7 @@ sqlx = { version = "0.9.0", features = [
   "macros",
   "migrate",
 ] }
-tokio = {version = "1.53.1", features = ["macros", "rt-multi-thread", "fs", "io-util", "time"]}
+tokio = {version = "1.53.1", features = ["macros", "rt-multi-thread", "fs", "io-util", "process", "time"]}
 tar = "0.4.46"
 zstd = "0.13.3"
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"] }

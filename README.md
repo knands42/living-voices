@@ -157,9 +157,9 @@ them out (`engines/text/llama-v0.9.0/llama-server[.exe]` and the ComfyUI bundle 
 and ships them. The AppImage carries the payload under `usr/lib/living-voices` (`AppRun` exports it
 as `LIVING_VOICES_ENGINES`); the Windows installer copies `engines/` and `provision/` into
 `%USERPROFILE%\.living-voices`. At runtime everything writable lives under `~/.living-voices`
-(override with `LIVING_VOICES_HOME`): models, database, config and outputs. The AppImage itself
-stays read-only, and the updater only replaces an engine when the release manifest names a newer
-engine id.
+(override with `LIVING_VOICES_HOME`): models, database, config and outputs. The AppImage also
+embeds its zsync update information and bundles `appimageupdatetool`, so the hub can check the
+release `.zsync` and update the AppImage in place; the Windows installer has no self-update yet.
 
 ## Advanced
 

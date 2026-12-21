@@ -7,7 +7,6 @@ const CONFIG_FILE: &str = "config.toml";
 const LOCAL_CONFIG_FILE: &str = "config-local.toml";
 const DB_FILE: &str = "living_voices.db";
 const LOG_FILE: &str = "living-voices.log";
-pub const UPDATE_SCRIPT_FILE: &str = "update.cmd";
 
 /// Runtime layout: one centralized place for all app paths.
 #[derive(Debug, Clone)]
@@ -80,37 +79,12 @@ impl RuntimePaths {
         self.root.join(LOG_FILE)
     }
 
-    pub fn update_script(&self) -> PathBuf {
-        #[cfg(windows)]
-        if let Ok(exe) = std::env::current_exe()
-            && let Some(dir) = exe.parent()
-        {
-            let installed = dir.join(UPDATE_SCRIPT_FILE);
-            if installed.is_file() {
-                return installed;
-            }
-            #[cfg(debug_assertions)]
-            {
-                let source = repo_root().join("assets").join(UPDATE_SCRIPT_FILE);
-                if source.is_file() {
-                    return source;
-                }
-            }
-            return installed;
-        }
-        self.root.join(UPDATE_SCRIPT_FILE)
-    }
-
     pub fn export_dir(&self) -> PathBuf {
         self.root.join("export")
     }
 
     pub fn backups_dir(&self) -> PathBuf {
         self.root.join("backups")
-    }
-
-    pub fn updates_dir(&self) -> PathBuf {
-        self.root.join("updates")
     }
 
     pub fn backup_path(&self, from_version: i64, to_version: i64) -> PathBuf {

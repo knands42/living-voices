@@ -1,3 +1,4 @@
+pub mod appimage_update;
 pub mod comfy;
 pub(crate) mod entrypoint;
 mod extract;

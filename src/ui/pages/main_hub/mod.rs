@@ -15,7 +15,6 @@ use uuid::Uuid;
 use crate::core::application::adventure_manager::{AdventureManager, AdventureManagerError};
 use crate::core::application::document::schema_exporter::SchemaExporter;
 use crate::core::application::document::schema_importer::SchemaImporter;
-use crate::core::application::engines::EnginesHandle;
 use crate::core::application::gallery::adventure_gallery::AdventureGallery;
 use crate::core::application::gallery::character_gallery::CharacterGallery;
 use crate::core::application::managers::user_manager::UserManager;
@@ -23,7 +22,7 @@ use crate::core::domain::adventure::{
     Adventure, AdventureStatus, AdventureSummary, OngoingAdventure,
 };
 use crate::core::domain::character::ImageFraming;
-use crate::provision::manifest::update::{CHECK_INTERVAL, UpdateAvailable, UpdateCoordinator};
+use crate::provision::appimage_update::{self, CHECK_INTERVAL};
 use crate::ui::layout;
 use crate::ui::pages::main_hub::body::{
     body, import_popup, new_adventure_popup, update_banner, username_popup,
@@ -107,7 +106,7 @@ pub enum Message {
     UsernameCancelled,
     UsernameSaved(Result<String, String>),
     CheckForUpdate,
-    UpdateChecked(Result<Option<UpdateAvailable>, String>),
+    UpdateChecked(Result<bool, String>),
     UpdateRequested,
     UpdateFinished(Result<(), String>),
     UpdateDismissed,
@@ -173,10 +172,8 @@ pub struct State {
     import_name_token: u64,
     import_status: Option<String>,
     importing: bool,
-    updater: UpdateCoordinator,
-    engines: EnginesHandle,
     checking_update: bool,
-    available_update: Option<UpdateAvailable>,
+    update_available: bool,
     updating_update: bool,
     update_installed: bool,
     update_error: Option<String>,
@@ -193,8 +190,6 @@ impl State {
         schema_importer: SchemaImporter,
         adventure_gallery: AdventureGallery,
         character_gallery: CharacterGallery,
-        updater: UpdateCoordinator,
-        engines: EnginesHandle,
         handle: tokio::runtime::Handle,
     ) -> (Self, Task<Message>) {
         let state = Self {
@@ -226,10 +221,8 @@ impl State {
             import_name_token: 0,
             import_status: None,
             importing: false,
-            updater,
-            engines,
             checking_update: false,
-            available_update: None,
+            update_available: false,
             updating_update: false,
             update_installed: false,
             update_error: None,
@@ -568,21 +561,15 @@ impl State {
                     return (Task::none(), Event::None);
                 }
                 match result {
-                    Ok(Some(update)) => {
-                        if self.available_update.as_ref() != Some(&update) {
+                    Ok(true) => {
+                        if !self.update_available {
                             self.update_dismissed = false;
                         }
-                        let changes = update
-                            .changes()
-                            .iter()
-                            .map(|change| change.label())
-                            .collect::<Vec<_>>()
-                            .join(", ");
-                        log::info!("update available: {changes}");
-                        self.available_update = Some(update);
+                        log::info!("app update available");
+                        self.update_available = true;
                     }
-                    Ok(None) => {
-                        self.available_update = None;
+                    Ok(false) => {
+                        self.update_available = false;
                         self.update_dismissed = false;
                     }
                     Err(error) => log::debug!("could not check for updates: {error}"),
@@ -592,12 +579,12 @@ impl State {
                 if self.updating_update || self.update_installed {
                     return (Task::none(), Event::None);
                 }
-                let Some(update) = self.available_update.clone() else {
+                if !self.update_available {
                     return (Task::none(), Event::None);
-                };
+                }
                 self.updating_update = true;
                 self.update_error = None;
-                return (self.run_update(update), Event::None);
+                return (self.run_update(), Event::None);
             }
             Message::UpdateFinished(result) => {
                 self.updating_update = false;
@@ -617,7 +604,7 @@ impl State {
                 self.update_dismissed = true;
                 self.update_error = None;
             }
-            Message::RestartRequested => self.updater.restart_app(),
+            Message::RestartRequested => appimage_update::restart(),
             Message::Escape => {
                 if self.username_open {
                     self.username_open = false;
@@ -657,12 +644,10 @@ impl State {
 
     fn check_update(&self) -> Task<Message> {
         let handle = self.handle.clone();
-        let updater = self.updater.clone();
 
         Task::perform(
             on_tokio(handle, async move {
-                updater
-                    .check_for_update()
+                appimage_update::check()
                     .await
                     .map_err(|err| err.to_string())
             }),
@@ -675,17 +660,13 @@ impl State {
         )
     }
 
-    fn run_update(&self, update: UpdateAvailable) -> Task<Message> {
+    fn run_update(&self) -> Task<Message> {
         let handle = self.handle.clone();
-        let updater = self.updater.clone();
-        let engines = self.engines.clone();
 
         Task::perform(
             on_tokio(handle, async move {
-                updater
-                    .fetch_update(&engines, &update)
+                appimage_update::apply()
                     .await
-                    .map(|_| ())
                     .map_err(|err| err.to_string())
             }),
             |result| {
@@ -702,7 +683,7 @@ impl State {
         if self.update_installed
             || self.updating_update
             || self.update_error.is_some()
-            || (!self.update_dismissed && self.available_update.is_some())
+            || (!self.update_dismissed && self.update_available)
         {
             content = content.push(update_banner(self));
         }
@@ -1105,6 +1086,10 @@ fn loaded<T: Default>(result: Option<Result<T, AdventureManagerError>>, what: &'
 
 fn update_stream() -> impl iced::futures::Stream<Item = Message> {
     iced::stream::channel(1, move |mut output: Sender<Message>| async move {
+        if !appimage_update::supported() {
+            return;
+        }
+
         loop {
             if output.send(Message::CheckForUpdate).await.is_err() {
                 break;

@@ -91,7 +91,6 @@ VersionInfoCompany=Living Voices
 
 [Files]
 Source: "@SOURCE@\living_voices.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "@SOURCE@\update.cmd"; DestDir: "{app}"; Flags: ignoreversion
 Source: "@SOURCE@\engines\*"; DestDir: "{%USERPROFILE}\.living-voices\engines"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "@SOURCE@\provision\*"; DestDir: "{%USERPROFILE}\.living-voices\provision"; Flags: ignoreversion recursesubdirs createallsubdirs
 
@@ -143,7 +142,7 @@ begin
     Description.Width := ScaleX(408);
     Description.Height := ScaleY(60);
     Description.WordWrap := True;
-    Description.Caption := 'Living Voices keeps your stories, settings, downloaded models and generated images in ' + ExpandConstant('{userprofile}\.living-voices') + '. Delete that folder too, or keep it for a future install.';
+    Description.Caption := 'Living Voices keeps your stories, settings, downloaded models and generated images in ' + ExpandConstant('{%USERPROFILE}\.living-voices') + '. Delete that folder too, or keep it for a future install.';
 
     DataCheckBox := TNewCheckBox.Create(Form);
     DataCheckBox.Parent := Form;
@@ -174,7 +173,7 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if (CurUninstallStep = usUninstall) and RemoveUserData then
-    DelTree(ExpandConstant('{userprofile}\.living-voices'), True, True, True);
+    DelTree(ExpandConstant('{%USERPROFILE}\.living-voices'), True, True, True);
 end;
 "#;
 
@@ -225,7 +224,6 @@ Section "Living Voices" SecApp
 
   SetOutPath "$INSTDIR"
   File "@SOURCE@\living_voices.exe"
-  File "@SOURCE@\update.cmd"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateDirectory "$SMPROGRAMS\Living Voices"
   CreateShortcut "$SMPROGRAMS\Living Voices\Living Voices.lnk" "$INSTDIR\living_voices.exe"
@@ -261,7 +259,6 @@ Section "-Uninstall"
   app_closed:
 
   Delete /REBOOTOK "$INSTDIR\living_voices.exe"
-  Delete "$INSTDIR\update.cmd"
   Delete "$INSTDIR\uninstall.exe"
   RMDir /REBOOTOK "$INSTDIR"
   Delete "$SMPROGRAMS\Living Voices\Living Voices.lnk"
