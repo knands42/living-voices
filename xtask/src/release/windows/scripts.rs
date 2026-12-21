@@ -92,8 +92,8 @@ VersionInfoCompany=Living Voices
 [Files]
 Source: "@SOURCE@\living_voices.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "@SOURCE@\update.cmd"; DestDir: "{app}"; Flags: ignoreversion
-Source: "@SOURCE@\engines\*"; DestDir: "{userprofile}\.living-voices\engines"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "@SOURCE@\provision\*"; DestDir: "{userprofile}\.living-voices\provision"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "@SOURCE@\engines\*"; DestDir: "{%USERPROFILE}\.living-voices\engines"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "@SOURCE@\provision\*"; DestDir: "{%USERPROFILE}\.living-voices\provision"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked
@@ -107,8 +107,8 @@ Name: "{autodesktop}\Living Voices"; Filename: "{app}\living_voices.exe"; Tasks:
 Filename: "{app}\living_voices.exe"; Description: "Launch Living Voices"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
-Type: filesandordirs; Name: "{userprofile}\.living-voices\engines"
-Type: filesandordirs; Name: "{userprofile}\.living-voices\provision"
+Type: filesandordirs; Name: "{%USERPROFILE}\.living-voices\engines"
+Type: filesandordirs; Name: "{%USERPROFILE}\.living-voices\provision"
 "#;
 
 const NSIS_TEMPLATE: &str = r#"Unicode true
